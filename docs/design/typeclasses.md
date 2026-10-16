@@ -78,8 +78,8 @@ Kind checking is bottom-up with no metavariables:
 
 - an application of a constructor of kind `k1 -> k2` to an argument of kind `k1` has kind `k2`;
 - anything else is an error at that node;
-- in an impl head, the kinds of pattern variables come from ground matching of the pattern
-  against the class's parameter kinds — a check, not an inference.
+- every binder — a `data` parameter, a class parameter, a `fun` parameter, an impl parameter (§5.1) —
+  has its kind written, or `Type` by default; a use never determines a kind.
 
 There is no unification of kinds, no kind metavariables, and no defaulting.
 The spelling of a kind annotation is an open question (§11; `::` is rejected — it is path syntax).
@@ -125,7 +125,7 @@ and the only form of a type-level lambda there is:
 
 ```mlk
 // the ok-functor of Result[ok, err]:
-impl functor-result-ok as Functor[fn[t] => Result[t, e]] = ... end
+impl functor-result-ok[e] as Functor[fn[t] => Result[t, e]] = ... end
 ```
 
 `Result[Int, _]` abstracts the last parameter (here `err`);
@@ -193,7 +193,7 @@ Inside the class body, `Output` abbreviates `Index::Output[Collection, Key]`.
 An impl gives the equation:
 
 ```mlk
-impl index-list as Index[List[a], Int] =
+impl index-list[a] as Index[List[a], Int] =
     type Output = a
     fun get(xs : List[a], i : Int) : a = xs->List::nth(i)
 end
@@ -236,12 +236,19 @@ Workarounds, in order of preference:
 
 ```mlk
 impl ord-int as Ord[Int] = ... end
-impl ord-list as Ord[List[a]] where Ord[a] = ... end
+impl ord-list[a] as Ord[List[a]] where Ord[a] = ... end
 ```
 
-An impl is `impl NAME as HEAD [where CONTEXT] = MEMBERS end`.
+An impl is `impl NAME[PARAMS] as HEAD [where CONTEXT] = MEMBERS end`.
 The body is opened by `=` and ended by `end`; the members are `fun` and `type` declarations,
 and a `fun` member carries no `end` of its own.
+
+`PARAMS` declares the impl's type parameters, in the same shape a `fun` uses;
+their kinds are written or default to `Type` (§3.1).
+The list matters for stability:
+a type parameter is identified by the entity that owns it and its index in that entity's declaration
+([ADR-0017](../adr/0017-resolved-types.md)),
+so writing the binders keeps the index independent of where the head happens to mention the parameter.
 
 The name lives in the module, like any entity, and is imported like one.
 The name is not used by the search: search matches heads.
@@ -264,23 +271,28 @@ and must answer "which impl is this?" for the unnamed ones by description.
 ### 5.2 Heads and pattern variables
 
 A head is `Class[t1, …, tn]`, and every `ti` is a _pattern_:
-a constructor applied to pattern variables and sub-patterns,
+a constructor applied to the impl's parameters and sub-patterns,
 or a lambda `fn[t] => …` over a pattern.
-
-Pattern variables are implicitly quantified over the impl;
-their kinds come from ground matching against the class's parameter kinds.
-There is nothing to declare and no side condition to write:
+The variables of a head are the impl's declared parameters (§5.1)
+and the binders of a `fn`; nothing is bound implicitly.
 
 ```mlk
-impl show-pair as Show[Pair[a, b]] where Show[a], Show[b] = ... end
+impl show-pair[a, b] as Show[Pair[a, b]] where Show[a], Show[b] = ... end
+impl functor-result-ok[e] as Functor[fn[t] => Result[t, e]] = ... end
 ```
 
 Restrictions (the coherence-friendly subset):
 
 - a head is constructor-headed;
-  a bare variable head (`impl anything as Show[a]`) — a blanket impl — is rejected in the first version;
+  a bare variable head (`impl anything[a] as Show[a]`) — a blanket impl — is rejected in the first version;
   blanket impls would make the closed set unbounded and the search non-structural;
-- the pattern variables of a head are distinct.
+- every declared parameter occurs in the head;
+  one that occurs only in the context cannot be inferred from a goal,
+  so the impl could never be selected;
+- a parameter does not occur twice in the head — no nonlinear patterns;
+- a `fn` in a head wraps a pattern again, so it cannot make a variable a head:
+  `fn[t] => Result[t, e]` is a pattern, `fn[t] => f[g[t]]` is not
+  (matching under it stays first-order; composition of constructors is a `data` wrapper, as in Haskell).
 
 ### 5.3 Contexts
 
@@ -289,8 +301,8 @@ Every constraint in a context must be over a _proper subterm_ of the head's argu
 and its variables must be pattern variables of the head:
 
 ```mlk
-impl ord-list as Ord[List[a]] where Ord[a] = ... end   // ok: a is a proper subterm of List[a]
-impl bad as C[a] where C[a] = ... end                  // rejected: not smaller
+impl ord-list[a] as Ord[List[a]] where Ord[a] = ... end   // ok: a is a proper subterm of List[a]
+impl bad[a] as C[a] where C[a] = ... end                  // rejected: not smaller
 ```
 
 This is a conservative, syntactic version of the Paterson conditions;
@@ -522,9 +534,10 @@ fun leaderboard(people: List[Person]): List[Person] =
 - It shadows outer layers for the rest of the body,
   and it is passable by name like any impl.
 - Local impls exist only for classes without associated types (§4).
-- A private (module-level, non-`pub`) impl is module-visible,
-  participates in the search of this module's bodies only,
-  and shadows public impls of the same class for this module.
+- A private impl is a plain `impl` without `pub`: module-visible,
+  a participant in the search of this module's bodies only,
+  and a shadow of public impls of the same class for this module
+  (`pub impl` is the public spelling; for a class with associated types `pub` is required, §4).
 - Closures may capture the dictionary a local or private impl resolves to,
   like any value ([ADR-0026](../adr/0026-closure-representation.md)).
 - A diagnostic says which layer won: "`by_score` (local, line …) was chosen".
@@ -546,8 +559,8 @@ an override is lexical, explicit, named, and bounded.
 - There is no runtime search: every dictionary is a value built statically.
 - A dictionary is a heap record — a word like any value ([ADR-0018](../adr/0018-values-as-words.md)).
 - There is no monomorphization:
-  a generic function is compiled once, dictionaries flow as values,
-  and specialization is a later, optional optimization.
+  a generic function is compiled once and dictionaries flow as values;
+  specialization is an optimizer concern (§10.3).
 
 ### 10.1 Explicit passing
 
@@ -602,7 +615,31 @@ fun make() : impl Iterator[Item = Int] = ...
 - `impl Iterator[Item = Int]` pins the associated type for callers;
   without the ascription `Item[O]` stays a stuck, opaque form — usable, not reducible.
 - Changing the hidden type is a body change:
-  nothing about it is in the interface, so no other module is invalidated.
+  nothing about it is in the interface, so no other module is invalidated for checking;
+  an optimizer that joins bodies may still see it (§10.3).
+
+### 10.3 Optimization: devirtualization and specialization
+
+Specialization has two meanings, and the design treats them apart.
+
+- **Language-level specialization** — overlapping impls where a more specific head wins (Rust's).
+  It is rejected, for the same reason alternates carry no priorities (§6):
+  adding an impl would silently re-choose for code that already compiles.
+  A program that wants a specific dictionary at one site passes it with `{}` (§10.1);
+  one that wants another interpretation for a type wraps the type (§4).
+- **Code-level specialization** — an optimizer cloning or devirtualizing code — needs nothing from the language,
+  and the design already records what it needs:
+  every discharged goal in a `CheckedBody` names the chosen impl,
+  and every dictionary is a value built statically (§10).
+  So a call through a dictionary can become a direct call,
+  a method can be inlined, and a hot generic function can be cloned for the instantiation that matters.
+- The hidden type of an `impl Trait` result is visible to an optimizer that joins bodies:
+  thin-LTO ([ADR-0005](../adr/0005-compiler-pipeline.md)) sees the producer's body,
+  so package dictionary access can be devirtualized at the boundaries the join covers.
+  Without a join the package stays dynamic; that is the price of opacity.
+- Specialization never feeds back into resolution:
+  what compiles is decided by the source and the interfaces alone,
+  and no optimization decision moves a checking key.
 
 ## 11. Open questions
 
@@ -637,6 +674,9 @@ fun make() : impl Iterator[Item = Int] = ...
 14. **`->` as a constructor.** `fn[b] => a -> b` is the current spelling for its partial application;
     a dedicated spelling may follow.
 15. **Deriving.** Generated impls will be named mechanically; the naming scheme is open.
+16. **Visibility spelling.** `pub impl` for a public impl and a plain `impl` for a module-private one (§9):
+    confirm the default, and the diagnostic for "an impl exists but is not `pub`".
+17. **Language-level specialization.** Rejected (§10.3); confirm.
 
 ## 12. Deferred features
 
@@ -652,7 +692,7 @@ fun make() : impl Iterator[Item = Int] = ...
 - Deriving.
 - Effect handlers as implicit arguments.
 - Dynamic dispatch.
-- Monomorphization and specialization.
+- Whole-program monomorphization; code-level specialization is not a language feature (§10.3).
 
 ## 13. Syntax reference
 
@@ -673,10 +713,11 @@ class Ord[a] : Eq[a] =
     fun compare(x : a, y : a) : Ordering
 end
 
-// impls: named, with an optional context
+// impls: named, with type parameters and an optional context
 impl ord-int as Ord[Int] = ... end
-impl ord-list as Ord[List[a]] where Ord[a] = ... end
-impl index-list as Index[List[a], Int] =
+impl ord-list[a] as Ord[List[a]] where Ord[a] = ... end
+impl functor-result-ok[e] as Functor[fn[t] => Result[t, e]] = ... end
+impl index-list[a] as Index[List[a], Int] =
     type Output = a
     fun get(xs : List[a], i : Int) : a = xs->List::nth(i)
 end
@@ -687,7 +728,7 @@ end
 type Stack = List[Int]
 
 // constrained functions
-fun sort[a](xs: List[a]): List[a] where Ord[a] = ...
+fun sort[a](xs : List[a]) : List[a] where Ord[a] = ...
 
 // explicit passing
 people->sort()
@@ -695,7 +736,7 @@ people->sort{ord-person-by-name}()
 sort{ord-int}(xs)
 
 // local impls
-fun leaderboard(people: List[Person]): List[Person] =
+fun leaderboard(people : List[Person]) : List[Person] =
     local impl by-score as Ord[Person] =
         fun compare(x : Person, y : Person) : Ordering =
             compare(x.score, y.score)
@@ -703,7 +744,7 @@ fun leaderboard(people: List[Person]): List[Person] =
     people->sort()
 
 // opaque result types
-fun make(): impl Iterator[Item = Int] = ...
+fun make() : impl Iterator[Item = Int] = ...
 
 // pattern matching
 match xs with

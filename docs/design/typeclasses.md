@@ -85,7 +85,7 @@ There is no unification of kinds, no kind metavariables, and no defaulting.
 A kind annotation is written `Name : Kind` — the `:` of a parameter annotation —
 so the shape is `[F : Type -> Type]`; `::` is rejected, it is path syntax.
 
-Kind polymorphism is deliberately deferred (§11.8).
+Kind polymorphism is deliberately deferred (§11.7).
 
 ### 3.2 Application, arity slots, the curried core
 
@@ -97,7 +97,7 @@ A trailing `_` marks an argument that is not supplied:
 ```mlk
 Result[Int, _]      // App(Result, Int): kind Type -> Type
 C[a, _, _]          // App(C, a), for a C of arity 3
-Pair[_, _]          // the constructor itself; writing it is redundant
+Pair[_, _]          // the constructor itself; legal, and it warns as redundant
 ```
 
 So `Result[Int]` is an arity error:
@@ -108,11 +108,15 @@ The purpose of the slot count is diagnostics.
 When `Result` gains a third parameter,
 every `Result[Int, _]` and every `Result[Int, Str]` becomes an arity error _at the mention site_,
 not a silent re-interpretation somewhere later.
+An application whose slots are all `_` is the constructor itself:
+it is not an error, and it warns as redundant.
 
 Holes are trailing only.
 A hole before a supplied argument (`Result[_, Int]`) could only mean an abstraction,
 and the language has no implicit lambdas;
 the error suggests the explicit form: `fn[ok] => Result[ok, Int]`.
+A `_` is a slot and not a type: where no argument list gives it a slot — `fun f(x : _)` —
+it is an error, and the inference placeholder is `?` (§3.6).
 
 Under the hood every application is a curried spine, and types are System Fω terms.
 The surface never makes the user write the spine;
@@ -191,8 +195,8 @@ ord-map[?, Str]                   // for `impl ord-map[k, v] : Ord[Map[k, v]]`: 
 
 - The expected kind of a `?` is the kind of the position it stands in, so kinds stay lexical (§3.1).
 - A prefix of an instantiation list cannot say what a slot left open _before_ a written one says;
-  a `?` says it (§10.1). A trailing `?` says what an omitted tail says (`f[Int, ?]` is `f[Int]`);
-  whether that redundant spelling is rejected is §11.1.
+  a `?` says it (§10.1). A trailing `?` says what an omitted tail says — `f[Int, ?]` is `f[Int]` —
+  and, like the all-bare application of §3.2, it is legal and warns as redundant.
 - Placement: a `?` may stand where a _body_ writes a type —
   the `[]` list of a call, the `[]` list of an entry (§10.1), and inside a type written there;
   a local `let` annotation, if the language grows one, is a body's type the same way.
@@ -239,7 +243,7 @@ the same subterm condition that §5.3 puts on contexts.
 With strict uniqueness (§6) it is also confluent,
 so reduction has one result independent of reduction order.
 
-**Where equations may live: public impls only** (a refinement is in §11.4).
+**Where equations may live: public impls only** (a refinement is in §11.3).
 The reason is canonicality:
 a stored type must mean the same in every module that can read it,
 and a private equation would make `Output[X, Y]` reduce in one module and stay stuck in another.
@@ -357,7 +361,7 @@ The block does not name every dictionary an impl is built from:
 an impl of a subclass also carries the dictionaries of the superclasses
 (`impl ord-list[a]` embeds an `Eq[List[a]]`),
 and the subterm condition leaves no way to ask for one when it is not a proper subterm.
-Where that dictionary is found, and what a choice between alternates means, is open (§11.14).
+Where that dictionary is found, and what a choice between alternates means, is open (§11.13).
 
 ### 5.4 Placement
 
@@ -471,7 +475,7 @@ More than one match in one pass is an error; a projection never competes with a 
 The search layers (3–5) match heads one-way, as §7.1 says, with no projections.
 Shadowing exists only between layers, never inside one.
 Across layers, the first layer with a match decides.
-Assumptions before local impls is a recommendation; see §11.3.
+Assumptions before local impls is a recommendation; see §11.2.
 
 ### 7.1 Matching
 
@@ -766,7 +770,7 @@ so an IDE can offer "make this explicit", and a test can freeze a derivation.
 
 Open question: effect handlers may later want the same call-site postfix.
 If they do, the resolution must be by what the callee demands
-(an instance vs a handler), never by a name-lookup order (§11.7) —
+(an instance vs a handler), never by a name-lookup order (§11.6) —
 and the declaration's `{}` slot is where that demand is written.
 
 ### 10.2 Opaque result types
@@ -826,44 +830,42 @@ Specialization has two meanings, and the design treats them apart.
 
 ## 11. Open questions
 
-1. **Redundant holes.** All-holes application (`Pair[_, _]`): accepted as the constructor itself,
-   or rejected as redundant? The same for a trailing `?` (`f[Int, ?]` against `f[Int]`, §3.6).
-2. **Split selection (§7.3).** Is impl-guided step 3 accepted,
+1. **Split selection (§7.3).** Is impl-guided step 3 accepted,
    or should an ambiguous split always demand an annotation?
    Recommended: accepted, because `r->map(f)` over the ok parameter is the motivating case for lambdas.
-3. **Discharge order (§7).** Assumptions before local impls is a recommendation:
+2. **Discharge order (§7).** Assumptions before local impls is a recommendation:
    the caller's dictionary is the most intentional one,
    and the alternative would let a local declaration silently override it.
-4. **Equations only in public impls (§4).** A possible refinement:
+3. **Equations only in public impls (§4).** A possible refinement:
    allow equations in a non-public impl whose head is _sealed_ —
    mentions a type invisible outside the module —
    because no outside module can name the goal, so canonicity is unaffected.
-5. **`impl` in argument position** (Rust's `impl Trait` in parameters): probably sugar for a fresh type parameter.
-6. **Nested opaque types** (`List[impl Show]`, opaque inside opaque) and the syntax of multiple bounds.
-7. **Effects and `{}`.** Braces are taken for dictionaries at a call and at a declaration (§10.1, §8.2);
+4. **`impl` in argument position** (Rust's `impl Trait` in parameters): probably sugar for a fresh type parameter.
+5. **Nested opaque types** (`List[impl Show]`, opaque inside opaque) and the syntax of multiple bounds.
+6. **Effects and `{}`.** Braces are taken for dictionaries at a call and at a declaration (§10.1, §8.2);
    decide the effect-handler syntax when effects are designed.
    If a handler wants the same call-site postfix,
    the resolution must be by what the callee demands,
    and that demand is now written in the declaration's `{}` slot.
-8. **Kind polymorphism.** Deferred; see §12 for what would be needed to add it.
-9. **A nonlinear head.** `impl convert[a] : Convert[List[a], a]` — one parameter twice in the head —
+7. **Kind polymorphism.** Deferred; see §12 for what would be needed to add it.
+8. **A nonlinear head.** `impl convert[a] : Convert[List[a], a]` — one parameter twice in the head —
    is rejected (§5.2), and much of what one wants a mixed head for looks like this
    (`Convert [a] a` in Haskell). Matching would stay one-way: bind the first occurrence,
    check the later ones. Termination and coherence are untouched. Revisit.
-10. **`->` as a constructor.** `fn[b] => a -> b` is the current spelling for its partial application;
-    a dedicated spelling may follow.
-11. **Deriving.** Generated impls will be named mechanically; the naming scheme is open.
-12. **Visibility spelling.** `pub impl` for a public impl and a plain `impl` for a module-private one (§9):
+9. **`->` as a constructor.** `fn[b] => a -> b` is the current spelling for its partial application;
+   a dedicated spelling may follow.
+10. **Deriving.** Generated impls will be named mechanically; the naming scheme is open.
+11. **Visibility spelling.** `pub impl` for a public impl and a plain `impl` for a module-private one (§9):
     confirm the default, and the diagnostic for "an impl exists but is not `pub`".
-13. **Language-level specialization.** Rejected (§10.3); confirm.
-14. **Superclass dictionaries of an impl (§5.3).**
+12. **Language-level specialization.** Rejected (§10.3); confirm.
+13. **Superclass dictionaries of an impl (§5.3).**
     Building the dictionary of `impl ord-list[a]{ord-a : Ord[a]} : Ord[List[a]]`
     also needs the dictionaries of `Ord`'s superclasses — an `Eq[List[a]]` —
     and the context cannot ask for one:
     `Eq[List[a]]` is not a proper subterm of the head, so §5.3 rejects it.
     Open: whether that goal is discharged when the impl is checked or when it is selected,
     where the chosen impl is recorded, and how a choice between alternates is named.
-15. **A match whose context cannot be discharged (§5.5).**
+14. **A match whose context cannot be discharged (§5.5).**
     Matching is by head (§7.1), so an impl whose context fails is a candidate still:
     with a blanket `C[a]` derived from `D[a]` and a structural `C[Int]`,
     a use of `C[Int]` is ambiguous even where no `D[Int]` exists.
@@ -922,6 +924,7 @@ end
 
 // types: slots, lambdas, aliases, the inference placeholder
 // Result[Int, _]          App(Result, Int) — `_` is an arity slot
+// Pair[_, _]              the constructor itself; warns as redundant
 // fn[t] => Result[t, e]   the ok-functor
 // Result[t, ?]            `?` is solved by the equation at the use site (§3.6)
 type Stack = List[Int]

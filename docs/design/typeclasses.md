@@ -473,6 +473,9 @@ and such a source is matched in two passes — the named goals first,
 the projections only when no name takes the goal.
 More than one match in one pass is an error; a projection never competes with a name.
 The search layers (3–5) match heads one-way, as §7.1 says, with no projections.
+An impl's own body may discharge a goal by the impl it belongs to:
+a recursive field — `show` on the tail of a `Tree[a]` — finds it in the closed set,
+and the dictionary is then a recursive value (§10).
 Shadowing exists only between layers, never inside one.
 Across layers, the first layer with a match decides.
 Assumptions before local impls is a recommendation; see §11.2.
@@ -691,6 +694,8 @@ an override is lexical, explicit, named, and bounded.
   Each call discharges its goals to dictionary expressions:
   an assumption, a global impl value, a constructor application, or an explicit argument (§10.1).
 - There is no runtime search: every dictionary is a value built statically.
+- A dictionary may be recursive: the members of an impl may use the impl itself (§7),
+  and its value is built as a knot.
 - A dictionary is a heap record — a word like any value ([ADR-0018](../adr/0018-values-as-words.md)).
 - There is no monomorphization:
   a generic function is compiled once and dictionaries flow as values;
@@ -854,7 +859,19 @@ Specialization has two meanings, and the design treats them apart.
    check the later ones. Termination and coherence are untouched. Revisit.
 9. **`->` as a constructor.** `fn[b] => a -> b` is the current spelling for its partial application;
    a dedicated spelling may follow.
-10. **Deriving.** Generated impls will be named mechanically; the naming scheme is open.
+10. **Deriving.** A derived impl is named by the user, not generated:
+    the clause carries the name and the class —
+    `data Person(name : String) deriving show-person : Show` —
+    so it enters the module like any other impl and an entry can pass it.
+    The class is one with a single parameter: the head is that class applied to the data
+    (`Show[Person]`), the head's variables are the data declaration's (§5.1),
+    and the context is one binder per parameter (`{show-a : Show[a]}`), which §5.3 admits;
+    a field of a concrete type needs no context — the body finds its impl in the closed set (§7).
+    A class with more than one parameter is not derivable in the first version:
+    which argument the data type would take is a decision of its own.
+    Open: which classes may be derived at all
+    (a fixed set in the compiler, or a rule the class declares),
+    and how visible a derived impl is.
 11. **Visibility spelling.** `pub impl` for a public impl and a plain `impl` for a module-private one (§9):
     confirm the default, and the diagnostic for "an impl exists but is not `pub`".
 12. **Language-level specialization.** Rejected (§10.3); confirm.

@@ -68,7 +68,7 @@ A parameter may carry a kind annotation, and an omitted kind means `Type`:
 
 ```mlk
 class Functor[F : Type -> Type] =
-    fun map[a, b](f : a -> b, xs : F[a]) : F[b]
+    fun map[a, b](xs : F[a], f : a -> b) : F[b]
 end
 
 data Result[ok, err]         // both parameters default to Type
@@ -82,9 +82,10 @@ Kind checking is bottom-up with no metavariables:
   has its kind written, or `Type` by default; a use never determines a kind.
 
 There is no unification of kinds, no kind metavariables, and no defaulting.
-The spelling of a kind annotation is an open question (§11.1; `::` is rejected — it is path syntax).
+A kind annotation is written `Name : Kind` — the `:` of a parameter annotation —
+so the shape is `[F : Type -> Type]`; `::` is rejected, it is path syntax.
 
-Kind polymorphism is deliberately deferred (§11.10).
+Kind polymorphism is deliberately deferred (§11.8).
 
 ### 3.2 Application, arity slots, the curried core
 
@@ -117,6 +118,10 @@ Under the hood every application is a curried spine, and types are System Fω te
 The surface never makes the user write the spine;
 the theoretical reading of `Result[Int, _]` is `App(Result, Int)`,
 which η-converts with `fn[e] => Result[Int, e]` but is not sugar for it.
+
+A call's `[]` and an entry's `[]` are not applications:
+they instantiate the callee's parameters and write a prefix, from the front (§10.1).
+The other hole is not structural: `?` is an inference placeholder, not an unsupplied slot (§3.6).
 
 ### 3.3 Explicit type lambdas
 
@@ -173,6 +178,30 @@ Recursive types are `data` (nominal) and never aliases;
 that is the only restriction an alias carries.
 An alias is part of an interface and means the same in every module that imports it.
 
+### 3.6 The inference placeholder
+
+There are two holes in the syntax of a type, and they are different things:
+`_` is structural — an unsupplied slot of an application, which makes a partial application (§3.2) —
+and `?` is the inference placeholder: a use-site metavariable the checker solves for.
+
+```mlk
+r->map[fn[t] => Result[t, ?]](f)  // the ok-functor; the err is solved by the equation at the site
+ord-map[?, Str]                   // for `impl ord-map[k, v] : Ord[Map[k, v]]`: v pinned, k solved
+```
+
+- The expected kind of a `?` is the kind of the position it stands in, so kinds stay lexical (§3.1).
+- A prefix of an instantiation list cannot say what a slot left open _before_ a written one says;
+  a `?` says it (§10.1). A trailing `?` says what an omitted tail says (`f[Int, ?]` is `f[Int]`);
+  whether that redundant spelling is rejected is §11.1.
+- Placement: a `?` may stand where a _body_ writes a type —
+  the `[]` list of a call, the `[]` list of an entry (§10.1), and inside a type written there;
+  a local `let` annotation, if the language grows one, is a body's type the same way.
+  It may not stand in a signature — a `fun` parameter or return type, a class member's,
+  or a local declaration's, for now (§9) — nor in a `data`, a `class`, or an impl head:
+  a signature is interface content, and an interface is a function of the text, never of a body (§1),
+  and a head is a pattern, not a use site.
+- Nothing survives: a stored type never contains a `?` (§3.4).
+
 ## 4. Associated types
 
 A class may declare associated types:
@@ -210,7 +239,7 @@ the same subterm condition that §5.3 puts on contexts.
 With strict uniqueness (§6) it is also confluent,
 so reduction has one result independent of reduction order.
 
-**Where equations may live: public impls only** (a refinement is in §11.6).
+**Where equations may live: public impls only** (a refinement is in §11.4).
 The reason is canonicality:
 a stored type must mean the same in every module that can read it,
 and a private equation would make `Output[X, Y]` reduce in one module and stay stuck in another.
@@ -322,7 +351,7 @@ The block does not name every dictionary an impl is built from:
 an impl of a subclass also carries the dictionaries of the superclasses
 (`impl ord-list[a]` embeds an `Eq[List[a]]`),
 and the subterm condition leaves no way to ask for one when it is not a proper subterm.
-Where that dictionary is found, and what a choice between alternates means, is open (§11.16).
+Where that dictionary is found, and what a choice between alternates means, is open (§11.14).
 
 ### 5.4 Placement
 
@@ -380,7 +409,7 @@ More than one match in one pass is an error; a projection never competes with a 
 The search layers (3–5) match heads one-way, as §7.1 says, with no projections.
 Shadowing exists only between layers, never inside one.
 Across layers, the first layer with a match decides.
-Assumptions before local impls is a recommendation; see §11.5.
+Assumptions before local impls is a recommendation; see §11.3.
 
 ### 7.1 Matching
 
@@ -425,7 +454,7 @@ an unresolved goal at the end of the body is an ambiguity error — there is no 
 
 The interesting case is a flexible application against a constructor spine.
 Worked example: `r->map(f)` with `r : Result[Int, Str]`
-and `map : fun[F, a, b]{functor-f : Functor[F]}(f : a -> b, xs : F[a]) : F[b]`.
+and `map : fun[F, a, b]{functor-f : Functor[F]}(xs : F[a], f : a -> b) : F[b]`.
 The equation is `F[a] = Result[Int, Str]` with both `F` and `a` unknown.
 There are finitely many _splits_:
 
@@ -443,8 +472,12 @@ The rule (a recommendation):
    zero or more than one survivors is an ambiguity error that lists the candidates.
 
 A caller can choose the split instead of letting the rule find it:
-writing the instantiation in the call's type slot (§10.1),
-`r->map[fn[t] => Result[t, Str]](f)`, pins `F` and leaves nothing to step 3.
+naming the dictionary — `r->map{functor-result-ok}(f)` —
+instantiates `F` from the impl's head (§10.1) and leaves nothing to step 3;
+it is also what an ambiguity in step 3 asks for.
+Writing the instantiation is the other way —
+`r->map[fn[t] => Result[t, ?]](f)`, or with the whole type when it is known —
+and the `?` is solved by the same equation (§3.6).
 
 Step 3 is the only place where impl tables influence type inference.
 It is deliberately last, the candidate set is finite and small,
@@ -647,12 +680,16 @@ one goal at several depths can take different dictionaries,
 and a chosen resolution prints in this language —
 so an IDE can offer "make this explicit", and a test can freeze a derivation.
 
-- Type arguments on an entry follow the slot discipline (§3.2):
-  `ord-list[Int]` pins the impl's parameter.
+- Type arguments on an entry are a prefix of the impl's parameters:
+  `ord-list[Int]` pins the first, and the rest are inferred from the goal.
   In the common case they are redundant — the goal fixes the parameters;
   they earn their place when the goal still has a flexible one.
   The call itself has a type slot in front of the `{}` list —
-  `compare-lists[Int]{ord-int}(xs, ys)` — written to pin a split (§7.3).
+  `compare-lists[Int]{ord-int}(xs, ys)` — and what is written there is a prefix
+  of the callee's parameters as well; the omitted ones are inferred,
+  and a `?` stands for a slot left open before a written one (§3.6).
+  A split is written by naming its dictionary (§7.3) —
+  or by writing the instantiation itself, with `?` for the part that is not pinned (§3.6).
 - An entry may determine remaining type arguments from its own head
   (passing `{ord-int}` where `Ord[a]` is wanted fixes `a = Int`):
   explicit, so it is allowed, unlike the implicit step 3 of §7.3.
@@ -665,7 +702,7 @@ so an IDE can offer "make this explicit", and a test can freeze a derivation.
 
 Open question: effect handlers may later want the same call-site postfix.
 If they do, the resolution must be by what the callee demands
-(an instance vs a handler), never by a name-lookup order (§11.9) —
+(an instance vs a handler), never by a name-lookup order (§11.7) —
 and the declaration's `{}` slot is where that demand is written.
 
 ### 10.2 Opaque result types
@@ -725,39 +762,35 @@ Specialization has two meanings, and the design treats them apart.
 
 ## 11. Open questions
 
-1. **Kind annotation spelling.** `::` is out (path syntax).
-   The notes use `[f : Type -> Type]`; alternatives are open.
-2. **`_` inside an argument list.** Here it is an arity slot: `Result[Int, _]` is `App(Result, Int)`.
-   The grammar today spells an inference placeholder `_` (`InferType`);
-   decide whether placeholders survive inside argument lists, and with which spelling.
-3. **All-holes application** (`Pair[_, _]`): accepted as the constructor itself, or rejected as redundant?
-4. **Split selection (§7.3).** Is impl-guided step 3 accepted,
+1. **Redundant holes.** All-holes application (`Pair[_, _]`): accepted as the constructor itself,
+   or rejected as redundant? The same for a trailing `?` (`f[Int, ?]` against `f[Int]`, §3.6).
+2. **Split selection (§7.3).** Is impl-guided step 3 accepted,
    or should an ambiguous split always demand an annotation?
    Recommended: accepted, because `r->map(f)` over the ok parameter is the motivating case for lambdas.
-5. **Discharge order (§7).** Assumptions before local impls is a recommendation:
+3. **Discharge order (§7).** Assumptions before local impls is a recommendation:
    the caller's dictionary is the most intentional one,
    and the alternative would let a local declaration silently override it.
-6. **Equations only in public impls (§4).** A possible refinement:
+4. **Equations only in public impls (§4).** A possible refinement:
    allow equations in a non-public impl whose head is _sealed_ —
    mentions a type invisible outside the module —
    because no outside module can name the goal, so canonicity is unaffected.
-7. **`impl` in argument position** (Rust's `impl Trait` in parameters): probably sugar for a fresh type parameter.
-8. **Nested opaque types** (`List[impl Show]`, opaque inside opaque) and the syntax of multiple bounds.
-9. **Effects and `{}`.** Braces are taken for dictionaries at a call and at a declaration (§10.1, §8.2);
+5. **`impl` in argument position** (Rust's `impl Trait` in parameters): probably sugar for a fresh type parameter.
+6. **Nested opaque types** (`List[impl Show]`, opaque inside opaque) and the syntax of multiple bounds.
+7. **Effects and `{}`.** Braces are taken for dictionaries at a call and at a declaration (§10.1, §8.2);
    decide the effect-handler syntax when effects are designed.
    If a handler wants the same call-site postfix,
    the resolution must be by what the callee demands,
    and that demand is now written in the declaration's `{}` slot.
-10. **Kind polymorphism.** Deferred; see §12 for what would be needed to add it.
-11. **Blanket impls.** Rejected in the first version;
-    revisit only with a design for the closed set they would need.
-12. **`->` as a constructor.** `fn[b] => a -> b` is the current spelling for its partial application;
+8. **Kind polymorphism.** Deferred; see §12 for what would be needed to add it.
+9. **Blanket impls.** Rejected in the first version;
+   revisit only with a design for the closed set they would need.
+10. **`->` as a constructor.** `fn[b] => a -> b` is the current spelling for its partial application;
     a dedicated spelling may follow.
-13. **Deriving.** Generated impls will be named mechanically; the naming scheme is open.
-14. **Visibility spelling.** `pub impl` for a public impl and a plain `impl` for a module-private one (§9):
+11. **Deriving.** Generated impls will be named mechanically; the naming scheme is open.
+12. **Visibility spelling.** `pub impl` for a public impl and a plain `impl` for a module-private one (§9):
     confirm the default, and the diagnostic for "an impl exists but is not `pub`".
-15. **Language-level specialization.** Rejected (§10.3); confirm.
-16. **Superclass dictionaries of an impl (§5.3).**
+13. **Language-level specialization.** Rejected (§10.3); confirm.
+14. **Superclass dictionaries of an impl (§5.3).**
     Building the dictionary of `impl ord-list[a]{ord-a : Ord[a]} : Ord[List[a]]`
     also needs the dictionaries of `Ord`'s superclasses — an `Eq[List[a]]` —
     and the context cannot ask for one:
@@ -788,10 +821,10 @@ Specialization has two meanings, and the design treats them apart.
 ## 13. Syntax reference
 
 ```mlk
-// kinds: omitted means Type; annotations are open syntax (§11.1)
+// kinds: omitted means Type; an annotation is `Name : Kind` (§3.1)
 data Result[ok, err]
 class Functor[F : Type -> Type] =
-    fun map[a, b](f : a -> b, xs : F[a]) : F[b]
+    fun map[a, b](xs : F[a], f : a -> b) : F[b]
 end
 
 // classes: an associated type and a method
@@ -813,9 +846,10 @@ impl index-list[a] : Index[List[a], Int] =
     fun get(xs : List[a], i : Int) : a = xs->List::nth(i)
 end
 
-// types: slots, lambdas, aliases
-// Result[Int, _]          App(Result, Int)
+// types: slots, lambdas, aliases, the inference placeholder
+// Result[Int, _]          App(Result, Int) — `_` is an arity slot
 // fn[t] => Result[t, e]   the ok-functor
+// Result[t, ?]            `?` is solved by the equation at the use site (§3.6)
 type Stack = List[Int]
 
 // constrained functions: [] types, {} dictionaries, () values

@@ -82,9 +82,9 @@ Kind checking is bottom-up with no metavariables:
   has its kind written, or `Type` by default; a use never determines a kind.
 
 There is no unification of kinds, no kind metavariables, and no defaulting.
-The spelling of a kind annotation is an open question (§11; `::` is rejected — it is path syntax).
+The spelling of a kind annotation is an open question (§11.1; `::` is rejected — it is path syntax).
 
-Kind polymorphism is deliberately deferred (§11).
+Kind polymorphism is deliberately deferred (§11.10).
 
 ### 3.2 Application, arity slots, the curried core
 
@@ -125,7 +125,7 @@ and the only form of a type-level lambda there is:
 
 ```mlk
 // the ok-functor of Result[ok, err]:
-impl functor-result-ok[e] as Functor[fn[t] => Result[t, e]] = ... end
+impl functor-result-ok[e] : Functor[fn[t] => Result[t, e]] = ... end
 ```
 
 `Result[Int, _]` abstracts the last parameter (here `err`);
@@ -193,7 +193,7 @@ Inside the class body, `Output` abbreviates `Index::Output[Collection, Key]`.
 An impl gives the equation:
 
 ```mlk
-impl index-list[a] as Index[List[a], Int] =
+impl index-list[a] : Index[List[a], Int] =
     type Output = a
     fun get(xs : List[a], i : Int) : a = xs->List::nth(i)
 end
@@ -202,7 +202,7 @@ end
 The equation means: for every `a`, `Index::Output[List[a], Int]` reduces to `a`.
 Reduction is forward-only:
 the impl is found from the class parameters (the head), never from the result.
-There is no injectivity and no functional dependency in the first version (§11).
+There is no injectivity and no functional dependency in the first version (§12).
 
 The equation system must terminate:
 an equation may only recur on strictly smaller arguments,
@@ -210,7 +210,7 @@ the same subterm condition that §5.3 puts on contexts.
 With strict uniqueness (§6) it is also confluent,
 so reduction has one result independent of reduction order.
 
-**Where equations may live: public impls only** (a refinement is in §11).
+**Where equations may live: public impls only** (a refinement is in §11.6).
 The reason is canonicality:
 a stored type must mean the same in every module that can read it,
 and a private equation would make `Output[X, Y]` reduce in one module and stay stuck in another.
@@ -235,13 +235,20 @@ Workarounds, in order of preference:
 ### 5.1 Syntax and names
 
 ```mlk
-impl ord-int as Ord[Int] = ... end
-impl ord-list[a] as Ord[List[a]] where Ord[a] = ... end
+impl ord-int : Ord[Int] = ... end
+impl ord-list[a]{ord-a : Ord[a]} : Ord[List[a]] = ... end
 ```
 
-An impl is `impl NAME[PARAMS] as HEAD [where CONTEXT] = MEMBERS end`.
+An impl is `impl NAME[PARAMS]{CONTEXT} : HEAD = MEMBERS end`.
 The body is opened by `=` and ended by `end`; the members are `fun` and `type` declarations,
 and a `fun` member carries no `end` of its own.
+
+`:` is the separator the language uses for "a name and what it is":
+a parameter (`x : Int`), a kind (`F : Type -> Type`), a constraint binder (`ord-a : Ord[a]`).
+An impl reads the same way — `ord-int` names an `Ord[Int]` dictionary —
+and so does the superclass line of a class, `class Ord[a] : Eq[a]`:
+an `Ord` dictionary carries an `Eq` one (§8.1).
+`CONTEXT` writes each constraint as a binder, the same shape a function uses (§8.2).
 
 `PARAMS` declares the impl's type parameters, in the same shape a `fun` uses;
 their kinds are written or default to `Type` (§3.1).
@@ -277,14 +284,14 @@ The variables of a head are the impl's declared parameters (§5.1)
 and the binders of a `fn`; nothing is bound implicitly.
 
 ```mlk
-impl show-pair[a, b] as Show[Pair[a, b]] where Show[a], Show[b] = ... end
-impl functor-result-ok[e] as Functor[fn[t] => Result[t, e]] = ... end
+impl show-pair[a, b]{show-a : Show[a], show-b : Show[b]} : Show[Pair[a, b]] = ... end
+impl functor-result-ok[e] : Functor[fn[t] => Result[t, e]] = ... end
 ```
 
 Restrictions (the coherence-friendly subset):
 
 - a head is constructor-headed;
-  a bare variable head (`impl anything[a] as Show[a]`) — a blanket impl — is rejected in the first version;
+  a bare variable head (`impl anything[a] : Show[a]`) — a blanket impl — is rejected in the first version;
   blanket impls would make the closed set unbounded and the search non-structural;
 - every declared parameter occurs in the head;
   one that occurs only in the context cannot be inferred from a goal,
@@ -296,18 +303,26 @@ Restrictions (the coherence-friendly subset):
 
 ### 5.3 Contexts
 
-`where C[u]` on an impl lists the impls this one is built from.
-Every constraint in a context must be over a _proper subterm_ of the head's arguments,
+The `{}` block of an impl lists the dictionaries this one is built from,
+the same way a constrained function binds its own (§8.2):
+one named binder per constraint.
+Every constraint must be over a _proper subterm_ of the head's arguments,
 and its variables must be pattern variables of the head:
 
 ```mlk
-impl ord-list[a] as Ord[List[a]] where Ord[a] = ... end   // ok: a is a proper subterm of List[a]
-impl bad[a] as C[a] where C[a] = ... end                  // rejected: not smaller
+impl ord-list[a]{ord-a : Ord[a]} : Ord[List[a]] = ... end  // ok: a is a proper subterm of List[a]
+impl bad[a]{c-a : C[a]} : C[a] = ... end                   // rejected: not smaller
 ```
 
 This is a conservative, syntactic version of the Paterson conditions;
 it guarantees that context reduction and impl search terminate.
 A later version may relax it deliberately; the first version does not.
+
+The block does not name every dictionary an impl is built from:
+an impl of a subclass also carries the dictionaries of the superclasses
+(`impl ord-list[a]` embeds an `Eq[List[a]]`),
+and the subterm condition leaves no way to ask for one when it is not a proper subterm.
+Where that dictionary is found, and what a choice between alternates means, is open (§11.16).
 
 ### 5.4 Placement
 
@@ -351,16 +366,21 @@ A goal is a class applied to arguments: `Ord[Int]`, `Functor[Result[Int, _]]`.
 Discharging tries, in this order:
 
 1. **Braced givens** — the lists introduced at the call site, innermost first (§10.1).
-2. **Assumptions** — the enclosing function's own `where` context.
+2. **Assumptions** — the `{}`-bound dictionaries of the enclosing function or impl (§8.2, §5.3).
    The caller's explicit choice wins over any impl.
 3. **Local impls**, innermost scope first (§9).
 4. **Private impls** of the current module (§9).
 5. **The closed set** of public impls (§7.2).
 
-Within one layer, more than one match is an error;
-shadowing exists only between layers, never inside one.
+Match quality is about the dictionaries in hand:
+a binder or an entry offers the goal it names and the superclass projections of it,
+and such a source is matched in two passes — the named goals first,
+the projections only when no name takes the goal.
+More than one match in one pass is an error; a projection never competes with a name.
+The search layers (3–5) match heads one-way, as §7.1 says, with no projections.
+Shadowing exists only between layers, never inside one.
 Across layers, the first layer with a match decides.
-Assumptions before local impls is a recommendation; see §11.
+Assumptions before local impls is a recommendation; see §11.5.
 
 ### 7.1 Matching
 
@@ -405,7 +425,7 @@ an unresolved goal at the end of the body is an ambiguity error — there is no 
 
 The interesting case is a flexible application against a constructor spine.
 Worked example: `r->map(f)` with `r : Result[Int, Str]`
-and `map : fun[F, a, b](f : a -> b, xs : F[a]) : F[b] where Functor[F]`.
+and `map : fun[F, a, b]{functor-f : Functor[F]}(f : a -> b, xs : F[a]) : F[b]`.
 The equation is `F[a] = Result[Int, Str]` with both `F` and `a` unknown.
 There are finitely many _splits_:
 
@@ -421,6 +441,10 @@ The rule (a recommendation):
    in its closed set;
 4. exactly one survivor decides;
    zero or more than one survivors is an ambiguity error that lists the candidates.
+
+A caller can choose the split instead of letting the rule find it:
+writing the instantiation in the call's type slot (§10.1),
+`r->map[fn[t] => Result[t, Str]](f)`, pins `F` and leaves nothing to step 3.
 
 Step 3 is the only place where impl tables influence type inference.
 It is deliberately last, the candidate set is finite and small,
@@ -485,7 +509,7 @@ end
 - There are no methods as a language mechanism:
   `list->get(0)` is `get(list, 0)` ([ADR-0012](../adr/0012-split-the-dot-operator.md)).
 - A class is neither a type nor a value:
-  constraints are their own syntactic layer (`where`),
+  constraints are their own syntactic layer (the `{}` block of a function or an impl),
   there is no `Constraint` kind, and no class as a parameter of a class in the first version.
 
 Superclasses:
@@ -503,8 +527,15 @@ and the methods of a superclass resolve under the subclass's constraint.
 ### 8.2 Constrained functions
 
 ```mlk
-fun sort[a](xs : List[a]) : List[a] where Ord[a] = ...
+fun sort[a]{ord-a : Ord[a]}(xs : List[a]) : List[a] = ...
 ```
+
+The constraints are a `{}` block between the type parameters and the value parameters,
+and each is a named binder: `ord-a : Ord[a]`.
+The declaration reads like the call (`sort[Int]{ord-int}(xs)`):
+`[]` types, `{}` dictionaries, `()` values, in that order at both ends (§10.1, §13).
+The name is what explicit passing refers to inside the body (§10.1),
+and what a printed derivation labels this dictionary with.
 
 Constraints are not types and do not appear in the type of `sort`;
 they are discharged at every call site of `sort` (§7).
@@ -524,7 +555,7 @@ A `match` is ended by `end`; `fun` declarations are not.
 
 ```mlk
 fun leaderboard(people: List[Person]): List[Person] =
-    local impl by-score as Ord[Person] =
+    local impl by-score : Ord[Person] =
         fun compare(x : Person, y : Person) : Ordering =
             compare(x.score, y.score)
     end in
@@ -542,7 +573,7 @@ fun leaderboard(people: List[Person]): List[Person] =
   (`pub impl` is the public spelling; for a class with associated types `pub` is required, §4).
 - Closures may capture the dictionary a local or private impl resolves to,
   like any value ([ADR-0026](../adr/0026-closure-representation.md)).
-- A diagnostic says which layer won: "`by_score` (local, line …) was chosen".
+- A diagnostic says which layer won: "`by-score` (local, line …) was chosen".
 
 Local impls are the design's answer to the ergonomics that Modular Implicits get from open scoping:
 an override is lexical, explicit, named, and bounded.
@@ -555,7 +586,7 @@ an override is lexical, explicit, named, and bounded.
   an impl with a context compiles to a dictionary **constructor**:
   a function from the context's dictionaries to this dictionary.
 - A function with constraints takes one hidden dictionary parameter per constraint,
-  in the order the constraints are written.
+  in the order the binders are written in its `{}` block.
   Each call discharges its goals to dictionary expressions:
   an assumption, a global impl value, a constructor application, or an explicit argument (§10.1).
 - There is no runtime search: every dictionary is a value built statically.
@@ -571,28 +602,43 @@ people->sort()                               // the layers decide
 people->sort{ord-person-by-name}()           // a flat entry: a given for this call
 sort{ord-int}(xs)
 compare{ord-list{ord-by-magnitude}}(xs, ys)  // an applied entry: the path, written down
+compare{ord-a}(x, y)                         // a binding of the enclosing body
 ```
 
+A call writes its slots in the order the declaration binds them:
+type arguments in `[]`, dictionaries in `{}`, values in `()` —
+the same three lists in the same order at both ends (§8.2).
 A braced list after a callee, before the argument list, is a list of _dictionary expressions_.
-An entry is `name[type-arguments]{entries}`:
-it names an impl, may pin the impl's type parameters, and may carry a list for the impl's context.
+An entry is `name[type-arguments]{entries}`; its head is one of two names:
+
+- an impl, which the entry passes as the dictionary it is;
+- a constraint binder of an enclosing body (§8.2, §5.3),
+  which the entry passes as the dictionary that binder holds.
+
+An entry offers the goal of its head and the superclass projections of it,
+matched as §7 says: a name takes the goal first, a projection second.
+A binding entry lets a whole path be written without repeating a constraint:
+in a body with `{ord-a : Ord[a]}`, `xs->sort{ord-list{ord-a}}()` builds `Ord[List[a]]`
+from `ord-list` over the caller's own `ord-a`.
 
 The lists are lexical layers of resolution — the first step of §7:
 
 - Discharging a goal walks the enclosing lists innermost-outward,
   then the assumptions, then the layers (§7);
-  within one list a goal must match at most one entry, and more is an ambiguity error.
+  within one list a goal must match at most one entry in a pass, and more is an ambiguity error.
 - A **flat entry** (`ord-by-magnitude`) is a given for the whole subtree below its list:
-  with `impl ord-list[a] as Ord[List[a]] where Ord[a]` and two `Ord[Int]` alternates,
+  with `impl ord-list[a]{ord-a : Ord[a]} : Ord[List[a]]` and two `Ord[Int]` alternates,
   `compare{ord-by-magnitude}(xs, ys)` fixes the element order
   while the outer `Ord[List[Int]]` still comes from search.
 - An **applied entry** (`ord-list{ord-by-magnitude}`) is a given too,
   and its braces are the innermost list for the goals of its context.
-  A gap falls through to the enclosing lists and to search;
-  a sealed subtree is not expressible, and deliberately so:
-  generic code needs the fall-through, because an assumption has no name
-  (assumptions are hidden parameters, not entries; a dictionary is not a term to write).
-  An entry that names a constraint binding would give assumptions a writable form (§11).
+  A gap falls through to the enclosing lists and to search,
+  and that is deliberate: generic code needs the fall-through,
+  so a sealed subtree as an enforced mode is not expressible (§12).
+  A tree is kept closed by completeness instead:
+  every entry head is a name — an impl for constructor-headed goals,
+  a binding for parameter goals — so a resolved derivation can be written,
+  printed, and pasted back whole (§8.2).
 - Every entry must be used at least once; an unused one is an error.
 
 What the applied form is for:
@@ -605,17 +651,22 @@ so an IDE can offer "make this explicit", and a test can freeze a derivation.
   `ord-list[Int]` pins the impl's parameter.
   In the common case they are redundant — the goal fixes the parameters;
   they earn their place when the goal still has a flexible one.
+  The call itself has a type slot in front of the `{}` list —
+  `compare-lists[Int]{ord-int}(xs, ys)` — written to pin a split (§7.3).
 - An entry may determine remaining type arguments from its own head
   (passing `{ord-int}` where `Ord[a]` is wanted fixes `a = Int`):
   explicit, so it is allowed, unlike the implicit step 3 of §7.3.
 - A name resolves like any name, imports included: `use std::core::ord-int`.
+  A binder of an enclosing body is nearer than any module entity of the same name, and wins;
+  a shadowed impl is still nameable by a path, a shadowed binder is not nameable at all.
 - Braces do not collide with anything in expressions:
   records are written with their constructor (`Record(x = 1)`),
   and rows and effects, when they arrive, are type-level syntax.
 
 Open question: effect handlers may later want the same call-site postfix.
 If they do, the resolution must be by what the callee demands
-(an instance vs a handler), never by a name-lookup order (§11).
+(an instance vs a handler), never by a name-lookup order (§11.9) —
+and the declaration's `{}` slot is where that demand is written.
 
 ### 10.2 Opaque result types
 
@@ -679,55 +730,40 @@ Specialization has two meanings, and the design treats them apart.
 2. **`_` inside an argument list.** Here it is an arity slot: `Result[Int, _]` is `App(Result, Int)`.
    The grammar today spells an inference placeholder `_` (`InferType`);
    decide whether placeholders survive inside argument lists, and with which spelling.
-3. **Spelling of a named impl.** `NAME as HEAD` is the sketch (§5.1);
-   the keyword and its placement are open.
-4. **All-holes application** (`Pair[_, _]`): accepted as the constructor itself, or rejected as redundant?
-5. **Names of impls: always or optional.** These notes recommend always (§5.1).
-   Starting with always and relaxing later is backward-compatible;
-   starting optional and requiring later is not.
-6. **Split selection (§7.3).** Is impl-guided step 3 accepted,
+3. **All-holes application** (`Pair[_, _]`): accepted as the constructor itself, or rejected as redundant?
+4. **Split selection (§7.3).** Is impl-guided step 3 accepted,
    or should an ambiguous split always demand an annotation?
    Recommended: accepted, because `r->map(f)` over the ok parameter is the motivating case for lambdas.
-7. **Discharge order (§7).** Assumptions before local impls is a recommendation:
+5. **Discharge order (§7).** Assumptions before local impls is a recommendation:
    the caller's dictionary is the most intentional one,
    and the alternative would let a local declaration silently override it.
-8. **Equations only in public impls (§4).** A possible refinement:
+6. **Equations only in public impls (§4).** A possible refinement:
    allow equations in a non-public impl whose head is _sealed_ —
    mentions a type invisible outside the module —
    because no outside module can name the goal, so canonicity is unaffected.
-9. **`impl` in argument position** (Rust's `impl Trait` in parameters): probably sugar for a fresh type parameter.
-10. **Nested opaque types** (`List[impl Show]`, opaque inside opaque) and the syntax of multiple bounds.
-11. **Effects and `{}`.** Keep expression-level braces for explicit impls;
-    decide the effect-handler syntax when effects are designed.
-12. **Kind polymorphism.** Deferred; see §12 for what would be needed to add it.
-13. **Blanket impls.** Rejected in the first version;
+7. **`impl` in argument position** (Rust's `impl Trait` in parameters): probably sugar for a fresh type parameter.
+8. **Nested opaque types** (`List[impl Show]`, opaque inside opaque) and the syntax of multiple bounds.
+9. **Effects and `{}`.** Braces are taken for dictionaries at a call and at a declaration (§10.1, §8.2);
+   decide the effect-handler syntax when effects are designed.
+   If a handler wants the same call-site postfix,
+   the resolution must be by what the callee demands,
+   and that demand is now written in the declaration's `{}` slot.
+10. **Kind polymorphism.** Deferred; see §12 for what would be needed to add it.
+11. **Blanket impls.** Rejected in the first version;
     revisit only with a design for the closed set they would need.
-14. **`->` as a constructor.** `fn[b] => a -> b` is the current spelling for its partial application;
+12. **`->` as a constructor.** `fn[b] => a -> b` is the current spelling for its partial application;
     a dedicated spelling may follow.
-15. **Deriving.** Generated impls will be named mechanically; the naming scheme is open.
-16. **Visibility spelling.** `pub impl` for a public impl and a plain `impl` for a module-private one (§9):
+13. **Deriving.** Generated impls will be named mechanically; the naming scheme is open.
+14. **Visibility spelling.** `pub impl` for a public impl and a plain `impl` for a module-private one (§9):
     confirm the default, and the diagnostic for "an impl exists but is not `pub`".
-17. **Language-level specialization.** Rejected (§10.3); confirm.
-18. **Constraint references: bindings and entries.**
-    Proposed: a `where` clause may name a constraint —
-    `fun f[a](…) : T where ord-a : Ord[a] = …` — and an impl may name its context the same way.
-    The name references that assumption's dictionary for the rest of the scope;
-    names are optional, and a bare constraint stays implicitly usable.
-    An entry may name a binding: `compare{ord-list{ord-a}}(xs, ys)`
-    writes the whole path without repeating a constraint, however large.
-    A binding matches a goal entailed by its constraint —
-    the constraint itself and its superclass projections — as implicit discharge does.
-    This closes the entry language: every entry head is a name,
-    an impl for constructor-headed goals, a binding for parameter goals,
-    so every resolved derivation can be written, printed, and pasted back,
-    and a complete tree never falls through to search —
-    hermeticity by completeness, not by a mode.
-    The alternative, an entry that writes a constraint out (`ord-list{Ord[a]}`),
-    is dropped: it duplicates the signature, scales badly with a large constraint,
-    and gives the reference no stable location to rename or navigate to.
-    Printing a derivation that passes through an unnamed constraint needs a binding;
-    adding one is a fix-it, not a semantic change.
-    Cost: optional names in `where`, and the entailment rule for what a name covers.
+15. **Language-level specialization.** Rejected (§10.3); confirm.
+16. **Superclass dictionaries of an impl (§5.3).**
+    Building the dictionary of `impl ord-list[a]{ord-a : Ord[a]} : Ord[List[a]]`
+    also needs the dictionaries of `Ord`'s superclasses — an `Eq[List[a]]` —
+    and the context cannot ask for one:
+    `Eq[List[a]]` is not a proper subterm of the head, so §5.3 rejects it.
+    Open: whether that goal is discharged when the impl is checked or when it is selected,
+    where the chosen impl is recorded, and how a choice between alternates is named.
 
 ## 12. Deferred features
 
@@ -746,13 +782,13 @@ Specialization has two meanings, and the design treats them apart.
 - First-class dictionaries: a class application as a value type and an impl as a term —
   a dictionary bound, passed as an ordinary argument, returned, stored
   (which would also make assumptions ordinary parameters).
-- Sealed braced subtrees as an enforced mode (§10.1, §11).
+- Sealed braced subtrees as an enforced mode (§10.1).
 - Whole-program monomorphization; code-level specialization is not a language feature (§10.3).
 
 ## 13. Syntax reference
 
 ```mlk
-// kinds: omitted means Type; annotations are open syntax (§11)
+// kinds: omitted means Type; annotations are open syntax (§11.1)
 data Result[ok, err]
 class Functor[F : Type -> Type] =
     fun map[a, b](f : a -> b, xs : F[a]) : F[b]
@@ -768,11 +804,11 @@ class Ord[a] : Eq[a] =
     fun compare(x : a, y : a) : Ordering
 end
 
-// impls: named, with type parameters and an optional context
-impl ord-int as Ord[Int] = ... end
-impl ord-list[a] as Ord[List[a]] where Ord[a] = ... end
-impl functor-result-ok[e] as Functor[fn[t] => Result[t, e]] = ... end
-impl index-list[a] as Index[List[a], Int] =
+// impls: named; [] type parameters, {} context, `:` head
+impl ord-int : Ord[Int] = ... end
+impl ord-list[a]{ord-a : Ord[a]} : Ord[List[a]] = ... end
+impl functor-result-ok[e] : Functor[fn[t] => Result[t, e]] = ... end
+impl index-list[a] : Index[List[a], Int] =
     type Output = a
     fun get(xs : List[a], i : Int) : a = xs->List::nth(i)
 end
@@ -782,17 +818,20 @@ end
 // fn[t] => Result[t, e]   the ok-functor
 type Stack = List[Int]
 
-// constrained functions
-fun sort[a](xs : List[a]) : List[a] where Ord[a] = ...
+// constrained functions: [] types, {} dictionaries, () values
+fun sort[a]{ord-a : Ord[a]}(xs : List[a]) : List[a] = ...
 
-// explicit passing
+// calls write the same three lists in the same order
+sort{ord-int}(xs)
+sort[Int]{ord-int}(xs)
 people->sort()
 people->sort{ord-person-by-name}()
-sort{ord-int}(xs)
+compare{ord-list{ord-int}}(xs, ys)   // an applied entry: the impl, then its context
+compare{ord-a}(x, y)                 // a binding of the enclosing body
 
 // local impls
 fun leaderboard(people : List[Person]) : List[Person] =
-    local impl by-score as Ord[Person] =
+    local impl by-score : Ord[Person] =
         fun compare(x : Person, y : Person) : Ordering =
             compare(x.score, y.score)
     end in
@@ -820,7 +859,8 @@ end
 - **Modular Implicits** (White, Bour, Yallop) is the closest relative:
   implicit parameters resolved by structure, explicit provision allowed,
   recursion through derived instances.
-  This design takes explicit provision (`{…}`), named impls, and bounded lexical overrides (local impls);
+  This design takes explicit provision (`{…}` with named binders), named impls,
+  and bounded lexical overrides (local impls);
   it rejects open-scope search and resolution driven by unification with the caller's inference.
 - **Modular Type Classes** (Dreyer, Harper, Chakravarty) shows classes and associated types
   living with modules and separate compilation; the placement rules here are its descendant.

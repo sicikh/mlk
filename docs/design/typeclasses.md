@@ -308,20 +308,21 @@ and must answer "which impl is this?" for the unnamed ones by description.
 
 A head is `Class[t1, …, tn]`, and every `ti` is a _pattern_:
 a constructor applied to the impl's parameters and sub-patterns,
-or a lambda `fn[t] => …` over a pattern.
+a lambda `fn[t] => …` over a pattern,
+or a parameter of the impl — a _bare_ argument, which holds for every type (§5.5).
 The variables of a head are the impl's declared parameters (§5.1)
 and the binders of a `fn`; nothing is bound implicitly.
 
 ```mlk
 impl show-pair[a, b]{show-a : Show[a], show-b : Show[b]} : Show[Pair[a, b]] = ... end
 impl functor-result-ok[e] : Functor[fn[t] => Result[t, e]] = ... end
+impl encode-json-any[a]{to-json-a : ToJson[a]} : Encode[a, Json] = ... end
 ```
 
 Restrictions (the coherence-friendly subset):
 
-- a head is constructor-headed;
-  a bare variable head (`impl anything[a] : Show[a]`) — a blanket impl — is rejected in the first version;
-  blanket impls would make the closed set unbounded and the search non-structural;
+- a head with no constructor at all — every argument bare — is _blanket_:
+  it has no type to anchor it, so §5.5 gives it its place and its termination argument;
 - every declared parameter occurs in the head;
   one that occurs only in the context cannot be inferred from a goal,
   so the impl could never be selected;
@@ -335,17 +336,22 @@ Restrictions (the coherence-friendly subset):
 The `{}` block of an impl lists the dictionaries this one is built from,
 the same way a constrained function binds its own (§8.2):
 one named binder per constraint.
-Every constraint must be over a _proper subterm_ of the head's arguments,
-and its variables must be pattern variables of the head:
+Every argument of a constraint is either a parameter of the head — a _bare_ argument passed on,
+which keeps the goal's own term (§5.5) — or a _proper subterm_ of an argument of the head;
+the constraint's variables must be pattern variables of the head:
 
 ```mlk
 impl ord-list[a]{ord-a : Ord[a]} : Ord[List[a]] = ... end  // ok: a is a proper subterm of List[a]
-impl bad[a]{c-a : C[a]} : C[a] = ... end                   // rejected: not smaller
+impl encode-json-any[a]{to-json-a : ToJson[a]} : Encode[a, Json] = ... end  // ok: a is bare
+impl show-list[a]{s-la : Show[List[a]]} : Show[List[a]] = ... end  // rejected: not smaller
 ```
 
 This is a conservative, syntactic version of the Paterson conditions;
 it guarantees that context reduction and impl search terminate.
 A later version may relax it deliberately; the first version does not.
+
+A bare argument is the one place where the measure does not shrink:
+the constraint keeps the goal's own term, and §5.5 says why that cannot loop.
 
 The block does not name every dictionary an impl is built from:
 an impl of a subclass also carries the dictionaries of the superclasses
@@ -364,6 +370,58 @@ so the rule and its consumer cannot drift apart.
 Local and private impls are scoped and do not violate this:
 their effect never leaves the body or the module that declares them.
 
+### 5.5 Blankets and bare parameters
+
+A head argument that is a parameter of the impl is _bare_: the impl holds there for every type.
+A head with a constructor beside it is anchored by that constructor;
+a head with none — every argument bare — is a _blanket_ impl, and it matches every goal of its class.
+
+```mlk
+impl encode-json-any[a]{to-json-a : ToJson[a]} : Encode[a, Json] = ... end
+// every `ToJson` type in the JSON column; `Encode[Person, Xml]` is not its business
+impl to-string-all[a]{show-a : Show[a]} : ToString[a] = ... end
+// every type at all
+```
+
+Bare arguments are what a multi-parameter class wants most:
+one impl per fixed column (`Json`, `Xml`, …) instead of one impl per type,
+and columns tell such impls apart, so they do not collide with each other.
+
+Three rules keep them inside the design:
+
+- **Placement.** A blanket head mentions no type, so §5.4 leaves it one place:
+  next to the class. It lives in the module that declares the class.
+  That is what keeps the closed set a function of the goal (§7.2):
+  the class's module is in the set of every goal of that class, whatever its arguments are.
+  A head with a bare argument and a constructor needs no rule of its own:
+  the constructor anchors it, and the goal carries that constructor's module (§7.2).
+- **Contexts.** §5.3 lets a constraint argument be a bare parameter, which is what a blanket needs:
+  `{show-a : Show[a]}`, not `{show-la : Show[List[a]]}`.
+  The allowance does not grow the goal:
+  a parameter is instantiated by an argument of the goal, and the subgoal keeps that term.
+- **Acyclicity.** A project-wide check over interfaces rejects a cycle among blanket impls:
+  `C[a]` derived from `D[a]` and `D[a]` derived from `C[a]` has no finite derivation,
+  so it is reported once, where it is declared, and not at every use.
+  It is the same kind of pass as the coherence check of §6: it reads interfaces and is cheap.
+  Only blanket steps can cycle: a bare argument passes the goal's own term on,
+  but the constructor beside it in a mixed head is not nameable by any constraint —
+  a constraint argument is a parameter or a proper subterm (§5.3) —
+  so the goal that step left cannot be built again.
+
+What one does to resolution:
+
+- it is an alternative like any other impl:
+  a goal that matches it and something else is an ambiguity error whose fix is an entry (§10.1),
+  so adding a blanket never silently re-chooses for code that compiled (§6);
+- two blankets for one class share their head:
+  every use of the class is ambiguous, which is the design saying "derive the class one way";
+  a bare argument in a mixed head has no such effect — its column tells it apart;
+- a local or private impl shadows a blanket for its body or module (§9),
+  and that is how a specific case is written without priorities —
+  the nearer layer wins, and the choice stands where it is made;
+- §7.3's step 3 counts only impls that tell the candidate splits apart:
+  a blanket matches every candidate and settles none.
+
 ## 6. Coherence
 
 Two regimes, split by whether a class has associated types.
@@ -379,6 +437,10 @@ Two regimes, split by whether a class has associated types.
   There are no priorities, no "most specific wins", and no backtracking.
   An ambiguity that no layer and no explicit argument resolves is an error,
   and it is always resolvable, because every impl is named (§5.1).
+  A blanket impl (§5.5) unifies with every head of its class:
+  for a class with associated types it can be that class's only impl,
+  and for one without it turns every use that some other impl also matches
+  into a reported ambiguity.
 
 "Adding an impl" is therefore one of two things for code that already compiles:
 
@@ -467,7 +529,8 @@ The rule (a recommendation):
 2. keep those consistent with every other equation at the site —
    a known expected type usually leaves exactly one;
 3. if more than one remains, keep those whose goal (`Functor[F]`) has a matching impl
-   in its closed set;
+   in its closed set, counting only impls that tell the candidates apart —
+   one matching every candidate (a blanket, §5.5) settles none of them;
 4. exactly one survivor decides;
    zero or more than one survivors is an ambiguity error that lists the candidates.
 
@@ -495,6 +558,7 @@ A goal that cannot be discharged is an error that reports:
 - the goal and its normal form;
 - the braced lists and the layers tried, with the impls that matched in each;
 - for a flexible goal, the candidate splits and why each survivor was excluded;
+- for a blanket match (§5.5), the subgoal of its context that failed;
 - an entry that was never used, and the list it sits in.
 
 The error is data, not text; rendering belongs to the host ([ADR-0009](../adr/0009-pass-contract.md)).
@@ -782,8 +846,10 @@ Specialization has two meanings, and the design treats them apart.
    the resolution must be by what the callee demands,
    and that demand is now written in the declaration's `{}` slot.
 8. **Kind polymorphism.** Deferred; see §12 for what would be needed to add it.
-9. **Blanket impls.** Rejected in the first version;
-   revisit only with a design for the closed set they would need.
+9. **A nonlinear head.** `impl convert[a] : Convert[List[a], a]` — one parameter twice in the head —
+   is rejected (§5.2), and much of what one wants a mixed head for looks like this
+   (`Convert [a] a` in Haskell). Matching would stay one-way: bind the first occurrence,
+   check the later ones. Termination and coherence are untouched. Revisit.
 10. **`->` as a constructor.** `fn[b] => a -> b` is the current spelling for its partial application;
     a dedicated spelling may follow.
 11. **Deriving.** Generated impls will be named mechanically; the naming scheme is open.
@@ -797,6 +863,12 @@ Specialization has two meanings, and the design treats them apart.
     `Eq[List[a]]` is not a proper subterm of the head, so §5.3 rejects it.
     Open: whether that goal is discharged when the impl is checked or when it is selected,
     where the chosen impl is recorded, and how a choice between alternates is named.
+15. **A match whose context cannot be discharged (§5.5).**
+    Matching is by head (§7.1), so an impl whose context fails is a candidate still:
+    with a blanket `C[a]` derived from `D[a]` and a structural `C[Int]`,
+    a use of `C[Int]` is ambiguous even where no `D[Int]` exists.
+    Filtering the candidates by discharging their contexts is a bounded check
+    that starts to look like backtracking; the named entry is the fix today.
 
 ## 12. Deferred features
 
@@ -841,6 +913,8 @@ end
 impl ord-int : Ord[Int] = ... end
 impl ord-list[a]{ord-a : Ord[a]} : Ord[List[a]] = ... end
 impl functor-result-ok[e] : Functor[fn[t] => Result[t, e]] = ... end
+impl to-string-all[a]{show-a : Show[a]} : ToString[a] = ... end  // blanket: lives with the class
+impl encode-json-any[a]{to-json-a : ToJson[a]} : Encode[a, Json] = ... end  // a bare argument: one column
 impl index-list[a] : Index[List[a], Int] =
     type Output = a
     fun get(xs : List[a], i : Int) : a = xs->List::nth(i)

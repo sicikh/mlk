@@ -350,16 +350,17 @@ that is the point of the layers.
 A goal is a class applied to arguments: `Ord[Int]`, `Functor[Result[Int, _]]`.
 Discharging tries, in this order:
 
-1. **Assumptions** — the enclosing function's own `where` context.
+1. **Braced givens** — the lists introduced at the call site, innermost first (§10.1).
+2. **Assumptions** — the enclosing function's own `where` context.
    The caller's explicit choice wins over any impl.
-2. **Local impls**, innermost scope first (§9).
-3. **Private impls** of the current module (§9).
-4. **The closed set** of public impls (§7.2).
+3. **Local impls**, innermost scope first (§9).
+4. **Private impls** of the current module (§9).
+5. **The closed set** of public impls (§7.2).
 
 Within one layer, more than one match is an error;
 shadowing exists only between layers, never inside one.
 Across layers, the first layer with a match decides.
-The order itself is a recommendation; see §11.
+Assumptions before local impls is a recommendation; see §11.
 
 ### 7.1 Matching
 
@@ -435,8 +436,9 @@ so the invalidation argument of §7.6 holds for the deferred case too.
 A goal that cannot be discharged is an error that reports:
 
 - the goal and its normal form;
-- the layers tried, with the impls that matched in each;
-- for a flexible goal, the candidate splits and why each survivor was excluded.
+- the braced lists and the layers tried, with the impls that matched in each;
+- for a flexible goal, the candidate splits and why each survivor was excluded;
+- an entry that was never used, and the list it sits in.
 
 The error is data, not text; rendering belongs to the host ([ADR-0009](../adr/0009-pass-contract.md)).
 
@@ -565,19 +567,47 @@ an override is lexical, explicit, named, and bounded.
 ### 10.1 Explicit passing
 
 ```mlk
-people->sort()                      // the layers decide
-people->sort{ord-person-by-name}()  // explicit: this impl, here
+people->sort()                               // the layers decide
+people->sort{ord-person-by-name}()           // a flat entry: a given for this call
 sort{ord-int}(xs)
+compare{ord-list{ord-by-magnitude}}(xs, ys)  // an applied entry: the path, written down
 ```
 
-- `{…}` after a callee lists impls by name, before the argument list.
-- A listed impl is matched to the callee's constraints by class and kind;
-  every listed name must match exactly one constraint,
-  and constraints not covered are searched as usual.
-- A name resolves like any name, imports included: `use std::core::ord_int`.
-- An explicit impl may determine remaining type arguments from its own head
+A braced list after a callee, before the argument list, is a list of _dictionary expressions_.
+An entry is `name[type-arguments]{entries}`:
+it names an impl, may pin the impl's type parameters, and may carry a list for the impl's context.
+
+The lists are lexical layers of resolution — the first step of §7:
+
+- Discharging a goal walks the enclosing lists innermost-outward,
+  then the assumptions, then the layers (§7);
+  within one list a goal must match at most one entry, and more is an ambiguity error.
+- A **flat entry** (`ord-by-magnitude`) is a given for the whole subtree below its list:
+  with `impl ord-list[a] as Ord[List[a]] where Ord[a]` and two `Ord[Int]` alternates,
+  `compare{ord-by-magnitude}(xs, ys)` fixes the element order
+  while the outer `Ord[List[Int]]` still comes from search.
+- An **applied entry** (`ord-list{ord-by-magnitude}`) is a given too,
+  and its braces are the innermost list for the goals of its context.
+  A gap falls through to the enclosing lists and to search;
+  a sealed subtree is not expressible, and deliberately so:
+  generic code needs the fall-through, because an assumption has no name
+  (assumptions are hidden parameters, not entries; a dictionary is not a term to write).
+- Every entry must be used at least once; an unused one is an error.
+
+What the applied form is for:
+every choice of a resolution path can be written down,
+one goal at several depths can take different dictionaries,
+and a chosen resolution prints in this language —
+so an IDE can offer "make this explicit", and a test can freeze a derivation.
+
+- Type arguments on an entry follow the slot discipline (§3.2):
+  `ord-list[Int]` pins the impl's parameter.
+  In the common case they are redundant — the goal fixes the parameters;
+  they earn their place when the goal still has a flexible one.
+- An entry may determine remaining type arguments from its own head
   (passing `{ord-int}` where `Ord[a]` is wanted fixes `a = Int`):
   explicit, so it is allowed, unlike the implicit step 3 of §7.3.
+- A name resolves like any name, imports included: `use std::core::ord-int`.
 - Braces do not collide with anything in expressions:
   records are written with their constructor (`Record(x = 1)`),
   and rows and effects, when they arrive, are type-level syntax.
@@ -692,6 +722,9 @@ Specialization has two meanings, and the design treats them apart.
 - Deriving.
 - Effect handlers as implicit arguments.
 - Dynamic dispatch.
+- First-class dictionaries (a dictionary as a value; an assumption given a name).
+- Sealed braced subtrees (§10.1); the minimal enabler is an entry that takes a constraint
+  from the assumptions only.
 - Whole-program monomorphization; code-level specialization is not a language feature (§10.3).
 
 ## 13. Syntax reference

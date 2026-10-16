@@ -592,6 +592,7 @@ The lists are lexical layers of resolution — the first step of §7:
   a sealed subtree is not expressible, and deliberately so:
   generic code needs the fall-through, because an assumption has no name
   (assumptions are hidden parameters, not entries; a dictionary is not a term to write).
+  An entry that names a constraint binding would give assumptions a writable form (§11).
 - Every entry must be used at least once; an unused one is an error.
 
 What the applied form is for:
@@ -707,6 +708,26 @@ Specialization has two meanings, and the design treats them apart.
 16. **Visibility spelling.** `pub impl` for a public impl and a plain `impl` for a module-private one (§9):
     confirm the default, and the diagnostic for "an impl exists but is not `pub`".
 17. **Language-level specialization.** Rejected (§10.3); confirm.
+18. **Constraint references: bindings and entries.**
+    Proposed: a `where` clause may name a constraint —
+    `fun f[a](…) : T where ord-a : Ord[a] = …` — and an impl may name its context the same way.
+    The name references that assumption's dictionary for the rest of the scope;
+    names are optional, and a bare constraint stays implicitly usable.
+    An entry may name a binding: `compare{ord-list{ord-a}}(xs, ys)`
+    writes the whole path without repeating a constraint, however large.
+    A binding matches a goal entailed by its constraint —
+    the constraint itself and its superclass projections — as implicit discharge does.
+    This closes the entry language: every entry head is a name,
+    an impl for constructor-headed goals, a binding for parameter goals,
+    so every resolved derivation can be written, printed, and pasted back,
+    and a complete tree never falls through to search —
+    hermeticity by completeness, not by a mode.
+    The alternative, an entry that writes a constraint out (`ord-list{Ord[a]}`),
+    is dropped: it duplicates the signature, scales badly with a large constraint,
+    and gives the reference no stable location to rename or navigate to.
+    Printing a derivation that passes through an unnamed constraint needs a binding;
+    adding one is a fix-it, not a semantic change.
+    Cost: optional names in `where`, and the entailment rule for what a name covers.
 
 ## 12. Deferred features
 
@@ -722,9 +743,10 @@ Specialization has two meanings, and the design treats them apart.
 - Deriving.
 - Effect handlers as implicit arguments.
 - Dynamic dispatch.
-- First-class dictionaries (a dictionary as a value; an assumption given a name).
-- Sealed braced subtrees (§10.1); the minimal enabler is an entry that takes a constraint
-  from the assumptions only.
+- First-class dictionaries: a class application as a value type and an impl as a term —
+  a dictionary bound, passed as an ordinary argument, returned, stored
+  (which would also make assumptions ordinary parameters).
+- Sealed braced subtrees as an enforced mode (§10.1, §11).
 - Whole-program monomorphization; code-level specialization is not a language feature (§10.3).
 
 ## 13. Syntax reference

@@ -56,7 +56,7 @@ Non-goals of the first version (each one is in §12):
 - kind polymorphism; kind inference; kind-level abstraction beyond `fn[t] => …` in types;
 - overlapping impls with priorities; defaulting; "most specific wins";
 - functional dependencies; injectivity of associated types;
-- deriving; default methods; law checking;
+- default methods; law checking;
 - effect handlers as implicit arguments; dynamic dispatch.
 
 ## 3. The type language
@@ -85,7 +85,7 @@ There is no unification of kinds, no kind metavariables, and no defaulting.
 A kind annotation is written `Name : Kind` — the `:` of a parameter annotation —
 so the shape is `[F : Type -> Type]`; `::` is rejected, it is path syntax.
 
-Kind polymorphism is deliberately deferred (§11.2).
+Kind polymorphism is deliberately deferred (§12).
 
 ### 3.2 Application, arity slots, the curried core
 
@@ -379,7 +379,7 @@ The block does not name every dictionary an impl is built from:
 an impl of a subclass also carries the dictionaries of the superclasses
 (`impl ord-list[a]` embeds an `Eq[List[a]]`),
 and the subterm condition leaves no way to ask for one when it is not a proper subterm.
-Where that dictionary is found, and what a choice between alternates means, is open (§11.7).
+Where that dictionary is found, and what a choice between alternates means, is open (§11.3).
 
 ### 5.4 Placement
 
@@ -446,8 +446,7 @@ What one does to resolution:
 
 ### 5.6 Derived impls
 
-Deriving is designed here and deferred for the first version (§12):
-a `data` declaration may derive impls for the classes the compiler knows how to derive,
+A `data` declaration may derive impls for the classes the compiler knows how to derive,
 and one clause names them — `NAME : CLASS` per entry.
 
 ```mlk
@@ -620,6 +619,7 @@ A goal that cannot be discharged is an error that reports:
 
 - the goal and its normal form;
 - the braced lists and the layers tried, with the impls that matched in each;
+- a non-public impl that would have matched the goal, and the module that has it (§9);
 - for a flexible goal, the candidate splits and why each survivor was excluded;
 - for a blanket match (§5.5), the subgoal of its context that failed;
 - an entry that was never used, and the list it sits in.
@@ -784,6 +784,8 @@ A call writes its slots in the order the declaration binds them:
 type arguments in `[]`, dictionaries in `{}`, values in `()` —
 the same three lists in the same order at both ends (§8.2).
 A braced list after a callee, before the argument list, is a list of _dictionary expressions_.
+They are not terms: an entry stands only there,
+and a dictionary cannot be bound, passed, or stored as a value.
 An entry is `name[type-arguments]{entries}`; its head is one of two names:
 
 - an impl, which the entry passes as the dictionary it is;
@@ -915,24 +917,18 @@ Specialization has two meanings, and the design treats them apart.
    If a handler wants the same call-site postfix,
    the resolution must be by what the callee demands,
    and that demand is now written in the declaration's `{}` slot.
-2. **Kind polymorphism.** Deferred; see §12 for what would be needed to add it.
-3. **A nonlinear head.** `impl convert[a] : Convert[List[a], a]` — one parameter twice in the head —
+2. **A nonlinear head.** `impl convert[a] : Convert[List[a], a]` — one parameter twice in the head —
    is rejected (§5.2), and much of what one wants a mixed head for looks like this
    (`Convert [a] a` in Haskell). Matching would stay one-way: bind the first occurrence,
    check the later ones. Termination and coherence are untouched. Revisit.
-4. **`->` as a constructor.** `fn[b] => a -> b` is the current spelling for its partial application;
-   a dedicated spelling may follow.
-5. **Visibility spelling.** `pub impl` for a public impl and a plain `impl` for a module-private one (§9):
-   confirm the default, and the diagnostic for "an impl exists but is not `pub`".
-6. **Language-level specialization.** Rejected (§10.3); confirm.
-7. **Superclass dictionaries of an impl (§5.3).**
+3. **Superclass dictionaries of an impl (§5.3).**
    Building the dictionary of `impl ord-list[a]{ord-a : Ord[a]} : Ord[List[a]]`
    also needs the dictionaries of `Ord`'s superclasses — an `Eq[List[a]]` —
    and the context cannot ask for one:
    `Eq[List[a]]` is not a proper subterm of the head, so §5.3 rejects it.
    Open: whether that goal is discharged when the impl is checked or when it is selected,
    where the chosen impl is recorded, and how a choice between alternates is named.
-8. **A match whose context cannot be discharged (§5.5).**
+4. **A match whose context cannot be discharged (§5.5).**
    Matching is by head (§7.1), so an impl whose context fails is a candidate still:
    with a blanket `C[a]` derived from `D[a]` and a structural `C[Int]`,
    a use of `C[Int]` is ambiguous even where no `D[Int]` exists.
@@ -949,13 +945,10 @@ Specialization has two meanings, and the design treats them apart.
 - Functional dependencies and injectivity of associated types.
 - Generic associated types (parameters on an associated type).
 - Standalone type families (equations outside classes).
+- A dedicated spelling for a partially applied `->`; `fn[b] => a -> b` is the current one.
 - Overlapping impls with priorities; defaulting; default methods.
-- Deriving; the design is in §5.6, and within it a class with more than one parameter.
 - Effect handlers as implicit arguments.
 - Dynamic dispatch.
-- First-class dictionaries: a class application as a value type and an impl as a term —
-  a dictionary bound, passed as an ordinary argument, returned, stored
-  (which would also make assumptions ordinary parameters).
 - Sealed braced subtrees as an enforced mode (§10.1).
 - Whole-program monomorphization; code-level specialization is not a language feature (§10.3).
 

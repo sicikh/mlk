@@ -85,7 +85,7 @@ There is no unification of kinds, no kind metavariables, and no defaulting.
 A kind annotation is written `Name : Kind` — the `:` of a parameter annotation —
 so the shape is `[F : Type -> Type]`; `::` is rejected, it is path syntax.
 
-Kind polymorphism is deliberately deferred (§11.4).
+Kind polymorphism is deliberately deferred (§11.2).
 
 ### 3.2 Application, arity slots, the curried core
 
@@ -256,6 +256,14 @@ or the head names a type that no other body has (a local one).
 A public impl's head may not mention a type invisible outside the module:
 publishing it would leak the type and break the seal.
 
+A constraint may ascribe an associated type — `{iter : Iterator[i, Item = a]}`.
+The ascription is a _given_ equation: inside the body `Item[i]` reduces to `a`,
+and a caller discharging the constraint must satisfy it —
+the impl chosen at the call must have the same equation.
+It is scoped to the signature that writes it: its subject is a parameter of that signature,
+so no type outside can see a different normal form, and the interface carries the fact (§3.4).
+It obeys the termination rule above, like any equation.
+
 What remains inexpressible, and the workarounds:
 
 - **No unpublished view of a published type.**
@@ -371,7 +379,7 @@ The block does not name every dictionary an impl is built from:
 an impl of a subclass also carries the dictionaries of the superclasses
 (`impl ord-list[a]` embeds an `Eq[List[a]]`),
 and the subterm condition leaves no way to ask for one when it is not a proper subterm.
-Where that dictionary is found, and what a choice between alternates means, is open (§11.9).
+Where that dictionary is found, and what a choice between alternates means, is open (§11.7).
 
 ### 5.4 Placement
 
@@ -692,6 +700,17 @@ and what a printed derivation labels this dictionary with.
 Constraints are not types and do not appear in the type of `sort`;
 they are discharged at every call site of `sort` (§7).
 
+An argument may hide its type and its bound behind `impl`:
+`fun first[a](iter : impl Iterator[Item = a]) : Option[a]` is
+`fun first[a, i]{iter : Iterator[i, Item = a]}(iter : i) : Option[a]` —
+the ascription travels with the bound (§4).
+The argument is universal like any other, not existential: the caller picks the type.
+The bound takes its name and its location from the parameter,
+so the body can pass it on (`next{iter}(it)`) and a printed derivation can write it,
+and it comes after the written binders, in parameter order (§10).
+A parameter carrying `impl` is named, carries one class, and `impl` stands at the top of its type;
+a second class, a nested `impl`, or a wildcard parameter is written in the explicit form.
+
 ### 8.3 Pattern matching, for reference
 
 ```mlk
@@ -739,7 +758,8 @@ an override is lexical, explicit, named, and bounded.
   an impl with a context compiles to a dictionary **constructor**:
   a function from the context's dictionaries to this dictionary.
 - A function with constraints takes one hidden dictionary parameter per constraint,
-  in the order the binders are written in its `{}` block.
+  in the order the binders are written in its `{}` block,
+  then the `impl` arguments in parameter order (§8.2).
   Each call discharges its goals to dictionary expressions:
   an assumption, a global impl value, a constructor application, or an explicit argument (§10.1).
 - There is no runtime search: every dictionary is a value built statically.
@@ -824,18 +844,24 @@ so an IDE can offer "make this explicit", and a test can freeze a derivation.
 
 Open question: effect handlers may later want the same call-site postfix.
 If they do, the resolution must be by what the callee demands
-(an instance vs a handler), never by a name-lookup order (§11.3) —
+(an instance vs a handler), never by a name-lookup order (§11.1) —
 and the declaration's `{}` slot is where that demand is written.
 
 ### 10.2 Opaque result types
 
 ```mlk
 fun make() : impl Iterator[Item = Int] = ...
+fun both() : impl Eq + Ord = ...
+fun many() : List[impl Show] = ...
 ```
 
 - `impl BOUNDS` in result position declares a fresh **opaque type** `O`
   with the bounds and associated-type ascriptions written there.
+  Several bounds are written `impl Eq + Ord`;
+  an `impl` may stand anywhere in the result type, and each occurrence is its own opaque type,
+  so `List[impl Show]` is a list of one hidden type.
   This is Rust's `impl Trait`, spelled with the same keyword as an impl declaration.
+  An `impl` in an _argument_ is the opposite — a universal parameter, not an opaque type (§8.2).
 - The interface of the module contains exactly what the signature says:
   `O`, its bounds, and its ascriptions.
   It does **not** contain the hidden type:
@@ -884,36 +910,34 @@ Specialization has two meanings, and the design treats them apart.
 
 ## 11. Open questions
 
-1. **`impl` in argument position** (Rust's `impl Trait` in parameters): probably sugar for a fresh type parameter.
-2. **Nested opaque types** (`List[impl Show]`, opaque inside opaque) and the syntax of multiple bounds.
-3. **Effects and `{}`.** Braces are taken for dictionaries at a call and at a declaration (§10.1, §8.2);
+1. **Effects and `{}`.** Braces are taken for dictionaries at a call and at a declaration (§10.1, §8.2);
    decide the effect-handler syntax when effects are designed.
    If a handler wants the same call-site postfix,
    the resolution must be by what the callee demands,
    and that demand is now written in the declaration's `{}` slot.
-4. **Kind polymorphism.** Deferred; see §12 for what would be needed to add it.
-5. **A nonlinear head.** `impl convert[a] : Convert[List[a], a]` — one parameter twice in the head —
+2. **Kind polymorphism.** Deferred; see §12 for what would be needed to add it.
+3. **A nonlinear head.** `impl convert[a] : Convert[List[a], a]` — one parameter twice in the head —
    is rejected (§5.2), and much of what one wants a mixed head for looks like this
    (`Convert [a] a` in Haskell). Matching would stay one-way: bind the first occurrence,
    check the later ones. Termination and coherence are untouched. Revisit.
-6. **`->` as a constructor.** `fn[b] => a -> b` is the current spelling for its partial application;
+4. **`->` as a constructor.** `fn[b] => a -> b` is the current spelling for its partial application;
    a dedicated spelling may follow.
-7. **Visibility spelling.** `pub impl` for a public impl and a plain `impl` for a module-private one (§9):
+5. **Visibility spelling.** `pub impl` for a public impl and a plain `impl` for a module-private one (§9):
    confirm the default, and the diagnostic for "an impl exists but is not `pub`".
-8. **Language-level specialization.** Rejected (§10.3); confirm.
-9. **Superclass dictionaries of an impl (§5.3).**
+6. **Language-level specialization.** Rejected (§10.3); confirm.
+7. **Superclass dictionaries of an impl (§5.3).**
    Building the dictionary of `impl ord-list[a]{ord-a : Ord[a]} : Ord[List[a]]`
    also needs the dictionaries of `Ord`'s superclasses — an `Eq[List[a]]` —
    and the context cannot ask for one:
    `Eq[List[a]]` is not a proper subterm of the head, so §5.3 rejects it.
    Open: whether that goal is discharged when the impl is checked or when it is selected,
    where the chosen impl is recorded, and how a choice between alternates is named.
-10. **A match whose context cannot be discharged (§5.5).**
-    Matching is by head (§7.1), so an impl whose context fails is a candidate still:
-    with a blanket `C[a]` derived from `D[a]` and a structural `C[Int]`,
-    a use of `C[Int]` is ambiguous even where no `D[Int]` exists.
-    Filtering the candidates by discharging their contexts is a bounded check
-    that starts to look like backtracking; the named entry is the fix today.
+8. **A match whose context cannot be discharged (§5.5).**
+   Matching is by head (§7.1), so an impl whose context fails is a candidate still:
+   with a blanket `C[a]` derived from `D[a]` and a structural `C[Int]`,
+   a use of `C[Int]` is ambiguous even where no `D[Int]` exists.
+   Filtering the candidates by discharging their contexts is a bounded check
+   that starts to look like backtracking; the named entry is the fix today.
 
 ## 12. Deferred features
 
@@ -974,6 +998,7 @@ type Stack = List[Int]
 
 // constrained functions: [] types, {} dictionaries, () values
 fun sort[a]{ord-a : Ord[a]}(xs : List[a]) : List[a] = ...
+fun first[a](iter : impl Iterator[Item = a]) : Option[a] = ...   // universal sugar (§8.2)
 
 // calls write the same three lists in the same order
 sort{ord-int}(xs)

@@ -113,6 +113,11 @@ not a silent re-interpretation somewhere later.
 An application whose slots are all `_` is the constructor itself:
 it is not an error, and it warns as redundant.
 
+The arrow is the built-in whose partial application is not written with a slot:
+`(->)[a, _]` is legal but noisy, and the prelude's builtin `Reader` alias (§3.5)
+spells the same type as `Reader[a]`. The slot rule stays for source-declared constructors;
+a diagnostic for `(->)[a]` or `(->)[a, _]` suggests `Reader[a]`.
+
 Holes are trailing only.
 A hole before a supplied argument (`Result[_, Int]`) could only mean an abstraction,
 and the language has no implicit lambdas;
@@ -186,6 +191,29 @@ Expansion happens when a type is resolved, and a cycle in the alias graph is a s
 Recursive types are `data` (nominal) and never aliases;
 that is the only restriction an alias carries.
 An alias is part of an interface and means the same in every module that imports it.
+
+#### The builtin `Reader` alias
+
+The prelude declares the partial arrow once, as an ordinary alias with a compiler marker:
+
+```mlk
+#[builtin]
+type Reader[r] = fn[a] => r -> a
+```
+
+`Reader` has kind `Type -> Type -> Type`:
+`Reader[r]` is the partial arrow (the reader),
+`Profunctor[Reader]` and `Category[Reader]` use the alias as a binary constructor,
+and `Functor[Reader[r]]` is the reader functor.
+The alias is transparent like any other: typing never depends on the marker.
+
+`#[builtin]` is reserved for the prelude; the compiler's builtin set is closed,
+and a user declaration cannot carry it.
+The marker tells the compiler that this alias is the canonical name for the partial arrow:
+it can suggest `Reader[a]` for `(->)[a, _]`,
+and it prints `Reader[r]` instead of unfolding the alias in diagnostics.
+Whether user aliases are unfolded in diagnostics is a separate policy;
+`#[builtin]` is not a general "do not unfold" attribute.
 
 ### 3.6 The inference placeholder
 
@@ -1067,7 +1095,6 @@ None for this version.
 - Functional dependencies and injectivity of associated types.
 - Generic associated types (parameters on an associated type).
 - Standalone type families (equations outside classes).
-- A dedicated spelling for a partially applied `->`; `fn[b] => a -> b` is the current one.
 - Overlapping impls with priorities; defaulting; default methods.
 - Effect handlers, as implicit arguments and in their syntax:
   braces are taken for dictionaries at a call and at a declaration (§10.1, §8.2),
@@ -1124,6 +1151,12 @@ pub impl into-person : Into[Person, Person] = into-refl[Person]
 // fn[t] => Result[t, e]   the ok-functor
 // Result[t, ?]            `?` is solved by the equation at the use site (§3.6)
 type Stack = List[Int]
+
+#[builtin]
+type Reader[r] = fn[a] => r -> a   // the partial arrow; `Reader[a]`, not `(->)[a, _]`
+
+Functor[Reader[Int]]               // the reader functor
+Profunctor[Reader]                 // the arrow as a binary constructor
 
 // constrained functions: [] types, {} dictionaries, () values
 fun sort[a]{ord-a : Ord[a]}(xs : List[a]) : List[a] = ...

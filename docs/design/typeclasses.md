@@ -379,7 +379,7 @@ The block does not name every dictionary an impl is built from:
 an impl of a subclass also carries the dictionaries of the superclasses
 (`impl ord-list[a]` embeds an `Eq[List[a]]`),
 and the subterm condition leaves no way to ask for one when it is not a proper subterm.
-Where that dictionary is found, and what a choice between alternates means, is open (§11.3).
+Where that dictionary is found, and what a choice between alternates means, is open (§11.2).
 
 ### 5.4 Placement
 
@@ -844,9 +844,9 @@ so an IDE can offer "make this explicit", and a test can freeze a derivation.
   records are written with their constructor (`Record(x = 1)`),
   and rows and effects, when they arrive, are type-level syntax.
 
-Open question: effect handlers may later want the same call-site postfix.
+Deferred: effect handlers may later want the same call-site postfix.
 If they do, the resolution must be by what the callee demands
-(an instance vs a handler), never by a name-lookup order (§11.1) —
+(an instance vs a handler), never by a name-lookup order (§12) —
 and the declaration's `{}` slot is where that demand is written.
 
 ### 10.2 Opaque result types
@@ -912,23 +912,18 @@ Specialization has two meanings, and the design treats them apart.
 
 ## 11. Open questions
 
-1. **Effects and `{}`.** Braces are taken for dictionaries at a call and at a declaration (§10.1, §8.2);
-   decide the effect-handler syntax when effects are designed.
-   If a handler wants the same call-site postfix,
-   the resolution must be by what the callee demands,
-   and that demand is now written in the declaration's `{}` slot.
-2. **A nonlinear head.** `impl convert[a] : Convert[List[a], a]` — one parameter twice in the head —
+1. **A nonlinear head.** `impl convert[a] : Convert[List[a], a]` — one parameter twice in the head —
    is rejected (§5.2), and much of what one wants a mixed head for looks like this
    (`Convert [a] a` in Haskell). Matching would stay one-way: bind the first occurrence,
    check the later ones. Termination and coherence are untouched. Revisit.
-3. **Superclass dictionaries of an impl (§5.3).**
+2. **Superclass dictionaries of an impl (§5.3).**
    Building the dictionary of `impl ord-list[a]{ord-a : Ord[a]} : Ord[List[a]]`
    also needs the dictionaries of `Ord`'s superclasses — an `Eq[List[a]]` —
    and the context cannot ask for one:
    `Eq[List[a]]` is not a proper subterm of the head, so §5.3 rejects it.
    Open: whether that goal is discharged when the impl is checked or when it is selected,
    where the chosen impl is recorded, and how a choice between alternates is named.
-4. **A match whose context cannot be discharged (§5.5).**
+3. **A match whose context cannot be discharged (§5.5).**
    Matching is by head (§7.1), so an impl whose context fails is a candidate still:
    with a blanket `C[a]` derived from `D[a]` and a structural `C[Int]`,
    a use of `C[Int]` is ambiguous even where no `D[Int]` exists.
@@ -947,7 +942,11 @@ Specialization has two meanings, and the design treats them apart.
 - Standalone type families (equations outside classes).
 - A dedicated spelling for a partially applied `->`; `fn[b] => a -> b` is the current one.
 - Overlapping impls with priorities; defaulting; default methods.
-- Effect handlers as implicit arguments.
+- Effect handlers, as implicit arguments and in their syntax:
+  braces are taken for dictionaries at a call and at a declaration (§10.1, §8.2),
+  so a handler wanting the call-site postfix must be told apart by what the callee demands,
+  and that demand is written in the declaration's `{}` slot;
+  the syntax is decided when effects are designed.
 - Dynamic dispatch.
 - Sealed braced subtrees as an enforced mode (§10.1).
 - Whole-program monomorphization; code-level specialization is not a language feature (§10.3).

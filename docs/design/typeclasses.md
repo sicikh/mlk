@@ -348,7 +348,8 @@ Restrictions (the coherence-friendly subset):
 - every declared parameter occurs in the head;
   one that occurs only in the context cannot be inferred from a goal,
   so the impl could never be selected;
-- a parameter does not occur twice in the head — no nonlinear patterns;
+- a parameter may occur more than once in the head — it is how a relation says
+  that two positions hold the same type; the first occurrence binds, the others are checked (§7.1);
 - a `fn` in a head wraps a pattern again, so it cannot make a variable a head:
   `fn[t] => Result[t, e]` is a pattern, `fn[t] => f[g[t]]` is not
   (matching under it stays first-order; composition of constructors is a `data` wrapper, as in Haskell).
@@ -551,6 +552,8 @@ and the other order would let a local declaration silently override it.
 Matching is one-way and first-order:
 the goal is matched against the head, pattern variables bind subterms,
 and both sides are compared in normal form (§3.4).
+A parameter that occurs more than once binds at its first occurrence,
+and every later occurrence is checked against that binding, in normal form.
 There is no backtracking and no search inside a failed match.
 
 A goal that contains `Error` is treated as discharged,
@@ -924,11 +927,7 @@ Specialization has two meanings, and the design treats them apart.
 
 ## 11. Open questions
 
-1. **A nonlinear head.** `impl convert[a] : Convert[List[a], a]` — one parameter twice in the head —
-   is rejected (§5.2), and much of what one wants a mixed head for looks like this
-   (`Convert [a] a` in Haskell). Matching would stay one-way: bind the first occurrence,
-   check the later ones. Termination and coherence are untouched. Revisit.
-2. **A match whose context cannot be discharged (§5.5).**
+1. **A match whose context cannot be discharged (§5.5).**
    Matching is by head (§7.1), so an impl whose context fails is a candidate still:
    with a blanket `C[a]` derived from `D[a]` and a structural `C[Int]`,
    a use of `C[Int]` is ambiguous even where no `D[Int]` exists.
@@ -981,6 +980,7 @@ impl ord-list[a]{ord-a : Ord[a]} : Ord[List[a]] = ... end
 impl functor-result-ok[e] : Functor[fn[t] => Result[t, e]] = ... end
 impl to-string-all[a]{show-a : Show[a]} : ToString[a] = ... end  // blanket: lives with the class
 impl encode-json-any[a]{to-json-a : ToJson[a]} : Encode[a, Json] = ... end  // a bare argument: one column
+impl elements-list[a] : Elements[List[a], a] = ... end                      // the parameter twice: bind, then check
 impl index-list[a] : Index[List[a], Int] =
     type Output = a
     fun get(xs : List[a], i : Int) : a = xs->List::nth(i)

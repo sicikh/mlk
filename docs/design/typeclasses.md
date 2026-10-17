@@ -376,10 +376,21 @@ A bare argument is the one place where the measure does not shrink:
 the constraint keeps the goal's own term, and §5.5 says why that cannot loop.
 
 The block does not name every dictionary an impl is built from:
-an impl of a subclass also carries the dictionaries of the superclasses
-(`impl ord-list[a]` embeds an `Eq[List[a]]`),
+an impl of a subclass also carries the dictionaries of the superclasses,
 and the subterm condition leaves no way to ask for one when it is not a proper subterm.
-Where that dictionary is found, and what a choice between alternates means, is open (§11.2).
+Those are found by search **when the impl is declared**, in its module, with that module's layers:
+
+```mlk
+// impl ord-list[a]{ord-a : Ord[a]} : Ord[List[a]] is built as
+//   ord-list(ord-a) = { compare = …, eq = eq-list(ord-a.eq) }
+```
+
+The chosen impl is applied to the superclass projections of the context's dictionaries,
+and the choice lives in the impl's body, not in its interface table:
+the reads are keyed (§7.6), so a new impl re-checks this body and leaves its users alone.
+A search that fails, or that finds two matches in one layer, is an error at the declaration;
+the fix for the ambiguous case is a private impl in this module, which shadows the public ones (§9).
+The chain is built the same way, level by level (`class C[a] : Ord[a]` finds `Ord` first).
 
 ### 5.4 Placement
 
@@ -757,6 +768,7 @@ an override is lexical, explicit, named, and bounded.
 - An impl compiles to a dictionary value;
   an impl with a context compiles to a dictionary **constructor**:
   a function from the context's dictionaries to this dictionary.
+  Its superclass fields come from the impls chosen where it is declared (§5.3).
 - A function with constraints takes one hidden dictionary parameter per constraint,
   in the order the binders are written in its `{}` block,
   then the `impl` arguments in parameter order (§8.2).
@@ -916,14 +928,7 @@ Specialization has two meanings, and the design treats them apart.
    is rejected (§5.2), and much of what one wants a mixed head for looks like this
    (`Convert [a] a` in Haskell). Matching would stay one-way: bind the first occurrence,
    check the later ones. Termination and coherence are untouched. Revisit.
-2. **Superclass dictionaries of an impl (§5.3).**
-   Building the dictionary of `impl ord-list[a]{ord-a : Ord[a]} : Ord[List[a]]`
-   also needs the dictionaries of `Ord`'s superclasses — an `Eq[List[a]]` —
-   and the context cannot ask for one:
-   `Eq[List[a]]` is not a proper subterm of the head, so §5.3 rejects it.
-   Open: whether that goal is discharged when the impl is checked or when it is selected,
-   where the chosen impl is recorded, and how a choice between alternates is named.
-3. **A match whose context cannot be discharged (§5.5).**
+2. **A match whose context cannot be discharged (§5.5).**
    Matching is by head (§7.1), so an impl whose context fails is a candidate still:
    with a blanket `C[a]` derived from `D[a]` and a structural `C[Int]`,
    a use of `C[Int]` is ambiguous even where no `D[Int]` exists.

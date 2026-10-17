@@ -361,7 +361,7 @@ The block does not name every dictionary an impl is built from:
 an impl of a subclass also carries the dictionaries of the superclasses
 (`impl ord-list[a]` embeds an `Eq[List[a]]`),
 and the subterm condition leaves no way to ask for one when it is not a proper subterm.
-Where that dictionary is found, and what a choice between alternates means, is open (§11.13).
+Where that dictionary is found, and what a choice between alternates means, is open (§11.12).
 
 ### 5.4 Placement
 
@@ -425,6 +425,39 @@ What one does to resolution:
   the nearer layer wins, and the choice stands where it is made;
 - §7.3's step 3 counts only impls that tell the candidate splits apart:
   a blanket matches every candidate and settles none.
+
+### 5.6 Derived impls
+
+Deriving is designed here and deferred for the first version (§12):
+a `data` declaration may derive impls for the classes the compiler knows how to derive,
+and one clause names them — `NAME : CLASS` per entry.
+
+```mlk
+pub data Color = Red | Green | Blue deriving color-eq : Eq, color-ord : Ord, private color-show : Show
+```
+
+- A derived impl is an ordinary impl (§5.1): its name enters the module, an entry can pass it (§10.1),
+  and diagnostics and the IDE use it.
+- The class has a single parameter (`Show`, `Eq`, `Ord`, …): the head is that class applied to the data
+  (`Eq[Color]`), and the head's variables are the data declaration's (§5.1):
+  a derived impl declares no parameters of its own.
+- The context is one binder per data parameter (`{show-a : Show[a]}` for `data Box[a]`), which §5.3 admits.
+  A field of a concrete type needs no context: the body finds its impl in the closed set,
+  and a recursive field finds the impl being derived the same way (§7).
+- Visibility is inherited from the data, and an entry may lower it with `private`:
+  above, `color-eq` and `color-ord` are public with the data, `color-show` is the module's own.
+  `pub` raises what a declaration leaves private, `private` lowers what it leaves public,
+  and a derive cannot rise above its data (§9).
+- The members are generated structurally from the constructors and the fields,
+  and checked in the data's module against that module's layers (§7) —
+  so a private impl of the module can take part in them.
+- Which classes are derivable is the compiler's set; a class cannot declare itself derivable.
+  A class with associated types has no private impls at all (§4), so it could only be derived publicly;
+  a class with more than one parameter is not derivable in the first version —
+  which argument the data type would take is a decision of its own.
+- A public derived impl is a commitment: its behavior follows the field types' impls.
+  A private one is how a module specializes over a public blanket for its own type (§5.5, §9)
+  without making every use ambiguous, and how it keeps the structural semantics changeable.
 
 ## 6. Coherence
 
@@ -859,30 +892,17 @@ Specialization has two meanings, and the design treats them apart.
    check the later ones. Termination and coherence are untouched. Revisit.
 9. **`->` as a constructor.** `fn[b] => a -> b` is the current spelling for its partial application;
    a dedicated spelling may follow.
-10. **Deriving.** A derived impl is named by the user, not generated:
-    the clause carries the name and the class —
-    `data Person(name : String) deriving show-person : Show` —
-    so it enters the module like any other impl and an entry can pass it.
-    The class is one with a single parameter: the head is that class applied to the data
-    (`Show[Person]`), the head's variables are the data declaration's (§5.1),
-    and the context is one binder per parameter (`{show-a : Show[a]}`), which §5.3 admits;
-    a field of a concrete type needs no context — the body finds its impl in the closed set (§7).
-    A class with more than one parameter is not derivable in the first version:
-    which argument the data type would take is a decision of its own.
-    Open: which classes may be derived at all
-    (a fixed set in the compiler, or a rule the class declares),
-    and how visible a derived impl is.
-11. **Visibility spelling.** `pub impl` for a public impl and a plain `impl` for a module-private one (§9):
+10. **Visibility spelling.** `pub impl` for a public impl and a plain `impl` for a module-private one (§9):
     confirm the default, and the diagnostic for "an impl exists but is not `pub`".
-12. **Language-level specialization.** Rejected (§10.3); confirm.
-13. **Superclass dictionaries of an impl (§5.3).**
+11. **Language-level specialization.** Rejected (§10.3); confirm.
+12. **Superclass dictionaries of an impl (§5.3).**
     Building the dictionary of `impl ord-list[a]{ord-a : Ord[a]} : Ord[List[a]]`
     also needs the dictionaries of `Ord`'s superclasses — an `Eq[List[a]]` —
     and the context cannot ask for one:
     `Eq[List[a]]` is not a proper subterm of the head, so §5.3 rejects it.
     Open: whether that goal is discharged when the impl is checked or when it is selected,
     where the chosen impl is recorded, and how a choice between alternates is named.
-14. **A match whose context cannot be discharged (§5.5).**
+13. **A match whose context cannot be discharged (§5.5).**
     Matching is by head (§7.1), so an impl whose context fails is a candidate still:
     with a blanket `C[a]` derived from `D[a]` and a structural `C[Int]`,
     a use of `C[Int]` is ambiguous even where no `D[Int]` exists.
@@ -900,7 +920,7 @@ Specialization has two meanings, and the design treats them apart.
 - Generic associated types (parameters on an associated type).
 - Standalone type families (equations outside classes).
 - Overlapping impls with priorities; defaulting; default methods.
-- Deriving.
+- Deriving; the design is in §5.6, and within it a class with more than one parameter.
 - Effect handlers as implicit arguments.
 - Dynamic dispatch.
 - First-class dictionaries: a class application as a value type and an impl as a term —

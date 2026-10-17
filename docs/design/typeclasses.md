@@ -85,7 +85,7 @@ There is no unification of kinds, no kind metavariables, and no defaulting.
 A kind annotation is written `Name : Kind` — the `:` of a parameter annotation —
 so the shape is `[F : Type -> Type]`; `::` is rejected, it is path syntax.
 
-Kind polymorphism is deliberately deferred (§11.5).
+Kind polymorphism is deliberately deferred (§11.4).
 
 ### 3.2 Application, arity slots, the curried core
 
@@ -162,11 +162,14 @@ Termination holds:
 - type aliases are non-recursive (§3.5);
 - impl equations form a terminating rewrite system (§4).
 
-Confluence follows from strict uniqueness for classes with associated types (§6);
-it is what makes a stored `Ty` canonical and structural equality sound ([ADR-0017](../adr/0017-resolved-types.md)).
+Confluence follows from the uniqueness rule for classes with associated types (§6):
+a public overlap is a project-wide error, and an overlap with a sealed impl is an ambiguity at the use,
+never a choice — so a type that has a normal form has one result.
+It is what makes a stored `Ty` canonical and structural equality sound ([ADR-0017](../adr/0017-resolved-types.md)).
 
-Normalization is a function of the type and of impl tables read through interfaces,
-so every module that can write a type computes the same normal form for it.
+Normalization is a function of the type and of the impl tables visible where the type is written,
+and a non-public equation only ever applies to a head that no wider scope can write (§4),
+so every scope that can write a type computes the same normal form for it.
 
 ### 3.5 Type aliases
 
@@ -240,22 +243,29 @@ There is no injectivity and no functional dependency in the first version (§12)
 The equation system must terminate:
 an equation may only recur on strictly smaller arguments,
 the same subterm condition that §5.3 puts on contexts.
-With strict uniqueness (§6) it is also confluent,
+With the uniqueness rule (§6) and the seal below, it is also confluent,
 so reduction has one result independent of reduction order.
 
-**Where equations may live: public impls only** (a refinement is in §11.1).
-The reason is canonicality:
-a stored type must mean the same in every module that can read it,
-and a private equation would make `Output[X, Y]` reduce in one module and stay stuck in another.
-What becomes inexpressible, and the workarounds:
+**Where equations may live.** In a public impl, or in a non-public impl whose head is _sealed_:
+its arguments mention a type invisible outside the impl's own scope —
+outside the module for a private impl, outside the body for a local one.
+The reason is canonicality: a stored type must mean the same everywhere it can be written.
+A sealed head cannot be written outside its scope, so no type written there can depend on the equation;
+inside, every body sees the same tables (a private impl),
+or the head names a type that no other body has (a local one).
+A public impl's head may not mention a type invisible outside the module:
+publishing it would leak the type and break the seal.
 
-- **No local or private impls of classes with associated types.**
-  An impl must supply every member, and a member that is an equation is public-only.
+What remains inexpressible, and the workarounds:
+
+- **No unpublished view of a published type.**
+  A private impl for `List` cannot give it a second `Output`:
+  the head is nameable everywhere, so the equation would make the type mean two things.
 - **No scope-dependent view of an existing type under a class.**
-  One collection type cannot be an `Index` with two different `Output`s,
-  not even for a bounded scope.
+  One collection type cannot be an `Index` with two different `Output`s in one scope.
 - **No test-only impl of a production type.**
-  A test cannot install its own `Index` for a standard collection.
+  A test cannot install its own `Index` for a standard collection;
+  a type the test module declares itself is sealed, so its impl is allowed.
 
 Workarounds, in order of preference:
 
@@ -361,7 +371,7 @@ The block does not name every dictionary an impl is built from:
 an impl of a subclass also carries the dictionaries of the superclasses
 (`impl ord-list[a]` embeds an `Eq[List[a]]`),
 and the subterm condition leaves no way to ask for one when it is not a proper subterm.
-Where that dictionary is found, and what a choice between alternates means, is open (§11.10).
+Where that dictionary is found, and what a choice between alternates means, is open (§11.9).
 
 ### 5.4 Placement
 
@@ -452,7 +462,8 @@ pub data Color = Red | Green | Blue deriving color-eq : Eq, color-ord : Ord, pri
   and checked in the data's module against that module's layers (§7) —
   so a private impl of the module can take part in them.
 - Which classes are derivable is the compiler's set; a class cannot declare itself derivable.
-  A class with associated types has no private impls at all (§4), so it could only be derived publicly;
+  A class with associated types can be derived privately only for a private data —
+  a public data's head is not sealed, so its derive is public (§4);
   a class with more than one parameter is not derivable in the first version —
   which argument the data type would take is a decision of its own.
 - A public derived impl is a commitment: its behavior follows the field types' impls.
@@ -468,6 +479,8 @@ Two regimes, split by whether a class has associated types.
   A project-wide pass checks this over the impl tables in interfaces;
   it reads only interfaces and is cheap.
   Rationale: the equations of §4 must have exactly one result.
+  A sealed non-public impl (§4) is in no interface;
+  an overlap with it is an ambiguity at the use, never a silent choice.
 - **A class without associated types allows alternates.**
   Several impls may match one goal;
   the choice is made by layer and by explicit passing (§7).
@@ -705,11 +718,12 @@ fun leaderboard(people: List[Person]): List[Person] =
   It is visible from its declaration to the end of the enclosing body.
 - It shadows outer layers for the rest of the body,
   and it is passable by name like any impl.
-- Local impls exist only for classes without associated types (§4).
+- A local impl of a class with associated types needs a head sealed to the body —
+  a type that no other body can name (§4).
 - A private impl is a plain `impl` without `pub`: module-visible,
   a participant in the search of this module's bodies only,
   and a shadow of public impls of the same class for this module
-  (`pub impl` is the public spelling; for a class with associated types `pub` is required, §4).
+  (`pub impl` is the public spelling; a non-public impl of a class with associated types needs a sealed head, §4).
 - Closures may capture the dictionary a local or private impl resolves to,
   like any value ([ADR-0026](../adr/0026-closure-representation.md)).
 - A diagnostic says which layer won: "`by-score` (local, line …) was chosen".
@@ -810,7 +824,7 @@ so an IDE can offer "make this explicit", and a test can freeze a derivation.
 
 Open question: effect handlers may later want the same call-site postfix.
 If they do, the resolution must be by what the callee demands
-(an instance vs a handler), never by a name-lookup order (§11.4) —
+(an instance vs a handler), never by a name-lookup order (§11.3) —
 and the declaration's `{}` slot is where that demand is written.
 
 ### 10.2 Opaque result types
@@ -870,35 +884,31 @@ Specialization has two meanings, and the design treats them apart.
 
 ## 11. Open questions
 
-1. **Equations only in public impls (§4).** A possible refinement:
-   allow equations in a non-public impl whose head is _sealed_ —
-   mentions a type invisible outside the module —
-   because no outside module can name the goal, so canonicity is unaffected.
-2. **`impl` in argument position** (Rust's `impl Trait` in parameters): probably sugar for a fresh type parameter.
-3. **Nested opaque types** (`List[impl Show]`, opaque inside opaque) and the syntax of multiple bounds.
-4. **Effects and `{}`.** Braces are taken for dictionaries at a call and at a declaration (§10.1, §8.2);
+1. **`impl` in argument position** (Rust's `impl Trait` in parameters): probably sugar for a fresh type parameter.
+2. **Nested opaque types** (`List[impl Show]`, opaque inside opaque) and the syntax of multiple bounds.
+3. **Effects and `{}`.** Braces are taken for dictionaries at a call and at a declaration (§10.1, §8.2);
    decide the effect-handler syntax when effects are designed.
    If a handler wants the same call-site postfix,
    the resolution must be by what the callee demands,
    and that demand is now written in the declaration's `{}` slot.
-5. **Kind polymorphism.** Deferred; see §12 for what would be needed to add it.
-6. **A nonlinear head.** `impl convert[a] : Convert[List[a], a]` — one parameter twice in the head —
+4. **Kind polymorphism.** Deferred; see §12 for what would be needed to add it.
+5. **A nonlinear head.** `impl convert[a] : Convert[List[a], a]` — one parameter twice in the head —
    is rejected (§5.2), and much of what one wants a mixed head for looks like this
    (`Convert [a] a` in Haskell). Matching would stay one-way: bind the first occurrence,
    check the later ones. Termination and coherence are untouched. Revisit.
-7. **`->` as a constructor.** `fn[b] => a -> b` is the current spelling for its partial application;
+6. **`->` as a constructor.** `fn[b] => a -> b` is the current spelling for its partial application;
    a dedicated spelling may follow.
-8. **Visibility spelling.** `pub impl` for a public impl and a plain `impl` for a module-private one (§9):
+7. **Visibility spelling.** `pub impl` for a public impl and a plain `impl` for a module-private one (§9):
    confirm the default, and the diagnostic for "an impl exists but is not `pub`".
-9. **Language-level specialization.** Rejected (§10.3); confirm.
-10. **Superclass dictionaries of an impl (§5.3).**
-    Building the dictionary of `impl ord-list[a]{ord-a : Ord[a]} : Ord[List[a]]`
-    also needs the dictionaries of `Ord`'s superclasses — an `Eq[List[a]]` —
-    and the context cannot ask for one:
-    `Eq[List[a]]` is not a proper subterm of the head, so §5.3 rejects it.
-    Open: whether that goal is discharged when the impl is checked or when it is selected,
-    where the chosen impl is recorded, and how a choice between alternates is named.
-11. **A match whose context cannot be discharged (§5.5).**
+8. **Language-level specialization.** Rejected (§10.3); confirm.
+9. **Superclass dictionaries of an impl (§5.3).**
+   Building the dictionary of `impl ord-list[a]{ord-a : Ord[a]} : Ord[List[a]]`
+   also needs the dictionaries of `Ord`'s superclasses — an `Eq[List[a]]` —
+   and the context cannot ask for one:
+   `Eq[List[a]]` is not a proper subterm of the head, so §5.3 rejects it.
+   Open: whether that goal is discharged when the impl is checked or when it is selected,
+   where the chosen impl is recorded, and how a choice between alternates is named.
+10. **A match whose context cannot be discharged (§5.5).**
     Matching is by head (§7.1), so an impl whose context fails is a candidate still:
     with a blanket `C[a]` derived from `D[a]` and a structural `C[Int]`,
     a use of `C[Int]` is ambiguous even where no `D[Int]` exists.

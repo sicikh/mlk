@@ -51,14 +51,16 @@ Goals:
   and a failed search still depends on the tables it read.
 - Escape hatches: impls are named, and one can be passed at a call site explicitly;
   a generic default is published as an explicit impl and opted into by a covering alias.
+- Default methods: a class `fun` may carry a body; an impl may omit it;
+  the class's lexical `required` set is checked (§8.1).
 
 Non-goals of the first version (each one is in §12):
 
 - kind polymorphism; kind inference; kind-level abstraction beyond `fn[t] => …` in types;
-- overlapping impls with priorities; defaulting; "most specific wins";
+- overlapping impls with priorities; type defaulting; "most specific wins";
 - searched universal impls (blankets); a generic default is an explicit impl (§5.5, §12);
 - functional dependencies; injectivity of associated types;
-- default methods; law checking;
+- `DefaultSignatures`; law checking;
 - effect handlers as implicit arguments; dynamic dispatch.
 
 ## 3. The type language
@@ -559,6 +561,7 @@ pub data Color = Red | Green | Blue deriving color-eq : Eq, color-ord : Ord, pri
 - The members are generated structurally from the constructors and the fields,
   and checked in the data's module against that module's layers (§7) —
   so a private impl of the module can take part in them.
+- A derived impl may omit a defaulted member; the class's `required` set is checked (§8.1).
 - Which classes are derivable is the compiler's set; a class cannot declare itself derivable.
   A class with associated types can be derived privately only for a private data —
   a public data's head is not sealed, so its derive is public (§4);
@@ -797,8 +800,12 @@ end
 ```
 
 - The body is opened by `=`, ended by `end`;
-  the members are `type` and `fun` declarations.
+  the members are `type`, `fun`, and `required` declarations.
 - A `fun` declaration carries no `end` of its own.
+- A `fun` may carry a body: it is the member's **default** (below).
+  A `fun` without a body is required.
+- A `required` declaration names the `fun` members an impl must provide;
+  a `type` member is always part of the impl.
 - A class is a namespace: `Index::get`, `Index::Output`.
   The module imports what it needs: `use std::classes::Index::{self, get}`.
 - There are no methods as a language mechanism:
@@ -818,6 +825,60 @@ end
 `Ord[a]` entails `Eq[a]`:
 a dictionary of `Ord[a]` embeds one of `Eq[a]`,
 and the methods of a superclass resolve under the subclass's constraint.
+
+#### Default methods
+
+A `fun` member may carry a body; the body is the class's **default**.
+An impl may omit a defaulted member, and its dictionary field is the class's default.
+
+```mlk
+class Eq[a] =
+    required (eq | neq)
+    fun eq(x : a, y : a) : Bool = not(neq(x, y))
+    fun neq(x : a, y : a) : Bool = not(eq(x, y))
+end
+
+impl eq-int : Eq[Int] =
+    fun eq(x : Int, y : Int) : Bool = int-eq(x, y)
+end
+```
+
+- The default body is checked at the class declaration,
+  with the class's parameters abstract, its superclass constraints in force,
+  and its associated types abstract.
+  The impl's equations reduce the associated types where the default is used (§4).
+  The default body is compiled once, like any other body (§10).
+- A default may call another member of the class — including one the impl overrides.
+  The call goes through the dictionary field, so the dictionary is a knot (§10):
+  `neq` above calls the impl's `eq`, not a copy of the default `eq`.
+- Every member without a body is required.
+  The `required` declaration is a formula over the members with bodies;
+  it states which of them an impl must still provide when the defaults are mutually recursive:
+  `required (eq | neq)` means "at least one of `eq`, `neq`".
+  `,` is conjunction and `|` is disjunction, as in Haskell's `MINIMAL`;
+  the parentheses group the formula.
+  Without a `required` declaration no defaulted member is required.
+  This is Haskell's `MINIMAL`; a member with a body is the Rust-style default.
+- The `required` declaration is lexical and is part of the class's signature.
+  The compiler never infers it from the default bodies or from their dependency graph.
+  Changing a default body therefore does not change which impls are valid;
+  only a change to the `required` declaration does (§7.6).
+  An inferred set would make the validity of impls in other modules
+  depend on the bodies in this class.
+- A missing required member is an error at the impl;
+  a default body that does not match its member is an error at the class declaration.
+- The class's interface records which members have a default and the `required` formula;
+  an impl that omits a member depends on that fact, not on the default body.
+  Changing the default body re-checks the class, not the impls (§7.6).
+- Default methods are dictionary construction, not search:
+  they do not affect which impl is chosen, and adding one to a class
+  cannot make an existing use ambiguous (§6, §7).
+- The default body may use the superclass dictionaries of the class;
+  the impl's context supplies them, as for any other member (§5.3).
+- A derived impl may omit a defaulted member; the class's `required` formula is checked (§5.6).
+- A default with an extra context or a more specific type — Haskell's `DefaultSignatures` —
+  is a separate extension and is deferred (§12).
+  The Rust-style default and the `required` declaration are in the first version.
 
 ### 8.2 Constrained functions
 
@@ -920,6 +981,9 @@ the alias is its one-line form.
 - There is no runtime search: every dictionary is a value built statically.
 - A dictionary may be recursive: the members of an impl may use the impl itself (§7),
   and its value is built as a knot.
+- A defaulted member is the class's default function applied to the dictionary being built;
+  an impl's override replaces the field.
+  The dictionary is a knot (§7), so a default that calls another member sees the override.
 - A dictionary is a heap record — a word like any value ([ADR-0018](../adr/0018-values-as-words.md)).
 - There is no monomorphization:
   a generic function is compiled once and dictionaries flow as values;
@@ -1095,7 +1159,9 @@ None for this version.
 - Functional dependencies and injectivity of associated types.
 - Generic associated types (parameters on an associated type).
 - Standalone type families (equations outside classes).
-- Overlapping impls with priorities; defaulting; default methods.
+- Overlapping impls with priorities; type defaulting.
+- `DefaultSignatures`: a default method with an extra context or a more specific type;
+  the Rust-style default and the lexical `required` set (Haskell's `MINIMAL`) are in §8.1.
 - Effect handlers, as implicit arguments and in their syntax:
   braces are taken for dictionaries at a call and at a declaration (§10.1, §8.2),
   so a handler wanting the call-site postfix must be told apart by what the callee demands,
@@ -1122,6 +1188,17 @@ end
 
 class Ord[a] : Eq[a] =
     fun compare(x : a, y : a) : Ordering
+end
+
+// default methods: a `fun` with a body is a default; `required` states the required set
+class Eq[a] =
+    required (eq | neq)
+    fun eq(x : a, y : a) : Bool = not(neq(x, y))
+    fun neq(x : a, y : a) : Bool = not(eq(x, y))
+end
+
+impl eq-int : Eq[Int] =
+    fun eq(x : Int, y : Int) : Bool = int-eq(x, y)
 end
 
 // impls: named; [] type parameters, {} context, `:` head
@@ -1204,6 +1281,8 @@ end
   This design takes the call sites and leaves the rest:
   a searched impl covers its parameters, and a generic default is an explicit impl
   that the type opts into with an alias (§5.5).
+  It also takes the Rust-style default method and the lexical `required` set
+  (Haskell's `MINIMAL`); the Haskell `DefaultSignatures` is the deferred extra (§8.1, §12).
 - **Modular Implicits** (White, Bour, Yallop) is the closest relative:
   implicit parameters resolved by structure, explicit provision allowed,
   recursion through derived instances.

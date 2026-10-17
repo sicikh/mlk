@@ -34,6 +34,9 @@ Two properties are taken as requirements throughout:
   or it turns a use site into a reported ambiguity.
   The only exception is a local or private impl,
   whose effect is confined to the body or the module that declares it.
+  "Meaning" here is resolution: which impl a goal selects.
+  A change to a body — a private impl's or a public one's — can change runtime behavior
+  without changing any resolution; that is ordinary code change, not the property this section states.
 
 A note on words: _impl_ is the surface keyword for what Haskell calls an instance;
 _head_ is the class application an impl is written for;
@@ -71,11 +74,11 @@ A kind is `Type` or an arrow `k -> k` (right-associative); it is ground — it h
 A parameter may carry a kind annotation, and an omitted kind means `Type`:
 
 ```mlk
-class Functor[F : Type -> Type] =
+pub class Functor[F : Type -> Type] =
     fun map[a, b](xs : F[a], f : a -> b) : F[b]
 end
 
-data Result[ok, err]         // both parameters default to Type
+pub data Result[ok, err]         // both parameters default to Type
 ```
 
 Kind checking is bottom-up with no metavariables:
@@ -115,9 +118,18 @@ not a silent re-interpretation somewhere later.
 An application whose slots are all `_` is the constructor itself:
 it is not an error, and it warns as redundant.
 
-The arrow is the built-in whose partial application is not written with a slot:
-`(->)[a, _]` is legal but noisy, and the prelude's builtin `Reader` alias (§3.5)
-spells the same type as `Reader[a]`. The slot rule stays for source-declared constructors;
+The surface arity of a type-level function is the number of its binders:
+a data type's parameters, an alias's parameters, a lambda's binders,
+a class's parameters for an associated type.
+A type variable has no binders, so its arity is the number of arrows in its kind.
+An alias's kind may have more arrows than it has parameters:
+`Reader` has one parameter and kind `Type -> Type -> Type`,
+and `Reader[r]` is the full application of the alias, of kind `Type -> Type` (§3.5).
+
+The arrow is the built-in whose partial application is idiomatically written as `Reader[a]`;
+`(->)[a, _]` is legal but noisy, and `(->)[a]` is an arity error.
+The prelude's builtin `Reader` alias (§3.5) spells the same type as `Reader[a]`.
+The slot rule stays for source-declared constructors;
 a diagnostic for `(->)[a]` or `(->)[a, _]` suggests `Reader[a]`.
 
 Holes are trailing only.
@@ -143,7 +155,7 @@ and the only form of a type-level lambda there is:
 
 ```mlk
 // the ok-functor of Result[ok, err]:
-impl functor-result-ok[e] : Functor[fn[t] => Result[t, e]] = ... end
+pub impl functor-result-ok[e] : Functor[fn[t] => Result[t, e]] = ... end
 ```
 
 `Result[Int, _]` abstracts the last parameter (here `err`);
@@ -200,11 +212,11 @@ The prelude declares the partial arrow once, as an ordinary alias with a compile
 
 ```mlk
 #[builtin]
-type Reader[r] = fn[a] => r -> a
+pub type Reader[r] = fn[a] => r -> a
 ```
 
-`Reader` has kind `Type -> Type -> Type`:
-`Reader[r]` is the partial arrow (the reader),
+`Reader` has one parameter and kind `Type -> Type -> Type`:
+`Reader[r]` is the full application of the alias and denotes the partial arrow (the reader),
 `Profunctor[Reader]` and `Category[Reader]` use the alias as a binary constructor,
 and `Functor[Reader[r]]` is the reader functor.
 The alias is transparent like any other: typing never depends on the marker.
@@ -241,12 +253,19 @@ ord-map[?, Str]                   // for `impl ord-map[k, v] : Ord[Map[k, v]]`: 
   and a head is a pattern, not a use site.
 - Nothing survives: a stored type never contains a `?` (§3.4).
 
+Today the grammar's inference placeholder is `_` (`InferType = '_'`);
+this design gives `_` the structural meaning of §3.2 and moves inference to `?`.
+Adopting it is a breaking syntax change:
+every current `_` in a type annotation becomes `?`,
+and a `_` outside an argument list becomes an error.
+The grammar and the fixtures change with the type-language ADR.
+
 ## 4. Associated types
 
 A class may declare associated types:
 
 ```mlk
-class Index[Collection, Key] =
+pub class Index[Collection, Key] =
     type Output
     fun get(collection: Collection, key: Key): Output
 end
@@ -261,7 +280,7 @@ Inside the class body, `Output` abbreviates `Index::Output[Collection, Key]`.
 An impl gives the equation:
 
 ```mlk
-impl index-list[a] : Index[List[a], Int] =
+pub impl index-list[a] : Index[List[a], Int] =
     type Output = a
     fun get(xs : List[a], i : Int) : a = xs->List::nth(i)
 end
@@ -274,7 +293,7 @@ There is no injectivity and no functional dependency in the first version (§12)
 
 The equation system must terminate:
 an equation may only recur on strictly smaller arguments,
-the same subterm condition that §5.3 puts on contexts.
+measured by the same subterm order that §5.3 puts on contexts.
 With the uniqueness rule (§6) and the seal below, it is also confluent,
 so reduction has one result independent of reduction order.
 
@@ -287,13 +306,23 @@ inside, every body sees the same tables (a private impl),
 or the head names a type that no other body has (a local one).
 A public impl's head may not mention a type invisible outside the module:
 publishing it would leak the type and break the seal.
+The same visibility binds the rest of a public impl:
+every type constructor in its contexts and in the right-hand sides of its equations
+must be at least as visible as the impl itself.
+An equation is part of the interface, and a public equation over a private type
+would normalize to a type no reader can name.
 
 A constraint may ascribe an associated type — `{iter : Iterator[i, Item = a]}`.
 The ascription is a _given_ equation: inside the body `Item[i]` reduces to `a`,
 and a caller discharging the constraint must satisfy it —
 the impl chosen at the call must have the same equation.
-It is scoped to the signature that writes it: its subject is a parameter of that signature,
-so no type outside can see a different normal form, and the interface carries the fact (§3.4).
+It is scoped to the signature that writes it:
+its subject is a class application whose implementing argument is a parameter of that signature,
+or a type built from such parameters in normal form — never a closed type.
+A closed subject would be a global equation and would need the uniqueness rule of §6;
+the given exists only for a subject whose free parameters are bound by this signature,
+so no type outside can write the same subject.
+The interface carries the fact (§3.4).
 It obeys the termination rule above, like any equation.
 
 What remains inexpressible, and the workarounds:
@@ -318,13 +347,18 @@ Workarounds, in order of preference:
 ### 5.1 Syntax and names
 
 ```mlk
-impl ord-int : Ord[Int] = ... end
-impl ord-list[a]{ord-a : Ord[a]} : Ord[List[a]] = ... end
+pub impl ord-int : Ord[Int] = ... end
+pub impl ord-list[a]{ord-a : Ord[a]} : Ord[List[a]] = ... end
 ```
 
 An impl is `impl NAME[PARAMS]{CONTEXT} : HEAD = MEMBERS end`.
 The body is opened by `=` and ended by `end`; the members are `fun` and `type` declarations,
 and a `fun` member carries no `end` of its own.
+A member with its own type parameters repeats them in the impl's declaration
+(`fun map[a, b](...)`);
+their `TypeVarId` is owned by the member entity —
+the class's member declaration for a default, the impl's member declaration for an override —
+and the checker compares the member types after substituting the impl's head.
 
 `:` is the separator the language uses for "a name and what it is":
 a parameter (`x : Int`), a kind (`F : Type -> Type`), a constraint binder (`ord-a : Ord[a]`).
@@ -339,11 +373,17 @@ The list matters for stability:
 a type parameter is identified by the entity that owns it and its index in that entity's declaration
 ([ADR-0017](../adr/0017-resolved-types.md)),
 so writing the binders keeps the index independent of where the head happens to mention the parameter.
+The modifiers are `pub` (visibility, §9) and `explicit` (not searched, §5.5).
+Visibility follows the module system: a plain `impl` is module-private, and `pub impl` raises it.
+The examples write `pub impl` for the impls the prelude or another module is meant to export;
+the class, data, and alias snippets follow the same rule.
+`private` is not an impl modifier: the absence of `pub` is the private spelling, except in a
+deriving clause, where `private` lowers the derived impl (§5.6).
 
 An impl whose right-hand side is an entry instead of a member list is an **alias** (§9):
-`impl name : Head = target[types]{entries}`, with no `end`,
+`impl NAME[PARAMS]{CONTEXT} : HEAD = target[types]{entries}`, with no `end`,
 because it declares one dictionary, not a list of members.
-The modifiers are `pub` (visibility, §9) and `explicit` (not searched, §5.5).
+The parameter and context lists belong to the alias; the entry supplies the target's.
 
 The name lives in the module, like any entity, and is imported like one.
 The name is not used by the search: search matches heads.
@@ -373,10 +413,10 @@ The variables of a head are the impl's declared parameters (§5.1)
 and the binders of a `fn`; nothing is bound implicitly.
 
 ```mlk
-impl show-pair[a, b]{show-a : Show[a], show-b : Show[b]} : Show[Pair[a, b]] = ... end
-impl functor-result-ok[e] : Functor[fn[t] => Result[t, e]] = ... end
-impl elements-list[a] : Elements[List[a], a] = ... end
-impl keyed-map[k, v] : Keyed[Map[k, v], k] = ... end
+pub impl show-pair[a, b]{show-a : Show[a], show-b : Show[b]} : Show[Pair[a, b]] = ... end
+pub impl functor-result-ok[e] : Functor[fn[t] => Result[t, e]] = ... end
+pub impl elements-list[a] : Elements[List[a], a] = ... end
+pub impl keyed-map[k, v] : Keyed[Map[k, v], k] = ... end
 ```
 
 A parameter is _free_ when every occurrence of it in the head, compared in normal form (§3.4), is bare;
@@ -386,9 +426,11 @@ an **explicit** impl may leave a parameter free.
 
 Restrictions (the coherence-friendly subset):
 
-- every declared parameter occurs in the head's normal form;
+- every declared parameter of a **searched** impl occurs in the head's normal form;
   one that occurs only in the context cannot be inferred from a goal,
-  so the impl could never be selected;
+  so the impl could never be selected.
+  An **explicit** impl may declare a parameter that occurs only in its context:
+  the impl is selected by name, and the entry's `[]` list supplies the parameter;
 - a parameter may occur more than once in the head — it is how a relation says
   that two positions hold the same type; the first occurrence binds, the others are checked (§7.1);
   a repeated parameter is covered when any of its occurrences is covered:
@@ -407,9 +449,9 @@ of an argument of the head, in normal form;
 the constraint's variables must be pattern variables of the head:
 
 ```mlk
-impl ord-list[a]{ord-a : Ord[a]} : Ord[List[a]] = ... end  // ok: a is a proper subterm of List[a]
-impl elements-list[a]{ord-a : Ord[a]} : Elements[List[a], a] = ... end  // ok: a is under List[a]
-impl show-list[a]{s-la : Show[List[a]]} : Show[List[a]] = ... end  // rejected: not smaller
+pub impl ord-list[a]{ord-a : Ord[a]} : Ord[List[a]] = ... end  // ok: a is a proper subterm of List[a]
+pub impl elements-list[a]{ord-a : Ord[a]} : Elements[List[a], a] = ... end  // ok: a is under List[a]
+pub impl show-list[a]{s-la : Show[List[a]]} : Show[List[a]] = ... end  // rejected: not smaller
 ```
 
 This is a conservative, syntactic version of the Paterson conditions;
@@ -419,9 +461,12 @@ A later version may relax it deliberately; the first version does not.
 A searched impl's parameters are covered (§5.2),
 so every context argument is a proper subterm of the constructor that covers it,
 and the measure shrinks.
-An explicit impl (§5.5) may pass a free parameter on unchanged:
+An explicit impl (§5.5) may pass a **free parameter** on unchanged (`Show[a]`):
 its entry is written by the caller, and the caller supplies that dictionary (§10.1),
 so there is no search to terminate.
+It may not pass a larger type (`Show[List[a]]`) unless `List[a]` is a proper subterm of the head:
+an entry that left such a goal open would search a context larger than the head,
+and the search could grow.
 
 The block does not name every dictionary an impl is built from:
 an impl of a subclass also carries the dictionaries of the superclasses,
@@ -438,8 +483,11 @@ For the others, those are found by search **when the impl is declared**, in its 
 The chosen impl is applied to the superclass projections of the context's dictionaries,
 and the choice lives in the impl's body, not in its interface table:
 the reads are keyed (§7.6), so a new impl re-checks this body and leaves its users alone.
-A search that fails, or that finds two matches in one layer, is an error at the declaration;
-the fix for the ambiguous case is a private impl in this module, which shadows the public ones (§9).
+A search that fails, or that finds two matches in one layer, is an error at the declaration.
+The fix for an ambiguity between **public** impls is a private impl in this module,
+which shadows them (§9);
+an ambiguity inside one layer — two private impls, or two local impls in one scope —
+is not fixed by another impl of the same kind.
 The chain is built the same way, level by level (`class C[a] : Ord[a]` finds `Ord` first).
 
 ### 5.4 Placement
@@ -493,7 +541,7 @@ pub explicit impl into-refl[a] : Into[a, a] = ... end
   with associated types, two explicit impls could give `Output` different equations,
   and reduction would stop being canonical (§4, §6).
 
-The type author opts in with an ordinary covering impl whose dictionary is the explicit one:
+The type author opts in with an alias (§9) whose head is covering and whose dictionary is the explicit one:
 
 ```mlk
 pub impl to-string-person : ToString[Person] = to-string-all[Person]{show-person}
@@ -510,6 +558,8 @@ pub impl to-string-list[a]{show-a : Show[a]} : ToString[List[a]] =
 
 This opts the whole family in; the explicit default's context is supplied by the applied entry.
 Only a free parameter costs one line per type, because a free head is not searched (§5.2).
+The alias's head must be covering for the same reason:
+a free head would be a searched universal impl (§5.2, §9).
 
 This is not a new lookup rule:
 the right-hand side is an entry (§10.1), the left-hand side is a covering head,
@@ -563,9 +613,11 @@ pub data Color = Red | Green | Blue deriving color-eq : Eq, color-ord : Ord, pri
   so a private impl of the module can take part in them.
 - A derived impl may omit a defaulted member; the class's `required` set is checked (§8.1).
 - Which classes are derivable is the compiler's set; a class cannot declare itself derivable.
-  A class with associated types can be derived privately only for a private data —
-  a public data's head is not sealed, so its derive is public (§4);
-  a class with more than one parameter is not derivable in the first version —
+  A class with associated types can be derived **privately** only for a private data:
+  a public data's head is not sealed, so its derive is public (§4).
+  For a class without associated types, `private` may lower a derive of a public data,
+  and `pub` may not raise a derive of a private one (§9).
+  A class with more than one parameter is not derivable in the first version —
   which argument the data type would take is a decision of its own.
 - A public derived impl is a commitment: its behavior follows the field types' impls.
   A private one keeps the structural semantics changeable inside the data's module
@@ -589,8 +641,9 @@ Two regimes, split by whether a class has associated types.
   Several impls may match one goal;
   the choice is made by layer and by explicit passing (§7).
   There are no priorities, no "most specific wins", and no backtracking.
-  An ambiguity that no layer and no explicit argument resolves is an error,
-  and it is always resolvable, because every impl is named (§5.1).
+  An ambiguity that no layer and no explicit argument resolves is an error.
+  At a use site that can write an entry it is always resolvable, because every impl is named (§5.1);
+  a superclass search at an impl declaration has no entry, so its ambiguity is the declaration author's to fix.
   A searched impl covers its parameters (§5.2),
   so no impl matches every goal of its class;
   a generic default is an explicit impl and is passed by name (§5.5).
@@ -607,9 +660,10 @@ A local or private alias is a layer, so its addition changes resolution only in 
 A candidate that was unusable because its context failed (§7)
 becomes usable when the missing impl arrives:
 the goal either succeeds (it was the only candidate) or becomes ambiguous (the loud second case).
-It never silently re-chooses for code outside the module that gained the impl.
-Inside the declaring module (or body, for a local impl) it does change resolution —
-that is the point of the layers.
+It never silently re-chooses: a **public** impl affects every module whose closed set contains
+its module, and the change is either a success or a loud ambiguity.
+Inside the module that declares a **private** impl, or the body that declares a **local** one,
+the new impl is a nearer layer and does change resolution — that is the point of the layers.
 
 ## 7. How a goal is discharged
 
@@ -619,7 +673,7 @@ Discharging tries, in this order:
 1. **Braced givens** — the lists introduced at the call site, innermost first (§10.1).
 2. **Assumptions** — the `{}`-bound dictionaries of the enclosing function or impl (§8.2, §5.3).
    The caller's explicit choice wins over any impl.
-3. **Local impls**, innermost scope first (§9).
+3. **Local impls**, innermost scope first; within one scope, two matches are an ambiguity (§9).
 4. **Private impls** of the current module (§9).
 5. **The closed set** of public searched impls (§7.2).
 
@@ -639,8 +693,11 @@ An explicit impl (§5.5) is not in any layer; only an entry can name it.
 Match quality is about the dictionaries in hand:
 a binder or an entry offers the goal it names and the superclass projections of it,
 and such a source is matched in two passes — the named goals first,
-the projections only when no name takes the goal.
-More than one match in one pass is an error; a projection never competes with a name.
+the projections only when no name takes the goal **from that source**.
+More than one match in one pass is an error;
+a projection never competes with a name from the same source.
+Across sources, the layer order decides:
+a projection found in a nearer layer wins over a name found in a farther one.
 The search layers (3–5) match heads one-way, as §7.1 says, with no projections.
 An impl's own body may discharge a goal by the impl it belongs to:
 a recursive field — `show` on the tail of a `Tree[a]` — finds it in the closed set,
@@ -662,6 +719,16 @@ There is no backtracking and no search inside a failed match.
 A candidate whose context fails is a separate question (§7);
 the head match itself is not retried.
 
+Matching under a type lambda is first-order and alpha-equivalent:
+the lambda's binders are rigid, a pattern variable binds only subterms outside them,
+and no pattern variable may be instantiated to a binder.
+`fn[t] => Result[t, t]` therefore does not match `fn[u] => Result[u, e]` — no single `e` works —
+while `fn[t] => Result[t, e]` matches `fn[t] => Result[t, Int]` with `e = Int`.
+A type in normal form is a lambda or a spine, never both:
+η-normalization makes `fn[t] => Result[Int, t]` the spine `Result[Int, _]`,
+so it matches the err-functor head, not the ok-functor one.
+The strict-uniqueness pass (§6) unifies heads under the same rigid-binder rule.
+
 A goal that contains `Error` is treated as discharged,
 so one mistake makes one diagnostic ([ADR-0017](../adr/0017-resolved-types.md)).
 
@@ -671,6 +738,11 @@ For a goal `C[t1, …, tn]`, the candidate modules are:
 
 - the module of `C`;
 - the module of every type constructor occurring in the arguments, at any depth, in normal form.
+
+Builtins and prelude types live in the prelude module, which is included like any other:
+`(->)`, `Reader`, `Int`, `Str`, and the standard classes all resolve there.
+An associated type projection contributes the module of its class,
+and the constructors of its arguments, at any depth.
 
 This is [ADR-0004](../adr/0004-module-system.md)'s placement rule read as a computation:
 those are exactly the modules that may hold an impl for this goal.
@@ -715,9 +787,13 @@ The rule:
    a known expected type usually leaves exactly one;
 3. if more than one remains, keep those whose goal (`Functor[F]`) has a usable impl
    in its closed set, counting only impls that tell the candidates apart —
-   one that matches every candidate settles none of them;
+   one that is usable for exactly one candidate settles the others;
+   an impl whose context succeeds for one split and fails for another does discriminate;
+   only the closed set is consulted here, and braced givens, assumptions,
+   and local or private impls do not guide a split;
 4. exactly one survivor decides;
-   zero or more than one survivors is an ambiguity error that lists the candidates.
+   more than one is an ambiguity error that lists the survivors,
+   and zero is a no-impl error that lists the splits and why each was excluded.
 
 A searched impl covers its parameters (§5.2),
 so step 3 is decided by a head that names a constructor or a type lambda;
@@ -793,9 +869,9 @@ and the equation's constructors come from the goal's normal form.
 ### 8.1 Class declaration
 
 ```mlk
-class Index[Collection, Key] =
+pub class Index[Collection, Key] =
     type Output
-    fun get(collection: Collection, key: Key): Output
+    fun get(collection : Collection, key : Key) : Output
 end
 ```
 
@@ -817,7 +893,7 @@ end
 Superclasses:
 
 ```mlk
-class Ord[a] : Eq[a] =
+pub class Ord[a] : Eq[a] =
     fun compare(x : a, y : a): Ordering
 end
 ```
@@ -832,13 +908,15 @@ A `fun` member may carry a body; the body is the class's **default**.
 An impl may omit a defaulted member, and its dictionary field is the class's default.
 
 ```mlk
-class Eq[a] =
+pub class Eq[a] =
     required (eq | neq)
     fun eq(x : a, y : a) : Bool = not(neq(x, y))
     fun neq(x : a, y : a) : Bool = not(eq(x, y))
 end
+```
 
-impl eq-int : Eq[Int] =
+```mlk
+pub impl eq-int : Eq[Int] =
     fun eq(x : Int, y : Int) : Bool = int-eq(x, y)
 end
 ```
@@ -851,12 +929,18 @@ end
 - A default may call another member of the class — including one the impl overrides.
   The call goes through the dictionary field, so the dictionary is a knot (§10):
   `neq` above calls the impl's `eq`, not a copy of the default `eq`.
+  The same holds inside an impl's member body: the class's member names are in scope
+  and denote the member applied to the dictionary being built; `Eq::neq` is the qualified form.
+  An impl's `fun` member carries a body; a member without a body is a class declaration,
+  not an impl one.
 - Every member without a body is required.
   The `required` declaration is a formula over the members with bodies;
   it states which of them an impl must still provide when the defaults are mutually recursive:
   `required (eq | neq)` means "at least one of `eq`, `neq`".
-  `,` is conjunction and `|` is disjunction, as in Haskell's `MINIMAL`;
+  `,` (conjunction) binds tighter than `|` (disjunction), as in Haskell's `MINIMAL`;
   the parentheses group the formula.
+  A member without a body is always required, and naming it in `required` is redundant:
+  the compiler reports a warning, not an error.
   Without a `required` declaration no defaulted member is required.
   This is Haskell's `MINIMAL`; a member with a body is the Rust-style default.
 - The `required` declaration is lexical and is part of the class's signature.
@@ -888,6 +972,8 @@ fun sort[a]{ord-a : Ord[a]}(xs : List[a]) : List[a] = ...
 
 The constraints are a `{}` block between the type parameters and the value parameters,
 and each is a named binder: `ord-a : Ord[a]`.
+A call writes one entry per binder, comma-separated and in the same order:
+`describe{show-int, eq-int}(1)`.
 The declaration reads like the call (`sort[Int]{ord-int}(xs)`):
 `[]` types, `{}` dictionaries, `()` values, in that order at both ends (§10.1, §13).
 The name is what explicit passing refers to inside the body (§10.1),
@@ -906,6 +992,11 @@ so the body can pass it on (`next{iter}(it)`) and a printed derivation can write
 and it comes after the written binders, in parameter order (§10).
 A parameter carrying `impl` is named, carries one class, and `impl` stands at the top of its type;
 a second class, a nested `impl`, or a wildcard parameter is written in the named form.
+The hidden type's kind is the kind of the class's first parameter, and its position is after
+the written type parameters; the hidden dictionary binder is after the written constraints,
+in parameter order.
+The class's first parameter is the implementing type; `impl Index[Int]`
+hides the collection of `Index[Collection, Key]` and fixes `Key = Int` (§10.2).
 
 ### 8.3 Pattern matching, for reference
 
@@ -930,11 +1021,25 @@ fun leaderboard(people: List[Person]): List[Person] =
 ```
 
 - A local impl is a declaration with `local … in`, like `local fun`.
-  It is visible from its declaration to the end of the enclosing body.
-- It shadows outer layers for the rest of the body,
-  and it is passable by name like any impl.
+  It is visible in the expression after its `in` and in the items written next to it,
+  not to the end of the enclosing body: a `local` is an expression,
+  and its scope is its `in` expression.
+- It shadows the outer search layers — private and public — for the rest of its `in` expression,
+  but not the caller's assumptions, which §7 tries first;
+  it is passable by name like any impl.
 - A local impl of a class with associated types needs a head sealed to the body —
   a type that no other body can name (§4).
+  The head's variables are the impl's own parameters; a local impl does not capture
+  a type parameter of the enclosing function.
+  A type parameter is not a sealed head:
+  at a call it can be instantiated to a public type whose public impl has a different equation.
+  The sealed type must be nominal — a local `data` declared in the body
+  (the `local` grammar admits module items), or a nominal type that is not nameable
+  outside the body.
+  A module-private type is visible elsewhere in the module and is not sealed to the body.
+- A local impl's superclass search is a goal discharge in its body:
+  it uses the body's layers — assumptions, local impls, private impls, and the closed set —
+  in the order of §7.
 - A private impl is a plain `impl` without `pub`: module-visible,
   a participant in the search of this module's bodies only,
   and a shadow of public searched impls of the same class for this module
@@ -943,14 +1048,21 @@ fun leaderboard(people: List[Person]): List[Person] =
   `impl by-name : Ord[Person] = people::ord-person-by-name`.
   It declares one dictionary, not a list of members, so it carries no `end`;
   the entry gives the target and its type arguments and context entries (§10.1).
-- An alias of a searched target is private or local;
-  a `pub` alias of a searched impl would add a second candidate for its head
+- An alias of a searched target must be **nearer** than the target:
+  a local alias may target any impl; a private alias may target a public impl;
+  a private alias of a private impl in the same module is a duplicate and is rejected.
+  A `pub` alias of a searched impl would add a second candidate for its head
   and is not allowed.
   A `pub` alias of an explicit impl is allowed: the target is not searched,
   so the alias is a searched dictionary for its head (§5.5);
-  if another searched impl matches, the usual ambiguity rule applies.
+  its head must obey the covering rule (§5.2), and if another searched impl matches,
+  the usual ambiguity rule applies.
 - An alias adds no equations, so it needs no sealed head even for a class with associated types (§4):
   the equations are the target's, and the target is already visible where the alias is.
+  An alias may not be more visible than its target: a public alias of a private impl is an error.
+  An alias's entry is resolved at the alias's declaration, not at each use:
+  the alias declares one dictionary, and its context is searched with the declaration's module layers.
+  This is what keeps an alias a stable entity for incrementality and local reasoning.
   This is the one-line module-scoped opt-in to an explicit universal default
   or the module's choice among public alternates.
 - Closures may capture the dictionary a local or private impl resolves to,
@@ -979,8 +1091,12 @@ the alias is its one-line form.
   Each call discharges its goals to dictionary expressions:
   an assumption, a global impl value, a constructor application, or an explicit argument (§10.1).
 - There is no runtime search: every dictionary is a value built statically.
-- A dictionary may be recursive: the members of an impl may use the impl itself (§7),
+  A dictionary may be recursive: the members of an impl may use the impl itself (§7),
   and its value is built as a knot.
+  Recursion is allowed only through a member function:
+  the dictionary constructor's context may not name the impl being declared,
+  directly or through an alias, unless the cycle passes through a function value.
+  `impl foo : Foo[Int] = explicit-foo[Int]{foo}` is an unguarded cycle and is rejected.
 - A defaulted member is the class's default function applied to the dictionary being built;
   an impl's override replaces the field.
   The dictionary is a knot (§7), so a default that calls another member sees the override.
@@ -1002,7 +1118,7 @@ compare{ord-a}(x, y)                         // a binding of the enclosing body
 A call writes its slots in the order the declaration binds them:
 type arguments in `[]`, dictionaries in `{}`, values in `()` —
 the same three lists in the same order at both ends (§8.2).
-A braced list after a callee, before the argument list, is a list of _dictionary expressions_.
+A braced list after a callee, before the argument list, is a comma-separated list of _dictionary expressions_.
 They are not terms: an entry stands only there,
 and a dictionary cannot be bound, passed, or stored as a value.
 An entry is `name[type-arguments]{entries}`; its head is one of two names:
@@ -1031,18 +1147,21 @@ The lists are lexical layers of resolution — the first step of §7:
   then the assumptions, then the layers (§7);
   within one list a goal must match at most one entry in a pass, and more is an ambiguity error.
 - A **flat entry** (`ord-by-magnitude`) is a given for the whole subtree below its list:
-  with `impl ord-list[a]{ord-a : Ord[a]} : Ord[List[a]]` and two `Ord[Int]` alternates,
+  with `pub impl ord-list[a]{ord-a : Ord[a]} : Ord[List[a]]` and two `Ord[Person]` alternates,
   `compare{ord-by-magnitude}(xs, ys)` fixes the element order
-  while the outer `Ord[List[Int]]` still comes from search.
+  while the outer `Ord[List[Person]]` still comes from search.
 - An **applied entry** (`ord-list{ord-by-magnitude}`) is a given too,
   and its braces are the innermost list for the goals of its context.
   A gap falls through to the enclosing lists and to search,
   and that is deliberate: generic code needs the fall-through,
-  so a sealed subtree as an enforced mode is not expressible (§12).
+  so a closed braced subtree as an enforced mode is not expressible (§12).
   A tree is kept closed by completeness instead:
   every entry head is a name — an impl for constructor-headed goals,
   a binding for parameter goals — so a resolved derivation can be written,
   printed, and pasted back whole (§8.2).
+  The one source that is not an entry is an opaque value's package:
+  its dictionary is the value's own, so a printed derivation marks it as the value's witness
+  rather than as a name (§10.2).
 - Every entry must be used at least once; an unused one is an error.
 
 What the applied form is for:
@@ -1066,7 +1185,8 @@ so an IDE can offer "make this explicit", and a test can freeze a derivation.
   explicit, so it is allowed, unlike the implicit step 3 of §7.3.
 - A name resolves like any name, imports included: `use std::core::ord-int`.
   A binder of an enclosing body is nearer than any module entity of the same name, and wins;
-  a shadowed impl is still nameable by a path, a shadowed binder is not nameable at all.
+  a shadowed **module** impl is still nameable by a path;
+  a shadowed local impl and a shadowed binder are not nameable at all.
 - Braces do not collide with anything in expressions:
   records are written with their constructor (`Record(x = 1)`),
   and rows and effects, when they arrive, are type-level syntax.
@@ -1089,6 +1209,11 @@ fun many() : List[impl Show] = ...
   Several bounds are written `impl Eq + Ord`;
   an `impl` may stand anywhere in the result type, and each occurrence is its own opaque type,
   so `List[impl Show]` is a list of one hidden type.
+  The hidden type is the class's first parameter;
+  the written arguments are the remaining parameters, and an associated type ascription is written by name.
+  `impl Index[Int]` for `class Index[Collection, Key]` hides the collection and fixes `Key = Int`;
+  `impl Encode[Json]` hides the encoded type and fixes the format.
+  A class whose implementing type is not its first parameter cannot be written in this form.
   This is Rust's `impl Trait`, spelled with the same keyword as an impl declaration.
   An `impl` in an _argument_ is the opposite — a universal parameter, not an opaque type (§8.2).
 - The interface of the module contains exactly what the signature says:
@@ -1099,12 +1224,19 @@ fun many() : List[impl Show] = ...
   (A monomorphizing compiler would need it in the interface for layout; this one does not.)
 - The hidden type is unnameable in source, its own module included;
   no impls can be written for `O`, and its only methods are those of its bounds.
-- A caller cannot build the bound dictionaries statically, so the value carries them:
+  A caller cannot build the bound dictionaries statically, so the value carries them:
   a value of an opaque type is a **package** — a heap record holding the word
   and one dictionary per bound, superclasses riding inside them;
   the package is one word ([ADR-0018](../adr/0018-values-as-words.md)).
   A method call on it reads the dictionary from the package;
   passing it to a constrained function passes that dictionary as the hidden argument.
+  With several bounds, a superclass goal is matched by the named bound first
+  and by the superclass projection second (§7):
+  `impl Eq + Ord` uses the written `Eq` for an `Eq` goal,
+  and `Ord`'s own `Eq` field for the methods of `Ord`.
+  A nested occurrence such as `List[impl Show]` needs a dictionary witness at the container level:
+  the elements' packages carry the dictionary, but the list value does not,
+  so passing the list to a constrained function is not yet specified (§11).
 - The defining module checks conformance where the body is:
   the returned type must be an instance of the bounds,
   and every ascription must hold after reduction.
@@ -1126,7 +1258,8 @@ Specialization has two meanings, and the design treats them apart.
   one that wants a generic default opts in with an alias (§5.5, §9).
 - **Code-level specialization** — an optimizer cloning or devirtualizing code — needs nothing from the language,
   and the design already records what it needs:
-  every discharged goal in a `CheckedBody` names the chosen impl,
+  every discharged goal in a `CheckedBody` names its chosen source —
+  an impl, a constraint binder, an entry, a superclass projection, or a package —
   and every dictionary is a value built statically (§10).
   So a call through a dictionary can become a direct call,
   a method can be inlined, and a hot generic function can be cloned for the instantiation that matters.
@@ -1140,7 +1273,194 @@ Specialization has two meanings, and the design treats them apart.
 
 ## 11. Open questions
 
-None for this version.
+The sections above decide the first version's shape; these are the seams that remain.
+Each one is either a prerequisite for the ADR that states it,
+or a decision the implementation needs before the first pass that touches it.
+
+### 11.1 Types and interfaces
+
+- **The `Ty` variants.**
+  ADR-0017 requires a resolved type to be a self-contained value:
+  no index into an external arena, no inference variable, structural equality, owned names.
+  That is the invariant; it is not a promise about the variant set, and new variants are allowed.
+  This design needs `Lam` for `fn[t] => T`, a general `App` for `F[a]`,
+  `Project` for `Index::Output[...]`, and `Opaque` for `impl Trait` results.
+  It also needs a representation for type-lambda binders that is alpha-equivalent
+  and owned by the type — de Bruijn, or a binder local to the type —
+  not a `TypeVarId` owned by an external entity.
+  The ADR must say which variants, how kinds are represented or checked,
+  and how the arrow and `Reader` are represented as a builtin constructor.
+  ADR-0017's sentence "the representation does not change" should be clarified in the record:
+  it states the self-contained invariant, not the absence of new variants.
+- **Nested opaque types.**
+  `List[impl Show]` has no dictionary witness at the container level.
+  The elements' packages carry the dictionary, but the list value does not,
+  so a constrained function over the list has nothing to pass for `Show[O]`.
+  Decide: forbid `impl` nested in a data type (Rust's approach),
+  make the package part of the container's representation,
+  or require a named opaque type plus an explicit witness.
+- **First-class constrained functions.**
+  `let f = sort` and `map(sort, xss)` have no call site to discharge `Ord[a]`,
+  and the function type does not carry the constraint.
+  Decide: saturated calls only, capture at the value-creation site,
+  or package the function with its dictionaries.
+  The same question applies to class member functions used as values.
+- **Superclasses with associated types.**
+  A `C` dictionary embeds a superclass dictionary chosen at the `C` impl's declaration,
+  and the choice is in the body, not the interface.
+  For `{c : C[a]}` the checker cannot reduce `S::T[a]` without knowing which `S` impl is embedded;
+  if `C` has alternates, two `C[Int]` dictionaries may embed different `S[Int]` equations.
+  Decide: an ascription on the superclass constraint, the superclass's equations in the
+  `C` impl's interface, or no superclasses with associated types in v1.
+- **Visibility of equations and contexts.**
+  §4 states the rule; the implementation must check it on normal forms,
+  and the interface schema must say how a public equation is represented.
+- **Interface schema.**
+  The interface must separate searched and explicit impl tables,
+  expose the default function's symbol (or build omitted defaults in the class's module),
+  fix the dictionary field order (members, then superclasses),
+  and make candidate order deterministic for diagnostics.
+- **Builtins and the prelude in the closed set.**
+  §7.2 now includes the prelude module; confirm that the arrow and `Reader` are its constructors,
+  and that an associated type projection contributes its class's module.
+- **`impl` bounds for multi-parameter classes.**
+  §10.2 takes the class's first parameter as the implementing type:
+  `impl Index[Int]` hides the collection of `Index[Collection, Key]`.
+  Confirm that this is the language's convention, and decide what a class whose
+  implementing type is not first does.
+
+### 11.2 Search
+
+- **Split-rule edge cases.**
+  §7.3 now restricts the rule to a flexible application against a constructor spine
+  and says that only the closed set guides a split.
+  Still open: flexible-vs-flexible equations, a lambda on the right-hand side,
+  a class with associated types, and the interaction with step 2's other equations.
+- **Associated type ascriptions in search.**
+  The syntax and the subject rule are in §3.2, §4, and §8.2;
+  still open is how an ascription narrows candidates:
+  before selection, after selection as a check, or as a separate filter status.
+  Also: whether a split is allowed for a class with associated types at all.
+- **Superclass entailment in search.**
+  A goal `Eq[Int]` is not discharged by `impl Ord[Int]`; only givens project superclasses.
+  This is deliberate, but it differs from Haskell and has a visible consequence:
+  a public `Ord[Int]` may be usable while `Eq[Int]` is not.
+  Confirm the rule and its diagnostic.
+- **Projection versus layer.**
+  §7 now says name-before-projection is per source, and layer order decides across sources.
+  Confirm that a projection from a nearer layer wins over a name from a farther one.
+- **Diagnostics and privacy.**
+  A failure list that names a non-public impl from another module leaks its existence.
+  Decide whether to name it, describe it without the module, or omit it.
+- **The `CheckedBody` source.**
+  Every discharged goal records an impl, a constraint binder, an entry, a superclass projection,
+  or a package. The source model is what the printer, the IDE, and devirtualization consume.
+
+### 11.3 Surface and declarations
+
+- **Namespaces.**
+  Where do impl names live? A dictionary is not a term, so `let d = ord-int` must not typecheck,
+  but the name is imported and used in entries.
+  Constraint binders are their own namespace.
+  A binder can shadow a **local** impl's name, and a local impl has no path,
+  so the claim that a shadowed impl is still nameable by a path is false for locals.
+  Either give local impls a qualified name or weaken "explicit passing is total".
+- **Visibility defaults.**
+  Classes, data types, type aliases, local impls, public impls of private classes or types,
+  public explicit impls with private heads, and public aliases of private targets
+  need a single rule: an entity may not be more visible than what its interface mentions.
+- **Superclasses.**
+  Several superclasses (syntax, separator, dictionary order, one search per superclass),
+  cycles (`A : B`, `B : A`), self-superclasses, superclass constraints over arbitrary types
+  (`: Foo[List[a]]`), and ascriptions in superclass constraints.
+- **Kind syntax.**
+  Parentheses for `(Type -> Type) -> Type`, a kind annotation on an associated type
+  (`type F : Type -> Type`), and the full binder list:
+  data parameters, class parameters, `fun` parameters, impl parameters, alias parameters,
+  type-lambda binders, associated types, and derived impl parameters.
+- **Several `{}` entries.**
+  §8.2 and §13 now write a comma-separated list (`describe{show-int, eq-int}`);
+  confirm the comma, the positional order, and the nesting rule for applied entries.
+- **`impl` in nested positions.**
+  An `impl` inside a nested function type, in a class member's result,
+  in a type alias, or in a data field: allow or reject, and with which spelling.
+- **Class member scope and member type parameters.**
+  §5.1 and §8.1 now say that a class member's names are in scope in an impl's member body,
+  and that the member's `TypeVarId` is owned by the member.
+  Confirm that an override may call another member by name, and that `Eq::neq` is optional.
+- **Type aliases.**
+  The current grammar has no `type` item; the design assumes aliases.
+  They need syntax, visibility, kind checking, attributes (`#[builtin]`), and an unfolding policy.
+- **Local data.**
+  A local impl of a class with associated types needs a nominal type sealed to the body.
+  The `local` grammar admits module items, so a local `data` is syntactically possible;
+  confirm that it is intended. Without it, local associated-type impls are unavailable.
+- **The `?` migration.**
+  §3.6 records the change from `_` (the current `InferType`) to `?`;
+  the grammar, the fixtures, and every existing `_` annotation change with it.
+- **`required` precedence.**
+  §8.1 now states that `,` binds tighter than `|` and that naming a bodyless member warns.
+  Confirm the warning and the exact grammar of the formula.
+- **`impl Eq + Ord`.**
+  §10.2 now says the named bound wins for a superclass goal and the embedded superclass
+  dictionary serves the subclass's methods. Confirm this is the intended semantics.
+- **`Reader` arity.**
+  §3.2 and §3.5 now state that an alias's surface arity is its parameter count,
+  not the arrows in its kind; `Reader[r]` is full and has kind `Type -> Type`.
+  Confirm the rule for every type-level function.
+
+### 11.4 Impls, aliases, and deriving
+
+- **Alias grammar and lookahead.**
+  §5.1 now gives `impl NAME[PARAMS]{CONTEXT} : HEAD = ENTRY`;
+  the parser must distinguish an entry body from a member list by the first token after `=`.
+  Confirm the lookahead and that a public alias of a private target is rejected.
+- **Alias open context.**
+  §9 resolves it at the alias's declaration.
+  Confirm, because the alternative — each use — makes an alias a macro and breaks
+  "one dictionary" and local reasoning.
+- **Recursive dictionaries.**
+  §10 now allows recursion only through a member function.
+  Confirm the check: a direct self-entry in a context, or a cycle through aliases,
+  is rejected unless a function value guards it.
+- **Deriving a class with associated types.**
+  "Structurally" does not define the equation for an associated type.
+  Either exclude such classes from the derivable set, or specify the equation rule.
+- **Deriving with higher-kinded parameters.**
+  `data Free[f : Type -> Type, a]` with a field `f[a]` cannot derive `Show`:
+  the context `Show[f]` is a kind error, and `Show[f[a]]` is not a proper subterm of the head.
+  Decide: restrict deriving to Type-kinded parameters, add a per-field context binder,
+  or require a higher-kinded class.
+- **Mutual visibility of derives.**
+  `deriving color-eq : Eq, color-ord : Ord` must let the `Ord` derive's superclass search
+  see `color-eq`. State that the whole clause enters the module's table before any member is checked.
+- **A superclass derive without its superclass.**
+  `deriving color-ord : Ord` alone fails unless `Eq[Color]` is otherwise available.
+  Confirm that this is intended, or derive the superclass implicitly.
+- **Derived visibility.**
+  The rules of §5.6: a private derive of a public data is allowed for a class without
+  associated types, and an associated-type derive is private only for a private data.
+
+### 11.5 ADRs and the second document
+
+- **ADR impact.**
+  ADR-0004's placement rule is compatible;
+  ADR-0016 gains the class and impl tables;
+  ADR-0017 gains the variants of §11.1 while keeping the self-contained invariant;
+  ADR-0018 gains dictionaries and packages;
+  ADR-0026 gains captured dictionaries;
+  ADR-0011 gains the prelude classes and `Reader`;
+  ADR-0005, ADR-0008, and ADR-0009 gain the passes and keys of §5.3, §7.6, and §10.
+  The ADR plan should name, for each, whether it is extended, amended, or superseded.
+- **GATs and GADTs.**
+  §12 splits GATs into the safe higher-kinded associated type, the GAT surface,
+  and type families. GADTs are a different feature and are deferred;
+  the ADR must say whether the higher-kinded associated type subset is in v1.
+- **The ADT document.**
+  It must answer: data syntax, parameters and kinds, constructors and fields,
+  named fields and field access, visibility, recursion, `match` and `end`,
+  type aliases, local data, `TypeVarId` for derived impls, deriving semantics,
+  and the prelude's data types. The class document depends on all of them.
 
 ## 12. Deferred features
 
@@ -1157,7 +1477,15 @@ None for this version.
   it is additive to the design (declarations annotate kinds either way),
   but it ends "kinds are ground" and is therefore its own decision.
 - Functional dependencies and injectivity of associated types.
-- Generic associated types (parameters on an associated type).
+- **Generic associated types**, in three parts:
+  (a) a higher-kinded associated type with a lambda equation — the safe subset,
+  written `type F : Kind` and `fn[t] => ...`;
+  (b) the GAT surface `type F[a]` as sugar for (a);
+  (c) type families with several equations and recursion — a separate design.
+  (a) and (b) are candidates for a later version; (c) is not.
+- **GADTs**: constructors with return types, existential fields,
+  local equalities introduced by pattern matching, refinement, and coverage.
+  GADTs are different from GATs; they are a separate feature and not in the first version.
 - Standalone type families (equations outside classes).
 - Overlapping impls with priorities; type defaulting.
 - `DefaultSignatures`: a default method with an extra context or a more specific type;
@@ -1168,46 +1496,48 @@ None for this version.
   and that demand is written in the declaration's `{}` slot;
   the syntax is decided when effects are designed.
 - Dynamic dispatch.
-- Sealed braced subtrees as an enforced mode (§10.1).
+- Closed braced subtrees (explicit-only resolution) as an enforced mode (§10.1).
 - Whole-program monomorphization; code-level specialization is not a language feature (§10.3).
 
 ## 13. Syntax reference
 
 ```mlk
+// Visibility: a plain item is module-private; `pub` raises it ([ADR-0004](../adr/0004-module-system.md)).
+// The prelude's classes, data types, aliases, and impls are public; the examples mark them.
 // kinds: omitted means Type; an annotation is `Name : Kind` (§3.1)
-data Result[ok, err]
-class Functor[F : Type -> Type] =
+pub data Result[ok, err]
+pub class Functor[F : Type -> Type] =
     fun map[a, b](xs : F[a], f : a -> b) : F[b]
 end
 
 // classes: an associated type and a method
-class Index[Collection, Key] =
+pub class Index[Collection, Key] =
     type Output
     fun get(collection : Collection, key : Key) : Output
 end
 
-class Ord[a] : Eq[a] =
+pub class Ord[a] : Eq[a] =
     fun compare(x : a, y : a) : Ordering
 end
 
 // default methods: a `fun` with a body is a default; `required` states the required set
-class Eq[a] =
+pub class Eq[a] =
     required (eq | neq)
     fun eq(x : a, y : a) : Bool = not(neq(x, y))
     fun neq(x : a, y : a) : Bool = not(eq(x, y))
 end
 
-impl eq-int : Eq[Int] =
+pub impl eq-int : Eq[Int] =
     fun eq(x : Int, y : Int) : Bool = int-eq(x, y)
 end
 
 // impls: named; [] type parameters, {} context, `:` head
 // a searched impl covers its parameters: each occurs under a constructor or a type lambda
-impl ord-int : Ord[Int] = ... end
-impl ord-list[a]{ord-a : Ord[a]} : Ord[List[a]] = ... end
-impl functor-result-ok[e] : Functor[fn[t] => Result[t, e]] = ... end
-impl elements-list[a] : Elements[List[a], a] = ... end                      // the parameter twice: bind, then check
-impl index-list[a] : Index[List[a], Int] =
+pub impl ord-int : Ord[Int] = ... end
+pub impl ord-list[a]{ord-a : Ord[a]} : Ord[List[a]] = ... end
+pub impl functor-result-ok[e] : Functor[fn[t] => Result[t, e]] = ... end
+pub impl elements-list[a] : Elements[List[a], a] = ... end                      // the parameter twice: bind, then check
+pub impl index-list[a] : Index[List[a], Int] =
     type Output = a
     fun get(xs : List[a], i : Int) : a = xs->List::nth(i)
 end
@@ -1217,10 +1547,14 @@ pub explicit impl to-string-all[a]{show-a : Show[a]} : ToString[a] = ... end
 pub explicit impl encode-json-any[a]{to-json-a : ToJson[a]} : Encode[a, Json] = ... end
 pub explicit impl into-refl[a] : Into[a, a] = ... end
 
-// the type author opts in: an ordinary covering impl whose body is an entry (an alias, §9)
+// the type author opts in: an alias whose head is covering and whose body is an entry (§5.5, §9)
 pub impl to-string-person : ToString[Person] = to-string-all[Person]{show-person}
 pub impl encode-person-json : Encode[Person, Json] = encode-json-any[Person]{to-json-person}
 pub impl into-person : Into[Person, Person] = into-refl[Person]
+
+// a parameterized alias: a covering head, an entry body, no `end`
+pub impl to-string-list[a]{show-a : Show[a]} : ToString[List[a]] =
+    to-string-all[List[a]]{show-list[a]{show-a}}
 
 // types: slots, lambdas, aliases, the inference placeholder
 // Result[Int, _]          App(Result, Int) — `_` is an arity slot
@@ -1230,7 +1564,7 @@ pub impl into-person : Into[Person, Person] = into-refl[Person]
 type Stack = List[Int]
 
 #[builtin]
-type Reader[r] = fn[a] => r -> a   // the partial arrow; `Reader[a]`, not `(->)[a, _]`
+pub type Reader[r] = fn[a] => r -> a   // the partial arrow; `Reader[a]`, not `(->)[a, _]`
 
 Functor[Reader[Int]]               // the reader functor
 Profunctor[Reader]                 // the arrow as a binary constructor
@@ -1238,10 +1572,13 @@ Profunctor[Reader]                 // the arrow as a binary constructor
 // constrained functions: [] types, {} dictionaries, () values
 fun sort[a]{ord-a : Ord[a]}(xs : List[a]) : List[a] = ...
 fun first[a](iter : impl Iterator[Item = a]) : Option[a] = ...   // universal sugar (§8.2)
+fun first-index(c : impl Index[Int]) : ... = ...                  // hides Collection, Key = Int
+fun describe[a]{show-a : Show[a], eq-a : Eq[a]}(x : a) : Str = ...  // one dictionary per binder, comma-separated
 
 // calls write the same three lists in the same order
 sort{ord-int}(xs)
 sort[Int]{ord-int}(xs)
+describe{show-int, eq-int}(1)
 people->sort()
 people->sort{ord-person-by-name}()
 compare{ord-list{ord-int}}(xs, ys)   // an applied entry: the impl, then its context
@@ -1262,6 +1599,8 @@ fun leaderboard2(people : List[Person]) : List[Person] =
 
 // opaque result types
 fun make() : impl Iterator[Item = Int] = ...
+fun both() : impl Eq + Ord = ...
+fun make-index() : impl Index[Int] = ...   // hides Collection, Key = Int
 
 // pattern matching
 match xs with

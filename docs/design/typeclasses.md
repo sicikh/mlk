@@ -49,12 +49,14 @@ Goals:
 - Strict coherence where a type-level equation needs it; loud ambiguity everywhere.
 - Incrementality: the search reads a small, statically known set of interfaces,
   and a failed search still depends on the tables it read.
-- Escape hatches: impls are named, and one can be passed at a call site explicitly.
+- Escape hatches: impls are named, and one can be passed at a call site explicitly;
+  a generic default is published as an explicit impl and opted into by a covering alias.
 
 Non-goals of the first version (each one is in §12):
 
 - kind polymorphism; kind inference; kind-level abstraction beyond `fn[t] => …` in types;
 - overlapping impls with priorities; defaulting; "most specific wins";
+- searched universal impls (blankets); a generic default is an explicit impl (§5.5, §12);
 - functional dependencies; injectivity of associated types;
 - default methods; law checking;
 - effect handlers as implicit arguments; dynamic dispatch.
@@ -114,7 +116,7 @@ it is not an error, and it warns as redundant.
 Holes are trailing only.
 A hole before a supplied argument (`Result[_, Int]`) could only mean an abstraction,
 and the language has no implicit lambdas;
-the error suggests the explicit form: `fn[ok] => Result[ok, Int]`.
+the error suggests the lambda form: `fn[ok] => Result[ok, Int]`.
 A `_` is a slot and not a type: where no argument list gives it a slot — `fun f(x : _)` —
 it is an error, and the inference placeholder is `?` (§3.6).
 
@@ -308,6 +310,11 @@ a type parameter is identified by the entity that owns it and its index in that 
 ([ADR-0017](../adr/0017-resolved-types.md)),
 so writing the binders keeps the index independent of where the head happens to mention the parameter.
 
+An impl whose right-hand side is an entry instead of a member list is an **alias** (§9):
+`impl name : Head = target[types]{entries}`, with no `end`,
+because it declares one dictionary, not a list of members.
+The modifiers are `pub` (visibility, §9) and `explicit` (not searched, §5.5).
+
 The name lives in the module, like any entity, and is imported like one.
 The name is not used by the search: search matches heads.
 A name is what explicit passing (§10.1), diagnostics, and the IDE use.
@@ -331,25 +338,31 @@ and must answer "which impl is this?" for the unnamed ones by description.
 A head is `Class[t1, …, tn]`, and every `ti` is a _pattern_:
 a constructor applied to the impl's parameters and sub-patterns,
 a lambda `fn[t] => …` over a pattern,
-or a parameter of the impl — a _bare_ argument, which holds for every type (§5.5).
+or a parameter of the impl — a _bare_ occurrence.
 The variables of a head are the impl's declared parameters (§5.1)
 and the binders of a `fn`; nothing is bound implicitly.
 
 ```mlk
 impl show-pair[a, b]{show-a : Show[a], show-b : Show[b]} : Show[Pair[a, b]] = ... end
 impl functor-result-ok[e] : Functor[fn[t] => Result[t, e]] = ... end
-impl encode-json-any[a]{to-json-a : ToJson[a]} : Encode[a, Json] = ... end
+impl elements-list[a] : Elements[List[a], a] = ... end
+impl keyed-map[k, v] : Keyed[Map[k, v], k] = ... end
 ```
+
+A parameter is _free_ when every occurrence of it in the head, compared in normal form (§3.4), is bare;
+it is _covered_ when at least one occurrence is inside a constructor or a type lambda.
+A **searched** impl must cover every parameter of its head (§5.5);
+an **explicit** impl may leave a parameter free.
 
 Restrictions (the coherence-friendly subset):
 
-- a head with no constructor at all — every argument bare — is _blanket_:
-  it has no type to anchor it, so §5.5 gives it its place and its termination argument;
-- every declared parameter occurs in the head;
+- every declared parameter occurs in the head's normal form;
   one that occurs only in the context cannot be inferred from a goal,
   so the impl could never be selected;
 - a parameter may occur more than once in the head — it is how a relation says
   that two positions hold the same type; the first occurrence binds, the others are checked (§7.1);
+  a repeated parameter is covered when any of its occurrences is covered:
+  `Elements[List[a], a]` and `Keyed[Map[k, v], k]` are, `Into[a, a]` is not;
 - a `fn` in a head wraps a pattern again, so it cannot make a variable a head:
   `fn[t] => Result[t, e]` is a pattern, `fn[t] => f[g[t]]` is not
   (matching under it stays first-order; composition of constructors is a `data` wrapper, as in Haskell).
@@ -359,13 +372,13 @@ Restrictions (the coherence-friendly subset):
 The `{}` block of an impl lists the dictionaries this one is built from,
 the same way a constrained function binds its own (§8.2):
 one named binder per constraint.
-Every argument of a constraint is either a parameter of the head — a _bare_ argument passed on,
-which keeps the goal's own term (§5.5) — or a _proper subterm_ of an argument of the head;
+Every argument of a constraint is either a parameter of the head or a _proper subterm_
+of an argument of the head, in normal form;
 the constraint's variables must be pattern variables of the head:
 
 ```mlk
 impl ord-list[a]{ord-a : Ord[a]} : Ord[List[a]] = ... end  // ok: a is a proper subterm of List[a]
-impl encode-json-any[a]{to-json-a : ToJson[a]} : Encode[a, Json] = ... end  // ok: a is bare
+impl elements-list[a]{ord-a : Ord[a]} : Elements[List[a], a] = ... end  // ok: a is under List[a]
 impl show-list[a]{s-la : Show[List[a]]} : Show[List[a]] = ... end  // rejected: not smaller
 ```
 
@@ -373,13 +386,19 @@ This is a conservative, syntactic version of the Paterson conditions;
 it guarantees that context reduction and impl search terminate.
 A later version may relax it deliberately; the first version does not.
 
-A bare argument is the one place where the measure does not shrink:
-the constraint keeps the goal's own term, and §5.5 says why that cannot loop.
+A searched impl's parameters are covered (§5.2),
+so every context argument is a proper subterm of the constructor that covers it,
+and the measure shrinks.
+An explicit impl (§5.5) may pass a free parameter on unchanged:
+its entry is written by the caller, and the caller supplies that dictionary (§10.1),
+so there is no search to terminate.
 
 The block does not name every dictionary an impl is built from:
 an impl of a subclass also carries the dictionaries of the superclasses,
 and the subterm condition leaves no way to ask for one when it is not a proper subterm.
-Those are found by search **when the impl is declared**, in its module, with that module's layers:
+An explicit universal impl may bind such a dictionary in its `{}` list;
+its entry then supplies it (§5.5, §10.1).
+For the others, those are found by search **when the impl is declared**, in its module, with that module's layers:
 
 ```mlk
 // impl ord-list[a]{ord-a : Ord[a]} : Ord[List[a]] is built as
@@ -400,61 +419,92 @@ an impl lives next to the class, next to the implemented type,
 or next to a type used as a parameter.
 The search set of §7.2 is exactly the set of modules those rules allow,
 so the rule and its consumer cannot drift apart.
+Every searched impl has a constructor or a type lambda in the normal form of its head (§5.2),
+so its module is one of the modules §7.2 computes from the goal.
 
 Local and private impls are scoped and do not violate this:
 their effect never leaves the body or the module that declares them.
 
-### 5.5 Blankets and bare parameters
+### 5.5 Covering heads and explicit universal impls
 
-A head argument that is a parameter of the impl is _bare_: the impl holds there for every type.
-A head with a constructor beside it is anchored by that constructor;
-a head with none — every argument bare — is a _blanket_ impl, and it matches every goal of its class.
+A searched impl's head must cover its parameters (§5.2):
+in the head's normal form, every parameter occurs inside a constructor or a type lambda.
+A head with a free parameter matches an unbounded family of goals —
+a _universal_ impl — and the language does not search such a head.
+The reason is the one §6 states:
+a universal candidate would match every structural impl its head unifies with,
+so either every use in that family becomes ambiguous or a priority rule decides;
+both are worse than writing the choice down.
+
+The generic default is still expressible, as an **explicit** impl.
+An explicit impl is declared like any other and marked `explicit`:
 
 ```mlk
-impl encode-json-any[a]{to-json-a : ToJson[a]} : Encode[a, Json] = ... end
-// every `ToJson` type in the JSON column; `Encode[Person, Xml]` is not its business
-impl to-string-all[a]{show-a : Show[a]} : ToString[a] = ... end
-// every type at all
+pub explicit impl to-string-all[a]{show-a : Show[a]} : ToString[a] =
+    fun to-string(x : a) : Str = show{show-a}(x)
+end
+
+pub explicit impl encode-json-any[a]{to-json-a : ToJson[a]} : Encode[a, Json] =
+    fun encode(x : a) : Json = to-json{to-json-a}(x)
+end
+
+pub explicit impl into-refl[a] : Into[a, a] = ... end
 ```
 
-Bare arguments are what a multi-parameter class wants most:
-one impl per fixed column (`Json`, `Xml`, …) instead of one impl per type,
-and columns tell such impls apart, so they do not collide with each other.
+- Its head may have free parameters; the entry that names it supplies them (§10.1).
+- It is never a candidate of search (§7.2).
+  Its name is imported and passed like any impl name;
+  the name is the only way to use it.
+- Its context is supplied by the entry's `{}` list,
+  or discharged at the use site when the entry leaves it open.
+- It follows the ordinary visibility rules; a published default is `pub`.
+  A diagnostic of a matching goal names it (§7.4).
+- It is for a class **without** associated types:
+  with associated types, two explicit impls could give `Output` different equations,
+  and reduction would stop being canonical (§4, §6).
 
-Three rules keep them inside the design:
+The type author opts in with an ordinary covering impl whose dictionary is the explicit one:
 
-- **Placement.** A blanket head mentions no type, so §5.4 leaves it one place:
-  next to the class. It lives in the module that declares the class.
-  That is what keeps the closed set a function of the goal (§7.2):
-  the class's module is in the set of every goal of that class, whatever its arguments are.
-  A head with a bare argument and a constructor needs no rule of its own:
-  the constructor anchors it, and the goal carries that constructor's module (§7.2).
-- **Contexts.** §5.3 lets a constraint argument be a bare parameter, which is what a blanket needs:
-  `{show-a : Show[a]}`, not `{show-la : Show[List[a]]}`.
-  The allowance does not grow the goal:
-  a parameter is instantiated by an argument of the goal, and the subgoal keeps that term.
-- **Acyclicity.** A project-wide check over interfaces rejects a cycle among blanket impls:
-  `C[a]` derived from `D[a]` and `D[a]` derived from `C[a]` has no finite derivation,
-  so it is reported once, where it is declared, and not at every use.
-  It is the same kind of pass as the coherence check of §6: it reads interfaces and is cheap.
-  Only blanket steps can cycle: a bare argument passes the goal's own term on,
-  but the constructor beside it in a mixed head is not nameable by any constraint —
-  a constraint argument is a parameter or a proper subterm (§5.3) —
-  so the goal that step left cannot be built again.
+```mlk
+pub impl to-string-person : ToString[Person] = to-string-all[Person]{show-person}
+pub impl encode-person-json : Encode[Person, Json] = encode-json-any[Person]{to-json-person}
+pub impl into-person : Into[Person, Person] = into-refl[Person]
+```
 
-What one does to resolution:
+The pattern also works for a family with a covering head:
 
-- it is an alternative like any other impl:
-  a goal that matches it and something else is an ambiguity error whose fix is an entry (§10.1),
-  so adding a blanket never silently re-chooses for code that compiled (§6);
-- two blankets for one class share their head:
-  every use of the class is ambiguous, which is the design saying "derive the class one way";
-  a bare argument in a mixed head has no such effect — its column tells it apart;
-- a local or private impl shadows a blanket for its body or module (§9),
-  and that is how a specific case is written without priorities —
-  the nearer layer wins, and the choice stands where it is made;
-- §7.3's step 3 counts only impls that tell the candidate splits apart:
-  a blanket matches every candidate and settles none.
+```mlk
+pub impl to-string-list[a]{show-a : Show[a]} : ToString[List[a]] =
+    to-string-all[List[a]]{show-list[a]{show-a}}
+```
+
+This opts the whole family in; the explicit default's context is supplied by the applied entry.
+Only a free parameter costs one line per type, because a free head is not searched (§5.2).
+
+This is not a new lookup rule:
+the right-hand side is an entry (§10.1), the left-hand side is a covering head,
+and search sees one ordinary impl.
+The type author writes the choice once;
+a consumer who wants another dictionary writes an entry or a module alias (§9).
+A public impl of this shape whose target is explicit is allowed:
+it adds a searched dictionary for its head;
+if another one matches, the usual ambiguity rule applies (§6).
+
+What this buys and costs:
+
+- the class author can publish a generic default without making every structural impl ambiguous;
+- adding an explicit impl never changes a successful resolution —
+  it is reachable only by name (§6);
+- the type author pays one line per implementation, not one per use;
+  a multi-parameter class pays one line per (type, column) pair,
+  which is the price of not having a searched blanket;
+- a searched impl with a free parameter is rejected at its declaration,
+  with the fix "cover the parameter, or make the impl `explicit`".
+
+The term **blanket** is not used for a searched impl in this version:
+there is no searched head that matches every goal of its class.
+A searched default — a universal head that search may pick when no structural impl matches —
+is a possible later feature with its own semantics; §12 records it and its cost.
 
 ### 5.6 Derived impls
 
@@ -465,7 +515,8 @@ and one clause names them — `NAME : CLASS` per entry.
 pub data Color = Red | Green | Blue deriving color-eq : Eq, color-ord : Ord, private color-show : Show
 ```
 
-- A derived impl is an ordinary impl (§5.1): its name enters the module, an entry can pass it (§10.1),
+- A derived impl is an ordinary searched impl (§5.1): the data's type constructor covers its parameters (§5.2),
+  its name enters the module, an entry can pass it (§10.1),
   and diagnostics and the IDE use it.
 - The class has a single parameter (`Show`, `Eq`, `Ord`, …): the head is that class applied to the data
   (`Eq[Color]`), and the head's variables are the data declaration's (§5.1):
@@ -486,15 +537,18 @@ pub data Color = Red | Green | Blue deriving color-eq : Eq, color-ord : Ord, pri
   a class with more than one parameter is not derivable in the first version —
   which argument the data type would take is a decision of its own.
 - A public derived impl is a commitment: its behavior follows the field types' impls.
-  A private one is how a module specializes over a public blanket for its own type (§5.5, §9)
-  without making every use ambiguous, and how it keeps the structural semantics changeable.
+  A private one keeps the structural semantics changeable inside the data's module
+  and keeps the derived equations out of the interface (§9);
+  it does not shadow anything outside that module.
+  With no searched blankets (§5.5), a public derive is the ordinary way to provide the impl:
+  an explicit universal default is not searched, so it does not compete with the derive.
 
 ## 6. Coherence
 
 Two regimes, split by whether a class has associated types.
 
 - **A class with associated types requires strict uniqueness.**
-  No two public impls for the same class may have unifiable heads.
+  No two public searched impls for the same class may have unifiable heads.
   A project-wide pass checks this over the impl tables in interfaces;
   it reads only interfaces and is cheap.
   Rationale: the equations of §4 must have exactly one result.
@@ -506,16 +560,22 @@ Two regimes, split by whether a class has associated types.
   There are no priorities, no "most specific wins", and no backtracking.
   An ambiguity that no layer and no explicit argument resolves is an error,
   and it is always resolvable, because every impl is named (§5.1).
-  A blanket impl (§5.5) unifies with every head of its class:
-  for a class with associated types it can be that class's only impl,
-  and for one without it turns every use that some other impl also matches
-  into a reported ambiguity.
+  A searched impl covers its parameters (§5.2),
+  so no impl matches every goal of its class;
+  a generic default is an explicit impl and is passed by name (§5.5).
 
-"Adding an impl" is therefore one of two things for code that already compiles:
+"Adding a searched impl" is therefore one of two things for code that already compiles:
 
 - a previously failing goal now succeeds (error → success);
 - a use site becomes ambiguous (a loud error).
 
+An explicit impl is not searched: adding it changes no resolution;
+it adds a name for an entry or an alias (§5.5).
+A local or private alias is a layer, so its addition changes resolution only in its module or body.
+
+A candidate that was unusable because its context failed (§7)
+becomes usable when the missing impl arrives:
+the goal either succeeds (it was the only candidate) or becomes ambiguous (the loud second case).
 It never silently re-chooses for code outside the module that gained the impl.
 Inside the declaring module (or body, for a local impl) it does change resolution —
 that is the point of the layers.
@@ -530,7 +590,20 @@ Discharging tries, in this order:
    The caller's explicit choice wins over any impl.
 3. **Local impls**, innermost scope first (§9).
 4. **Private impls** of the current module (§9).
-5. **The closed set** of public impls (§7.2).
+5. **The closed set** of public searched impls (§7.2).
+
+Within a **search layer** (3–5), a candidate is **usable** when its context can be discharged:
+one whose context has a goal with no candidate is dropped,
+while one whose context is ambiguous or still flexible stays,
+so the ambiguity remains loud.
+A search layer with matching heads but no usable candidate still counts as matched:
+the search does not fall through to an outer layer,
+and the error lists the candidates and their failed contexts.
+The filter applies to classes without associated types (§6);
+with associated types, the equations must stay canonical, so a failed context is an error.
+Explicit entries (§10.1) are choices, not candidates:
+an entry whose context fails is an error and is never filtered.
+An explicit impl (§5.5) is not in any layer; only an entry can name it.
 
 Match quality is about the dictionaries in hand:
 a binder or an entry offers the goal it names and the superclass projections of it,
@@ -555,6 +628,8 @@ and both sides are compared in normal form (§3.4).
 A parameter that occurs more than once binds at its first occurrence,
 and every later occurrence is checked against that binding, in normal form.
 There is no backtracking and no search inside a failed match.
+A candidate whose context fails is a separate question (§7);
+the head match itself is not retried.
 
 A goal that contains `Error` is treated as discharged,
 so one mistake makes one diagnostic ([ADR-0017](../adr/0017-resolved-types.md)).
@@ -572,13 +647,16 @@ The set is computed from the goal alone, before any table is read,
 so a failed search still reads those tables and depends on them (§7.6).
 
 Subgoals of a matched impl's context are discharged recursively, each with its own set.
+An explicit impl (§5.5) is in its module's table but is never a candidate of the search;
+a failed goal reads it to name it in the diagnostic (§7.4).
 
 Cost: a handful of modules for a typical type, bounded by the size of the goal.
 There is never a project-wide scan.
 
 **Impls are not imported.**
-A public impl is found by type, not by name;
+A searched public impl is found by type, not by name;
 names are imported only to pass an impl explicitly (§10.1).
+An explicit impl is never found by type; its name is the only way to pass it (§5.5).
 This is a deliberate difference from Haskell (instances arrive through imports, with orphan rules)
 and from scope-based givens in other languages:
 here the search set is a function of the goal's type,
@@ -604,11 +682,15 @@ The rule:
 1. enumerate the finitely many splits of the equation;
 2. keep those consistent with every other equation at the site —
    a known expected type usually leaves exactly one;
-3. if more than one remains, keep those whose goal (`Functor[F]`) has a matching impl
+3. if more than one remains, keep those whose goal (`Functor[F]`) has a usable impl
    in its closed set, counting only impls that tell the candidates apart —
-   one matching every candidate (a blanket, §5.5) settles none of them;
+   one that matches every candidate settles none of them;
 4. exactly one survivor decides;
    zero or more than one survivors is an ambiguity error that lists the candidates.
+
+A searched impl covers its parameters (§5.2),
+so step 3 is decided by a head that names a constructor or a type lambda;
+an explicit universal impl is not searched and does not take part.
 
 A caller can choose the split instead of letting the rule find it:
 naming the dictionary — `r->map{functor-result-ok}(f)` —
@@ -620,11 +702,13 @@ and the `?` is solved by the same equation (§3.6).
 
 Step 3 is the only place where impl tables influence type inference.
 It is deliberately last, the candidate set is finite and small,
-and it is loud: adding the second impl turns every previously unannotated site into an error,
+and it is loud: adding the second usable impl turns every previously unannotated site into an error,
 never into a silent re-choice.
 
 Step 3 reads the impl tables of the constructors occurring in the candidate splits,
-which are exactly the constructors of the equation's type;
+which are exactly the constructors of the equation's type,
+and the context classes of the impls it filters,
+which are already keyed as failed searches (§7.6);
 so the invalidation argument of §7.6 holds for the deferred case too.
 
 ### 7.4 Failure and diagnostics
@@ -632,10 +716,12 @@ so the invalidation argument of §7.6 holds for the deferred case too.
 A goal that cannot be discharged is an error that reports:
 
 - the goal and its normal form;
-- the braced lists and the layers tried, with the impls that matched in each;
+- the braced lists and the layers tried, with the impls that matched in each,
+  and which of them were usable (§7);
+- the subgoal that made each dropped candidate unusable;
 - a non-public impl that would have matched the goal, and the module that has it (§9);
+- an explicit impl that would have matched the goal, with the entry that would pass it (§5.5);
 - for a flexible goal, the candidate splits and why each survivor was excluded;
-- for a blanket match (§5.5), the subgoal of its context that failed;
 - an entry that was never used, and the list it sits in.
 
 The error is data, not text; rendering belongs to the host ([ADR-0009](../adr/0009-pass-contract.md)).
@@ -655,6 +741,13 @@ including the sets where the search found nothing:
   including the bodies that searched M's table and found nothing there —
   because the driver keys those reads like any other input ([ADR-0008](../adr/0008-compiler-driver.md));
 - a `no impl` error disappears exactly when the impl that fixes it appears;
+- a candidate dropped by context filtering is a failed search of its context:
+  the body's key includes the class and modules of that subgoal,
+  so the impl that makes the context hold re-checks the body —
+  and the goal either succeeds or becomes an ambiguity, never a different success (§6);
+- an explicit impl is read only when an entry names it;
+  a failed goal also reads the table of its module to list it in the diagnostic (§7.4),
+  which is the same key;
 - nothing depends on the _non-existence_ of an impl as an unkeyed global fact:
   the dependency is on the tables that were read,
   and those are determined statically by the goal (§7.2).
@@ -723,7 +816,7 @@ The bound takes its name and its location from the parameter,
 so the body can pass it on (`next{iter}(it)`) and a printed derivation can write it,
 and it comes after the written binders, in parameter order (§10).
 A parameter carrying `impl` is named, carries one class, and `impl` stands at the top of its type;
-a second class, a nested `impl`, or a wildcard parameter is written in the explicit form.
+a second class, a nested `impl`, or a wildcard parameter is written in the named form.
 
 ### 8.3 Pattern matching, for reference
 
@@ -734,7 +827,7 @@ match xs with
 end
 ```
 
-A `match` is ended by `end`; `fun` declarations are not.
+A `match` is ended by `end`.
 
 ## 9. Local and private impls
 
@@ -755,14 +848,33 @@ fun leaderboard(people: List[Person]): List[Person] =
   a type that no other body can name (§4).
 - A private impl is a plain `impl` without `pub`: module-visible,
   a participant in the search of this module's bodies only,
-  and a shadow of public impls of the same class for this module
+  and a shadow of public searched impls of the same class for this module
   (`pub impl` is the public spelling; a non-public impl of a class with associated types needs a sealed head, §4).
+- An impl whose right-hand side is an entry instead of a member list is an **alias** (§5.1):
+  `impl by-name : Ord[Person] = people::ord-person-by-name`.
+  It declares one dictionary, not a list of members, so it carries no `end`;
+  the entry gives the target and its type arguments and context entries (§10.1).
+- An alias of a searched target is private or local;
+  a `pub` alias of a searched impl would add a second candidate for its head
+  and is not allowed.
+  A `pub` alias of an explicit impl is allowed: the target is not searched,
+  so the alias is a searched dictionary for its head (§5.5);
+  if another searched impl matches, the usual ambiguity rule applies.
+- An alias adds no equations, so it needs no sealed head even for a class with associated types (§4):
+  the equations are the target's, and the target is already visible where the alias is.
+  This is the one-line module-scoped opt-in to an explicit universal default
+  or the module's choice among public alternates.
 - Closures may capture the dictionary a local or private impl resolves to,
   like any value ([ADR-0026](../adr/0026-closure-representation.md)).
 - A diagnostic says which layer won: "`by-score` (local, line …) was chosen".
+  For an alias, it also names the target.
+
+The local form is the same equation:
+`local impl by-name : Ord[Person] = people::ord-person-by-name in body`.
 
 Local impls are the design's answer to the ergonomics that Modular Implicits get from open scoping:
-an override is lexical, explicit, named, and bounded.
+an override is lexical, explicit, named, and bounded;
+the alias is its one-line form.
 
 ## 10. Dictionaries and code
 
@@ -806,6 +918,14 @@ An entry is `name[type-arguments]{entries}`; its head is one of two names:
 - an impl, which the entry passes as the dictionary it is;
 - a constraint binder of an enclosing body (§8.2, §5.3),
   which the entry passes as the dictionary that binder holds.
+
+An explicit impl (§5.5) is an impl, so the first case covers it:
+the entry's type arguments instantiate its free parameters,
+and its context is the entry's braces, or the search at the use when they are left open.
+It is never a search candidate, so an entry is the only way to use it directly.
+The type author's alias (§5.5) is the usual way to make it available to search.
+An entry is also the right-hand side of an impl alias (§9):
+`impl by-name : Ord[Person] = people::ord-person-by-name` builds the module's dictionary from the named impl.
 
 An entry offers the goal of its head and the superclass projections of it,
 matched as §7 says: a name takes the goal first, a projection second.
@@ -910,7 +1030,8 @@ Specialization has two meanings, and the design treats them apart.
   It is rejected, for the same reason alternates carry no priorities (§6):
   adding an impl would silently re-choose for code that already compiles.
   A program that wants a specific dictionary at one site passes it with `{}` (§10.1);
-  one that wants another interpretation for a type wraps the type (§4).
+  one that wants another interpretation for a type wraps the type (§4);
+  one that wants a generic default opts in with an alias (§5.5, §9).
 - **Code-level specialization** — an optimizer cloning or devirtualizing code — needs nothing from the language,
   and the design already records what it needs:
   every discharged goal in a `CheckedBody` names the chosen impl,
@@ -927,15 +1048,17 @@ Specialization has two meanings, and the design treats them apart.
 
 ## 11. Open questions
 
-1. **A match whose context cannot be discharged (§5.5).**
-   Matching is by head (§7.1), so an impl whose context fails is a candidate still:
-   with a blanket `C[a]` derived from `D[a]` and a structural `C[Int]`,
-   a use of `C[Int]` is ambiguous even where no `D[Int]` exists.
-   Filtering the candidates by discharging their contexts is a bounded check
-   that starts to look like backtracking; the named entry is the fix today.
+None for this version.
 
 ## 12. Deferred features
 
+- **Searched blankets / universal defaults.** A searched impl whose head leaves a parameter free,
+  so a type gets a dictionary without an explicit opt-in.
+  Two candidate semantics: a last tier after the closed set (an anchored impl wins, and adding one
+  changes the chosen dictionary silently) or a generic given imported by the module
+  (the search depends on the import graph).
+  Both give up a property this version keeps (§6, §7.2);
+  the v1 mechanism is the explicit universal impl and the one-line alias (§5.5, §9).
 - **Kind polymorphism**: kinds with variables, `data Compose[f : k2 -> k1, …]`,
   `Fix` over binary constructors, proxy patterns.
   Adding it changes kind checking from equality to matching;
@@ -975,16 +1098,25 @@ class Ord[a] : Eq[a] =
 end
 
 // impls: named; [] type parameters, {} context, `:` head
+// a searched impl covers its parameters: each occurs under a constructor or a type lambda
 impl ord-int : Ord[Int] = ... end
 impl ord-list[a]{ord-a : Ord[a]} : Ord[List[a]] = ... end
 impl functor-result-ok[e] : Functor[fn[t] => Result[t, e]] = ... end
-impl to-string-all[a]{show-a : Show[a]} : ToString[a] = ... end  // blanket: lives with the class
-impl encode-json-any[a]{to-json-a : ToJson[a]} : Encode[a, Json] = ... end  // a bare argument: one column
 impl elements-list[a] : Elements[List[a], a] = ... end                      // the parameter twice: bind, then check
 impl index-list[a] : Index[List[a], Int] =
     type Output = a
     fun get(xs : List[a], i : Int) : a = xs->List::nth(i)
 end
+
+// explicit universal impls: named and passable, never searched; the head may have free parameters
+pub explicit impl to-string-all[a]{show-a : Show[a]} : ToString[a] = ... end
+pub explicit impl encode-json-any[a]{to-json-a : ToJson[a]} : Encode[a, Json] = ... end
+pub explicit impl into-refl[a] : Into[a, a] = ... end
+
+// the type author opts in: an ordinary covering impl whose body is an entry (an alias, §9)
+pub impl to-string-person : ToString[Person] = to-string-all[Person]{show-person}
+pub impl encode-person-json : Encode[Person, Json] = encode-json-any[Person]{to-json-person}
+pub impl into-person : Into[Person, Person] = into-refl[Person]
 
 // types: slots, lambdas, aliases, the inference placeholder
 // Result[Int, _]          App(Result, Int) — `_` is an arity slot
@@ -1005,12 +1137,17 @@ people->sort{ord-person-by-name}()
 compare{ord-list{ord-int}}(xs, ys)   // an applied entry: the impl, then its context
 compare{ord-a}(x, y)                 // a binding of the enclosing body
 
-// local impls
+// local impls and aliases
 fun leaderboard(people : List[Person]) : List[Person] =
     local impl by-score : Ord[Person] =
         fun compare(x : Person, y : Person) : Ordering =
             compare(x.score, y.score)
     end in
+    people->sort()
+
+impl ord-person-here : Ord[Person] = people::ord-person-by-name
+fun leaderboard2(people : List[Person]) : List[Person] =
+    local impl by-name : Ord[Person] = people::ord-person-by-name in
     people->sort()
 
 // opaque result types
@@ -1031,12 +1168,14 @@ end
   kind inference and defaulting, overlapping instances without a story,
   undecidable instance resolution, type families and functional dependencies mixed into classes,
   and defaults for ambiguous calls.
-  This design takes the call sites and leaves the rest.
+  This design takes the call sites and leaves the rest:
+  a searched impl covers its parameters, and a generic default is an explicit impl
+  that the type opts into with an alias (§5.5).
 - **Modular Implicits** (White, Bour, Yallop) is the closest relative:
   implicit parameters resolved by structure, explicit provision allowed,
   recursion through derived instances.
   This design takes explicit provision (`{…}` with named binders), named impls,
-  and bounded lexical overrides (local impls);
+  explicit universal impls with their aliases, and bounded lexical overrides (local impls);
   it rejects open-scope search and resolution driven by unification with the caller's inference.
 - **Modular Type Classes** (Dreyer, Harper, Chakravarty) shows classes and associated types
   living with modules and separate compilation; the placement rules here are its descendant.
@@ -1048,7 +1187,8 @@ end
 - Philip Wadler, Stephen Blott. _How to make ad-hoc polymorphism less ad hoc._ POPL 1989.
 - Leo White, Frédéric Bour, Jeremy Yallop. _Modular implicits._ ML Workshop 2014.
 - Derek Dreyer, Robert Harper, Manuel Chakravarty. _Modular type classes._ POPL 2007.
-- Paterson conditions: the GHC manual, "Undecidable instances".
+- Paterson conditions: the GHC manual, "Undecidable instances";
+  the covering rule of §5.2 and the subterm rule of §5.3 are its syntactic counterpart.
 - Pipeline and stages: [ADR-0005](../adr/0005-compiler-pipeline.md).
 - Modules and placement: [ADR-0004](../adr/0004-module-system.md).
 - Interfaces: [ADR-0016](../adr/0016-inter-module-resolution.md).

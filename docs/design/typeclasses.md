@@ -1126,8 +1126,11 @@ fun sort[a]{ord-a : Ord[a]}(xs : List[a]) : List[a] = ...
 The constraints are a `{}` block between the type parameters and the value parameters.
 An entry is a named binder (`ord-a : Ord[a]`) or an associated-type equation
 (`Iterator::Item[i] = a`, §4).
-A call writes one entry per binder, comma-separated and in the same order:
-`describe{show-int, eq-int}(1)`.
+A call writes an entry for each binder it chooses, comma-separated:
+`describe{show-int, eq-int}(1)` fills them in order, and
+`describe{eq-a = eq-int, show-a = show-int}(1)` names them.
+A named entry is `binder = dictionary-expression`.
+A binder is filled at most once, and an omitted binder is inferred by search (§7).
 An equation adds no entry: it constrains the binder whose type is its subject.
 The declaration reads like the call (`sort[Int]{ord-int}(xs)`):
 `[]` types, `{}` dictionaries, `()` values, in that order at both ends (§10.1, §13).
@@ -1311,6 +1314,12 @@ the same three lists in the same order at both ends (§8.2).
 A braced list after a callee, before the argument list, is a comma-separated list of _dictionary expressions_.
 They are not terms: an entry stands only there,
 and a dictionary cannot be bound, passed, or stored as a value.
+A `{}` list is positional or named:
+`{show-int, eq-int}` fills the binders in declaration order,
+and `{eq-a = eq-int}` fills the binder `eq-a`.
+A binder is filled at most once; an omitted binder is inferred by search (§7),
+so `describe{eq-a = eq-int}(1)` leaves `show-a` to search.
+A named entry names a binder of the callee, not a class member.
 An entry is `name[type-arguments]{entries}`; its head is one of two names:
 
 - an impl, which the entry passes as the dictionary it is;
@@ -1321,6 +1330,7 @@ An explicit impl (§5.5) is an impl, so the first case covers it:
 the entry's type arguments instantiate its free parameters,
 and its context is the entry's braces, or the search at the use when they are left open.
 It is never a search candidate, so an entry is the only way to use it directly.
+The braces of an entry follow the same rule: positional or named, the same binder names.
 The type author's alias (§5.5) is the usual way to make it available to search.
 An entry is also the right-hand side of an impl alias (§9):
 `impl by-name : Ord[Person] = people::ord-person-by-name` builds the module's dictionary from the named impl.
@@ -1486,6 +1496,10 @@ This section lists the remaining implementation details and the ADR work.
   so an ascription uses the named form; a result bound keeps the inline ascription,
   because the opaque type is introduced there and has no name before the bound (§8.2, §10.2).
   A per-type binder in a deriving clause is an unrelated `Name : Type` production.
+- **Named entries.** A `{}` list at a call or an entry is positional or named:
+  `name = entry` fills the binder `name`, a positional entry fills the next unfilled binder,
+  a binder is filled at most once, and an omitted binder is inferred by search.
+  The name resolves in the callee's binder scope; an unknown or duplicate name is an error.
 - **Class aliases.** A class-body `type Name[own] = Ty` with a right side is a transparent alias,
   not an associated type and not a default; an impl never provides it.
   It may take own binders (`type Step[t] = Iterator::Step[c, t]`), giving a type-level function.
@@ -1568,6 +1582,14 @@ This section lists the remaining implementation details and the ADR work.
 - **Capturing dictionaries for constrained function values.** `let f = sort` with an expected type;
   the first version allows only saturated calls (§8.2).
 - Standalone type families (equations outside classes).
+- **Parameterized modules (functors).** A standalone `module` (or a `bundle`) with type and
+  dictionary parameters, applied in a `use` path (`use M[Ts]{Ds}::item`) and scoped with
+  `local use`: the three-list symmetry gives compile-time DI, and the named `{}` entries
+  (§10.1) select its context. A binder may qualify a member (`d::m`) as namespace sugar for
+  the entry form; this needs no first-class dictionaries. Open before v2: path-independent
+  bundle vs generative functor (the identity of items declared inside), dictionaries as
+  lexical givens vs captured values, the declaration kind (`module` vs `explicit impl`),
+  and the `use` path's two brace groups.
 - Overlapping impls with priorities; type defaulting.
 - `DefaultSignatures`: a default method with an extra context or a more specific type;
   the Rust-style default and the lexical `required` set (Haskell's `MINIMAL`) are in §8.1.
@@ -1695,6 +1717,8 @@ fun describe[a]{show-a : Show[a], eq-a : Eq[a]}(x : a) : Str = ...  // one dicti
 sort{ord-int}(xs)
 sort[Int]{ord-int}(xs)
 describe{show-int, eq-int}(1)
+describe{eq-a = eq-int, show-a = show-int}(1)   // named entries, any order
+describe{eq-a = eq-int}(1)                      // `show-a` is inferred by search
 people->sort()
 people->sort{ord-person-by-name}()
 compare{ord-list{ord-int}}(xs, ys)   // an applied entry: the impl, then its context

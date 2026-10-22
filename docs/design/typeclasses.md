@@ -114,7 +114,7 @@ and the `_` slots are what makes a partial application writable at all.
 
 The purpose of the slot count is diagnostics.
 When `Result` gains a third parameter,
-every `Result[Int, _]` and every `Result[Int, Str]` becomes an arity error _at the mention site_,
+every `Result[Int, _]` and every `Result[Int, String]` becomes an arity error _at the mention site_,
 not a silent re-interpretation somewhere later.
 An application whose slots are all `_` is the constructor itself:
 it is not an error, and it warns as redundant.
@@ -173,7 +173,7 @@ A resolved type is kept in canonical form, which is the identity of the type:
 - **β**: a lambda applied to arguments substitutes;
 - **η**: `fn[t] => F[t]` with `t` not free in `F` normalizes to `F`;
   in particular a partial application is a spine, not a lambda;
-- **equation**: `Index::Output[List[Str], Int]` reduces to `Str`
+- **equation**: `Index::Output[List[String], Int]` reduces to `String`
   when the head determines the impl (§4);
   otherwise the application is _stuck_ and stays neutral until the head is known.
 
@@ -216,7 +216,7 @@ The current grammar has no `type` item; the grammar and parser ADR add it.
 
 ```mlk
 type Stack = List[Int]
-type Entry = Result[Str, Int]
+type Entry = Result[String, Int]
 ```
 
 Expansion happens when a type is resolved, and a cycle in the alias graph is a static error.
@@ -255,7 +255,7 @@ and `?` is the inference placeholder: a use-site metavariable the checker solves
 
 ```mlk
 r->map[fn[t] => Result[t, ?]](f)  // the ok-functor; the err is solved by the equation at the site
-ord-map[?, Str]                   // for `impl ord-map[k, v] : Ord[Map[k, v]]`: v pinned, k solved
+ord-map[?, String]                   // for `impl ord-map[k, v] : Ord[Map[k, v]]`: v pinned, k solved
 ```
 
 - The expected kind of a `?` is the kind of the position it stands in, so kinds stay lexical (§3.1).
@@ -301,7 +301,7 @@ A declaration may add own binders: `type Mapped[t]` gives the associated type th
 (an own binder defaults to `Type`; `type G[f : Type -> Type]` has kind `(Type -> Type) -> Type`),
 and the projection has arity `class arity + own arity`.
 An associated type is applied flat (§3.2): the class's arguments first, the own arguments after them,
-in one slot list — `Index::Output[List[Str], Int]`, `Container::Mapped[c, t]`.
+in one slot list — `Index::Output[List[String], Int]`, `Container::Mapped[c, t]`.
 `Container::Mapped[c][t]` is not a type: the projection is one constructor, and the slots count its
 whole arity.
 Inside the class body, `Output` abbreviates `Index::Output[Collection, Key]`,
@@ -585,7 +585,7 @@ An explicit impl is declared like any other and marked `explicit`:
 
 ```mlk
 pub explicit impl to-string-all[a]{show-a : Show[a]} : ToString[a] =
-    fun to-string(x : a) : Str = show{show-a}(x)
+    fun to-string(x : a) : String = show{show-a}(x)
 end
 
 pub explicit impl encode-json-any[a]{to-json-a : ToJson[a]} : Encode[a, Json] =
@@ -827,7 +827,7 @@ For a goal `C[t1, …, tn]`, the candidate modules are:
 - the module of every type constructor occurring in the arguments, at any depth, in normal form.
 
 Builtins and prelude types live in the prelude module, which is included like any other:
-`(->)`, `Reader`, `Int`, `Str`, and the standard classes all resolve there.
+`(->)`, `Reader`, `Int`, `String`, and the standard classes all resolve there.
 An associated type projection contributes the module of its class,
 and the constructors of its arguments, at any depth.
 
@@ -859,13 +859,13 @@ If the head is not known the constraint is deferred;
 an unresolved goal at the end of the body is an ambiguity error — there is no defaulting.
 
 The interesting case is a flexible application against a constructor spine.
-Worked example: `r->map(f)` with `r : Result[Int, Str]`
+Worked example: `r->map(f)` with `r : Result[Int, String]`
 and `map : fun[F, a, b]{functor-f : Functor[F]}(xs : F[a], f : a -> b) : F[b]`.
-The equation is `F[a] = Result[Int, Str]` with both `F` and `a` unknown.
+The equation is `F[a] = Result[Int, String]` with both `F` and `a` unknown.
 There are finitely many _splits_:
 
-- `F = Result[Int, _]` (the constructor applied to its first argument), `a = Str` — maps the `err` parameter;
-- `F = fn[t] => Result[t, Str]`, `a = Int` — maps the `ok` parameter.
+- `F = Result[Int, _]` (the constructor applied to its first argument), `a = String` — maps the `err` parameter;
+- `F = fn[t] => Result[t, String]`, `a = Int` — maps the `ok` parameter.
 
 The rule:
 
@@ -984,6 +984,8 @@ end
   The module imports what it needs: `use std::classes::Index::{self, get}`.
 - There are no methods as a language mechanism:
   `list->get(0)` is `get(list, 0)` ([ADR-0012](../adr/0012-split-the-dot-operator.md)).
+  A dictionary name is a namespace, not a value: `d::m(x)` is `C::m{d}(x)` (§10.1).
+  It is a qualified call, not a method on a runtime value and not a first-class dictionary.
 - A class is neither a type nor a value:
   constraints are their own syntactic layer (the `{}` block of a function or an impl),
   there is no `Constraint` kind, and no class as a parameter of a class in the first version.
@@ -1136,6 +1138,8 @@ The declaration reads like the call (`sort[Int]{ord-int}(xs)`):
 `[]` types, `{}` dictionaries, `()` values, in that order at both ends (§10.1, §13).
 The name is what explicit passing refers to inside the body (§10.1),
 and what a printed derivation labels this dictionary with.
+The binder also names the class's members: `iter::next(it)` is `next{iter}(it)`.
+The qualifier is the dictionary, not the value; `next` resolves in the class's namespace (§10.1).
 
 Constraints are not types and do not appear in the type of `sort`;
 they are discharged at every call site of `sort` (§7).
@@ -1193,12 +1197,12 @@ fun leaderboard(people: List[Person]): List[Person] =
 A local impl with a class that has associated types uses a local `data` in the same block:
 
 ```mlk
-fun parse-and-index(input : Str) : ... =
+fun parse-and-index(input : String) : ... =
     local
-        data Box = Box(Str)
+        data Box = Box(String)
         impl index-box : Index[Box, Int] =
-            type Output = Str
-            fun get(b : Box, i : Int) : Str = ...
+            type Output = String
+            fun get(b : Box, i : Int) : String = ...
         end
     in
     ...
@@ -1334,6 +1338,14 @@ The braces of an entry follow the same rule: positional or named, the same binde
 The type author's alias (§5.5) is the usual way to make it available to search.
 An entry is also the right-hand side of an impl alias (§9):
 `impl by-name : Ord[Person] = people::ord-person-by-name` builds the module's dictionary from the named impl.
+A dictionary name qualifies a member:
+`d::m[Ts]{own}(args)` is `C::m[Ts]{d, own}(args)`, where `C` is the dictionary's class;
+for a superclass member, `C` is that superclass and `d` is its projection from the dictionary.
+`d` is a constraint binder or a bare impl name whose head fixes its parameters, not a value;
+an explicit universal impl with free parameters uses the entry form.
+`m` is a `fun` member of `C` or of a direct superclass, and more than one match is an ambiguity.
+The member's own `[Ts]{own}` are the usual slots; the class dictionary is the qualifier.
+`d::m` is a call: `fn(x) => d::m(x)` is the value form, and `d::m` alone is not a value.
 
 An entry offers the goal of its head and the superclass projections of it,
 matched as §7 says: a name takes the goal first, a projection second.
@@ -1415,7 +1427,7 @@ fun both() : impl Eq + Ord = ...
   The ascription is inline in the bound because the opaque type `O` has no name before it;
   a named constraint writes a separate equation instead (§4).
   For a multi-parameter class the remaining arguments and the ascription share the `[]` list
-  (`impl Index[Int, Output = Str]`); naming the opaque type is the deferred fix (§12).
+  (`impl Index[Int, Output = String]`); naming the opaque type is the deferred fix (§12).
   `impl Index[Int]` for `class Index[Collection, Key]` hides the collection and fixes `Key = Int`;
   `impl Encode[Json]` hides the encoded type and fixes the format.
   A class whose implementing type is not its first parameter cannot be written in this form.
@@ -1500,6 +1512,13 @@ This section lists the remaining implementation details and the ADR work.
   `name = entry` fills the binder `name`, a positional entry fills the next unfilled binder,
   a binder is filled at most once, and an omitted binder is inferred by search.
   The name resolves in the callee's binder scope; an unknown or duplicate name is an error.
+- **Dictionary namespaces.** A dictionary name `d` may qualify a call:
+  `d::m[Ts]{own}(args)` is `C::m[Ts]{d, own}(args)`, with the superclass projection for a
+  superclass member. `d` is a constraint binder or a bare impl name whose head fixes its
+  parameters, not a value; an explicit universal impl with free parameters uses the entry form.
+  `m` resolves in the class's namespace, then its direct superclasses; two matches are an
+  ambiguity, and the class-qualified form disambiguates. The form is a call: `d::m` alone is
+  rejected unless the capture of §12 is added.
 - **Class aliases.** A class-body `type Name[own] = Ty` with a right side is a transparent alias,
   not an associated type and not a default; an impl never provides it.
   It may take own binders (`type Step[t] = Iterator::Step[c, t]`), giving a type-level function.
@@ -1564,7 +1583,7 @@ This section lists the remaining implementation details and the ADR work.
   applied flat (`C::F[c, t]`), with one equation per impl and no recursion.
   Several equations, overlapping equations, and recursion are a separate design.
 - **Named opaque result types.** A result bound's ascription shares the `[]` list with the
-  remaining class arguments (`impl Index[Int, Output = Str]`); naming the opaque type
+  remaining class arguments (`impl Index[Int, Output = String]`); naming the opaque type
   (`impl Index[Int] as O`) would let the ascription be a separate equation, and is deferred.
 - **Superclass associated-type equality.** Tying a class parameter or the class's own associated
   type to a superclass's associated type by an equation — the old superclass-head `Item = item`
@@ -1582,14 +1601,13 @@ This section lists the remaining implementation details and the ADR work.
 - **Capturing dictionaries for constrained function values.** `let f = sort` with an expected type;
   the first version allows only saturated calls (§8.2).
 - Standalone type families (equations outside classes).
-- **Parameterized modules (functors).** A standalone `module` (or a `bundle`) with type and
+- **Parameterized modules (functors).** A standalone `module` (or a bundle) with type and
   dictionary parameters, applied in a `use` path (`use M[Ts]{Ds}::item`) and scoped with
-  `local use`: the three-list symmetry gives compile-time DI, and the named `{}` entries
-  (§10.1) select its context. A binder may qualify a member (`d::m`) as namespace sugar for
-  the entry form; this needs no first-class dictionaries. Open before v2: path-independent
-  bundle vs generative functor (the identity of items declared inside), dictionaries as
-  lexical givens vs captured values, the declaration kind (`module` vs `explicit impl`),
-  and the `use` path's two brace groups.
+  `local use`: the three-list symmetry gives compile-time DI, and the v1 dictionary namespaces
+  (`d::m`) and named `{}` entries (§10.1) make its body and application read naturally.
+  Open before v2: path-independent bundle vs generative functor (the identity of items declared
+  inside), dictionaries as lexical givens vs captured values, the declaration kind
+  (`module` vs `explicit impl`), and the `use` path's two brace groups.
 - Overlapping impls with priorities; type defaulting.
 - `DefaultSignatures`: a default method with an extra context or a more specific type;
   the Rust-style default and the lexical `required` set (Haskell's `MINIMAL`) are in §8.1.
@@ -1711,7 +1729,9 @@ Profunctor[Reader]                 // the arrow as a binary constructor
 fun sort[a]{ord-a : Ord[a]}(xs : List[a]) : List[a] = ...
 fun first[a, i]{iter : Iterator[i], Iterator::Item[i] = a}(it : i) : Option[a] = ...  // the ascription is a separate equation
 fun first-index(c : impl Index[Int]) : ... = ...                  // hides Collection, Key = Int
-fun describe[a]{show-a : Show[a], eq-a : Eq[a]}(x : a) : Str = ...  // one dictionary per binder, comma-separated
+fun consume[i]{iter : Iterator[i]}(it : i) : ... =
+    iter::next(it)                                                // `next{iter}(it)`
+fun describe[a]{show-a : Show[a], eq-a : Eq[a]}(x : a) : String = ...  // one dictionary per binder, comma-separated
 
 // calls write the same three lists in the same order
 sort{ord-int}(xs)
@@ -1723,6 +1743,7 @@ people->sort()
 people->sort{ord-person-by-name}()
 compare{ord-list{ord-int}}(xs, ys)   // an applied entry: the impl, then its context
 compare{ord-a}(x, y)                 // a binding of the enclosing body
+ord-int::compare(x, y)               // `compare{ord-int}(x, y)`: a bare impl name qualifies
 
 // local impls and aliases
 fun leaderboard(people : List[Person]) : List[Person] =

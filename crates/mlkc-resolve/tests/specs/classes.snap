@@ -47,6 +47,10 @@ SCOPE
     value: fun describe-color-alias in module #3 (public)
   describe-list
     value: fun describe-list in module #3 (public)
+  describe-impl
+    value: fun describe-impl in module #3 (public)
+  describe-impl-red
+    value: fun describe-impl-red in module #3 (public)
   below
     value: fun below in module #3 (public)
   below-red

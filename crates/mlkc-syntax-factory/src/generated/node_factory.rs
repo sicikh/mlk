@@ -740,6 +740,12 @@ pub(crate) fn impl_members(members: ImplMemberList, end_token: SyntaxToken) -> I
         Some(SyntaxElement::Token(end_token)),
     ]))
 }
+pub(crate) fn impl_type(impl_token: SyntaxToken, bound: Type) -> ImplType {
+    ImplType::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::IMPL_TYPE, [
+        Some(SyntaxElement::Token(impl_token)),
+        Some(SyntaxElement::Node(bound.into_syntax())),
+    ]))
+}
 pub(crate) fn infer_type(underscore_token: SyntaxToken) -> InferType {
     InferType::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::INFER_TYPE, [Some(
         SyntaxElement::Token(underscore_token),

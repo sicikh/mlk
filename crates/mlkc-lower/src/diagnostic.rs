@@ -140,6 +140,28 @@ pub enum LoweringError {
         /// The class the clause names.
         class: Name,
     },
+    /// An `impl` argument names no class application: what follows `impl` is not a path.
+    ImplArgumentNotAClass {
+        /// The function whose parameter hides its type.
+        function: Name,
+    },
+    /// An `impl` argument binds no name, and its bound is the binder's name.
+    ImplArgumentWithoutAName {
+        /// The function whose parameter hides its type.
+        function: Name,
+        /// Which parameter hides it, counted from the start of the declaration.
+        parameter: usize,
+    },
+    /// An `impl` stands somewhere other than the top of a function parameter.
+    ///
+    /// A local function binds no type parameter and no constraint yet, and an opaque result
+    /// type is deferred ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    ImplTypeHere {
+        /// The function the type is written in.
+        function: Name,
+    },
     /// An integer literal does not fit the value the HIR holds it in.
     IntegerLiteralTooLarge {
         /// The literal as the module wrote it.
@@ -407,6 +429,27 @@ impl LoweringError {
             },
             Self::UnsupportedDerive { class } => {
                 format!("the compiler does not derive `{class:?}`")
+            },
+            Self::ImplArgumentNotAClass { function } => {
+                format!(
+                    "a parameter of `{function:?}` hides its type behind `impl`, and what follows \
+                     it is not a class application"
+                )
+            },
+            Self::ImplArgumentWithoutAName {
+                function,
+                parameter,
+            } => {
+                format!(
+                    "parameter #{parameter} of `{function:?}` hides its type behind `impl`, and \
+                     binds no name for the dictionary"
+                )
+            },
+            Self::ImplTypeHere { function } => {
+                format!(
+                    "`{function:?}` writes `impl` where a parameter's implementing type belongs, \
+                     and that is the only place it stands for now"
+                )
             },
             Self::UnresolvedName { name } => {
                 format!("the name `{name:?}` is not a name of this module, and names no project")
@@ -727,6 +770,9 @@ impl DiagKind for LoweringError {
             Self::ImplAssocWithoutEquation { .. } => "38",
             Self::DuplicateRequired { .. } => "39",
             Self::UnsupportedDerive { .. } => "40",
+            Self::ImplArgumentNotAClass { .. } => "41",
+            Self::ImplArgumentWithoutAName { .. } => "42",
+            Self::ImplTypeHere { .. } => "43",
         }
     }
 }

@@ -320,6 +320,7 @@ impl Names {
                 self.ty(walk, resolution, ret, place);
             },
             TypeRef::Lam { body, .. } => self.ty(walk, resolution, body, place),
+            TypeRef::Impl { ty } => self.ty(walk, resolution, ty, place),
             TypeRef::Infer | TypeRef::Missing => {},
         }
     }

@@ -55,6 +55,16 @@ pub enum TypeRef {
         /// The type the binders abstract.
         body: Box<TypeRef>,
     },
+    /// A type a parameter hides behind `impl`: the class application after the keyword.
+    ///
+    /// It stands at the top of the parameter's type only. The lowering reads it into the
+    /// hidden type parameter and the constraint binder of the function ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    Impl {
+        /// The type written after `impl`, which is the class application.
+        ty: Box<TypeRef>,
+    },
     /// A type that is missing: the syntax was broken.
     Missing,
 }
@@ -158,6 +168,7 @@ impl TypeRef {
 
                 bound.truncate(bound.len() - parameters.len());
             },
+            Self::Impl { ty } => ty.resolve_with_bound(scope, vars, bound),
             Self::Infer | Self::Missing => {},
         }
     }

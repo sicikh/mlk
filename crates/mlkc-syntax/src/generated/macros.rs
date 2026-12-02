@@ -146,6 +146,10 @@ macro_rules! map_syntax_node {
                         let $pattern = unsafe { $crate::ImplMembers::new_unchecked(node) };
                         $body
                     },
+                    $crate::SyntaxKind::IMPL_TYPE => {
+                        let $pattern = unsafe { $crate::ImplType::new_unchecked(node) };
+                        $body
+                    },
                     $crate::SyntaxKind::INFER_TYPE => {
                         let $pattern = unsafe { $crate::InferType::new_unchecked(node) };
                         $body

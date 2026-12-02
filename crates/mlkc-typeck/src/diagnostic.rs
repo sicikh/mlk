@@ -433,6 +433,11 @@ pub enum TypeError {
         /// The type that is not public.
         ty: Ty,
     },
+    /// An `impl` type stands where no parameter hides its type, and opaque result types are
+    /// deferred ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    ImplTypeHere,
     /// The entry of an alias leaves a parameter of its target free ([ADR-0036]).
     ///
     /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
@@ -587,6 +592,9 @@ impl TypeError {
                     "`{implementation:?}` is private, and it names a private impl of its own \
                      module: a duplicate of the dictionary search already sees"
                 )
+            },
+            Self::ImplTypeHere => {
+                "a type is written with `impl`, and no parameter hides its type there".to_owned()
             },
             Self::ImplMemberNotInClass {
                 implementation,
@@ -966,6 +974,7 @@ impl TypeError {
                 "this alias is more visible than its target".to_owned()
             },
             Self::AliasOfPrivateImpl { .. } => "this alias repeats a private impl".to_owned(),
+            Self::ImplTypeHere => "this type stands in no parameter".to_owned(),
         }
     }
 
@@ -1115,6 +1124,13 @@ impl TypeError {
                         .to_owned(),
                 ]
             },
+            Self::ImplTypeHere => {
+                vec![
+                    "an `impl` argument hides the type of a parameter, and an opaque result \
+                     type is not written yet"
+                        .to_owned(),
+                ]
+            },
             Self::UnsatisfiedRequired { .. } => {
                 vec![
                     "a `required` formula is lexical: `(eq | neq)` demands at least one of \
@@ -1214,6 +1230,7 @@ impl DiagKind for TypeError {
             Self::AliasOfSearchedImpl { .. } => "60",
             Self::AliasMoreVisibleThanTarget { .. } => "61",
             Self::AliasOfPrivateImpl { .. } => "62",
+            Self::ImplTypeHere => "63",
         }
     }
 }

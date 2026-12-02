@@ -1702,6 +1702,49 @@ pub struct ImplMembersFields {
     pub end_token: SyntaxResult<SyntaxToken>,
 }
 #[derive(Clone, PartialEq, Eq, Hash)]
+pub struct ImplType {
+    pub(crate) syntax: SyntaxNode,
+}
+impl ImplType {
+    #[doc = r" Create an `AstNode` from a `SyntaxNode` without checking its kind"]
+    #[doc = r""]
+    #[doc = r" # Safety"]
+    #[doc = r" This function must be guarded with a call to [`AstNode::can_cast`]"]
+    #[doc = r" or a match on [`SyntaxNode::kind`]"]
+    #[inline]
+    pub const unsafe fn new_unchecked(syntax: SyntaxNode) -> Self {
+        Self { syntax }
+    }
+    pub fn as_fields(&self) -> ImplTypeFields {
+        ImplTypeFields {
+            impl_token: self.impl_token(),
+            bound: self.bound(),
+        }
+    }
+    pub fn impl_token(&self) -> SyntaxResult<SyntaxToken> {
+        support::required_token(&self.syntax, 0usize)
+    }
+    pub fn bound(&self) -> SyntaxResult<Type> {
+        support::required_node(&self.syntax, 1usize)
+    }
+}
+impl Serialize for ImplType {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut state = serializer.serialize_map(Some(2))?;
+        state.serialize_entry("kind", "ImplType")?;
+        state.serialize_entry("fields", &self.as_fields())?;
+        state.end()
+    }
+}
+#[derive(Serialize)]
+pub struct ImplTypeFields {
+    pub impl_token: SyntaxResult<SyntaxToken>,
+    pub bound: SyntaxResult<Type>,
+}
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct InferType {
     pub(crate) syntax: SyntaxNode,
 }
@@ -4740,6 +4783,7 @@ impl RequiredFormula {
 pub enum Type {
     ArrowType(ArrowType),
     BogusType(BogusType),
+    ImplType(ImplType),
     InferType(InferType),
     ParenType(ParenType),
     PathType(PathType),
@@ -4753,6 +4797,7 @@ impl Serialize for Type {
         match self {
             Self::ArrowType(it) => it.serialize(serializer),
             Self::BogusType(it) => it.serialize(serializer),
+            Self::ImplType(it) => it.serialize(serializer),
             Self::InferType(it) => it.serialize(serializer),
             Self::ParenType(it) => it.serialize(serializer),
             Self::PathType(it) => it.serialize(serializer),
@@ -4770,6 +4815,12 @@ impl Type {
     pub fn as_bogus_type(&self) -> Option<&BogusType> {
         match &self {
             Self::BogusType(item) => Some(item),
+            _ => None,
+        }
+    }
+    pub fn as_impl_type(&self) -> Option<&ImplType> {
+        match &self {
+            Self::ImplType(item) => Some(item),
             _ => None,
         }
     }
@@ -6563,6 +6614,54 @@ impl From<ImplMembers> for SyntaxNode {
 }
 impl From<ImplMembers> for SyntaxElement {
     fn from(n: ImplMembers) -> Self {
+        n.syntax.into()
+    }
+}
+impl AstNode for ImplType {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> =
+        SyntaxKindSet::from_raw(RawSyntaxKind(IMPL_TYPE as u16));
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == IMPL_TYPE
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self { syntax })
+        } else {
+            None
+        }
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        self.syntax
+    }
+}
+impl std::fmt::Debug for ImplType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        thread_local! { static DEPTH : std :: cell :: Cell < u8 > = const { std :: cell :: Cell :: new (0) } };
+        let current_depth = DEPTH.get();
+        let result = if current_depth < 16 {
+            DEPTH.set(current_depth + 1);
+            f.debug_struct("ImplType")
+                .field("impl_token", &support::DebugSyntaxResult(self.impl_token()))
+                .field("bound", &support::DebugSyntaxResult(self.bound()))
+                .finish()
+        } else {
+            f.debug_struct("ImplType").finish()
+        };
+        DEPTH.set(current_depth);
+        result
+    }
+}
+impl From<ImplType> for SyntaxNode {
+    fn from(n: ImplType) -> Self {
+        n.syntax
+    }
+}
+impl From<ImplType> for SyntaxElement {
+    fn from(n: ImplType) -> Self {
         n.syntax.into()
     }
 }
@@ -10453,6 +10552,11 @@ impl From<BogusType> for Type {
         Self::BogusType(node)
     }
 }
+impl From<ImplType> for Type {
+    fn from(node: ImplType) -> Self {
+        Self::ImplType(node)
+    }
+}
 impl From<InferType> for Type {
     fn from(node: InferType) -> Self {
         Self::InferType(node)
@@ -10477,6 +10581,7 @@ impl AstNode for Type {
     type Language = Language;
     const KIND_SET: SyntaxKindSet<Language> = ArrowType::KIND_SET
         .union(BogusType::KIND_SET)
+        .union(ImplType::KIND_SET)
         .union(InferType::KIND_SET)
         .union(ParenType::KIND_SET)
         .union(PathType::KIND_SET)
@@ -10484,13 +10589,14 @@ impl AstNode for Type {
     fn can_cast(kind: SyntaxKind) -> bool {
         matches!(
             kind,
-            ARROW_TYPE | BOGUS_TYPE | INFER_TYPE | PAREN_TYPE | PATH_TYPE | TYPE_LAMBDA
+            ARROW_TYPE | BOGUS_TYPE | IMPL_TYPE | INFER_TYPE | PAREN_TYPE | PATH_TYPE | TYPE_LAMBDA
         )
     }
     fn cast(syntax: SyntaxNode) -> Option<Self> {
         let res = match syntax.kind() {
             ARROW_TYPE => Self::ArrowType(ArrowType { syntax }),
             BOGUS_TYPE => Self::BogusType(BogusType { syntax }),
+            IMPL_TYPE => Self::ImplType(ImplType { syntax }),
             INFER_TYPE => Self::InferType(InferType { syntax }),
             PAREN_TYPE => Self::ParenType(ParenType { syntax }),
             PATH_TYPE => Self::PathType(PathType { syntax }),
@@ -10503,6 +10609,7 @@ impl AstNode for Type {
         match self {
             Self::ArrowType(it) => it.syntax(),
             Self::BogusType(it) => it.syntax(),
+            Self::ImplType(it) => it.syntax(),
             Self::InferType(it) => it.syntax(),
             Self::ParenType(it) => it.syntax(),
             Self::PathType(it) => it.syntax(),
@@ -10513,6 +10620,7 @@ impl AstNode for Type {
         match self {
             Self::ArrowType(it) => it.into_syntax(),
             Self::BogusType(it) => it.into_syntax(),
+            Self::ImplType(it) => it.into_syntax(),
             Self::InferType(it) => it.into_syntax(),
             Self::ParenType(it) => it.into_syntax(),
             Self::PathType(it) => it.into_syntax(),
@@ -10525,6 +10633,7 @@ impl std::fmt::Debug for Type {
         match self {
             Self::ArrowType(it) => std::fmt::Debug::fmt(it, f),
             Self::BogusType(it) => std::fmt::Debug::fmt(it, f),
+            Self::ImplType(it) => std::fmt::Debug::fmt(it, f),
             Self::InferType(it) => std::fmt::Debug::fmt(it, f),
             Self::ParenType(it) => std::fmt::Debug::fmt(it, f),
             Self::PathType(it) => std::fmt::Debug::fmt(it, f),
@@ -10537,6 +10646,7 @@ impl From<Type> for SyntaxNode {
         match n {
             Type::ArrowType(it) => it.into_syntax(),
             Type::BogusType(it) => it.into_syntax(),
+            Type::ImplType(it) => it.into_syntax(),
             Type::InferType(it) => it.into_syntax(),
             Type::ParenType(it) => it.into_syntax(),
             Type::PathType(it) => it.into_syntax(),
@@ -10862,6 +10972,11 @@ impl std::fmt::Display for ImplEntry {
     }
 }
 impl std::fmt::Display for ImplMembers {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self.syntax(), f)
+    }
+}
+impl std::fmt::Display for ImplType {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         std::fmt::Display::fmt(self.syntax(), f)
     }

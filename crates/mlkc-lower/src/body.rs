@@ -765,7 +765,8 @@ impl BodyLowering<'_> {
             // a module, and a function declared inside a body carries none the language reads.
             self.local_function_modifiers(&decl, &name);
 
-            let signature = decl::signature(&decl, file, &mut self.diagnostics);
+            let mut signature = decl::signature(&decl, file, &mut self.diagnostics);
+            decl::reject_impl_types(&decl, &name, &mut signature, file, &mut self.diagnostics);
             let mut params = Vec::new();
             let mut bound = Vec::new();
 

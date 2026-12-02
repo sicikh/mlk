@@ -3,7 +3,8 @@
 use mlkc_hir_def::{Kind, Name, TypeParameterData, TypeRef};
 use mlkc_rowan::{AstNode, AstSeparatedList};
 use mlkc_syntax::{
-    ArrowParameterList, PathType, SyntaxNode, Type as TypeSyntax, TypeLambda, TypeParameters,
+    ArrowParameterList, ImplType, PathType, SyntaxNode, Type as TypeSyntax, TypeLambda,
+    TypeParameters,
 };
 use mlkc_vfs::FileId;
 
@@ -77,7 +78,28 @@ pub(crate) fn type_of(
             }
         },
         TypeSyntax::TypeLambda(lambda) => type_lambda(&lambda, file, diagnostics),
+        TypeSyntax::ImplType(impl_type) => impl_type_of(&impl_type, file, diagnostics),
         TypeSyntax::BogusType(_) => TypeRef::Missing,
+    }
+}
+
+/// The type an `impl` binds, as it is written: `impl Iterator[Int]` ([ADR-0036]).
+///
+/// Where the `impl` may stand is the lowering's to check: the type here is the class
+/// application the keyword hides.
+///
+/// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+fn impl_type_of(
+    impl_type: &ImplType,
+    file: FileId,
+    diagnostics: &mut Vec<LoweringDiag>,
+) -> TypeRef {
+    let bound = impl_type
+        .bound()
+        .map_or(TypeRef::Missing, |ty| type_of(ty, file, diagnostics));
+
+    TypeRef::Impl {
+        ty: Box::new(bound),
     }
 }
 
@@ -141,6 +163,10 @@ pub(crate) fn kind_of(
                 not_a_kind(type_node(ty), parameter, file, diagnostics);
                 Kind::Type
             }
+        },
+        TypeSyntax::ImplType(_) => {
+            not_a_kind(type_node(ty), parameter, file, diagnostics);
+            Kind::Type
         },
         TypeSyntax::ParenType(paren) => {
             let mut items = paren
@@ -238,6 +264,7 @@ fn type_node(ty: &TypeSyntax) -> &SyntaxNode {
     match ty {
         TypeSyntax::ArrowType(ty) => ty.syntax(),
         TypeSyntax::BogusType(ty) => ty.syntax(),
+        TypeSyntax::ImplType(ty) => ty.syntax(),
         TypeSyntax::InferType(ty) => ty.syntax(),
         TypeSyntax::ParenType(ty) => ty.syntax(),
         TypeSyntax::PathType(ty) => ty.syntax(),

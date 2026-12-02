@@ -164,6 +164,9 @@ impl<'a> PathResolver<'a> {
             // error type, which absorbs whatever it meets. `_` is a type to infer, and a
             // signature has nowhere to infer it from yet.
             TypeRef::Missing | TypeRef::Infer => (Ty::Error, Vec::new()),
+            // An `impl` stands at the top of a parameter's type, where the lowering has already
+            // read it; one that reaches here is in a place the language does not have yet.
+            TypeRef::Impl { .. } => (Ty::Error, vec![TypeError::ImplTypeHere]),
             TypeRef::Path(path) => self.type_of_path(path),
             TypeRef::Lam { parameters, body } => {
                 let (mut ty, errors) = self.syntax_of(body);

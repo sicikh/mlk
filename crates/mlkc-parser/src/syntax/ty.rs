@@ -13,7 +13,7 @@ use mlkc_parser_core::{
 };
 use mlkc_syntax::{
     SyntaxKind::{
-        self, ARROW_PARAMETER, ARROW_TYPE, BOGUS_TYPE, INFER_TYPE, PAREN_TYPE, PATH,
+        self, ARROW_PARAMETER, ARROW_TYPE, BOGUS_TYPE, IMPL_TYPE, INFER_TYPE, PAREN_TYPE, PATH,
         PATH_QUALIFIER, PATH_SEGMENT, PATH_TYPE, PROJECT, TUPLE_TYPE, TYPE_ARG_LIST, TYPE_ARGS,
         TYPE_LAMBDA, TYPE_LIST, UNDERSCORE,
     },
@@ -45,6 +45,10 @@ const TYPE_RECOVERY_SET: TokenSet<SyntaxKind> = token_set![T![,], T![']'], T![=]
 // fun inferred(value: _): _ =
 //     value
 //
+// test mlk a_parameter_may_hide_the_type_it_implements
+// fun consume(iter: impl Iterator[Int]): Unit =
+//     Unit
+//
 // test mlk a_type_may_be_a_function
 // fun applied(f: Int -> String): String =
 //     f(1)
@@ -73,6 +77,10 @@ pub(crate) fn parse_type(p: &mut MlkParser) -> ParsedSyntax {
         return parse_type_lambda(p);
     }
 
+    if p.at(T![impl]) {
+        return parse_impl_type(p);
+    }
+
     if p.at(T!['(']) {
         return parse_parenthesized_or_arrow_type(p);
     }
@@ -93,6 +101,26 @@ pub(crate) fn parse_type(p: &mut MlkParser) -> ParsedSyntax {
     parse_type(p).or_add_diagnostic(p, expected_type);
 
     Present(arrow.complete(p, ARROW_TYPE))
+}
+
+/// Parses the type an `impl` binds: `impl Iterator[Int]` ([ADR-0036]).
+///
+/// What follows the keyword is a type, and the lowering reads it as the class application the
+/// parameter hides; whether the keyword stands where the language allows it is the lowering's
+/// question, not this rule's.
+///
+/// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+fn parse_impl_type(p: &mut MlkParser) -> ParsedSyntax {
+    if !p.at(T![impl]) {
+        return ParsedSyntax::Absent;
+    }
+
+    let m = p.start();
+
+    p.bump(T![impl]);
+    parse_type(p).or_add_diagnostic(p, expected_type);
+
+    Present(m.complete(p, IMPL_TYPE))
 }
 
 /// Parses a type-level function: `fn[t : Kind] => T`.

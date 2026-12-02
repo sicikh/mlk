@@ -309,7 +309,11 @@ impl Derived<'_> {
                             .any(|parameter| parameter.name == *name)
                     })
             },
-            TypeRef::Fn { .. } | TypeRef::Lam { .. } | TypeRef::Infer | TypeRef::Missing => false,
+            TypeRef::Impl { .. }
+            | TypeRef::Fn { .. }
+            | TypeRef::Lam { .. }
+            | TypeRef::Infer
+            | TypeRef::Missing => false,
         }
     }
 
@@ -322,7 +326,11 @@ impl Derived<'_> {
             TypeRef::Path(path) => {
                 path.segments.is_empty() && path.root.name().is_some_and(|name| *name == *self.name)
             },
-            TypeRef::Fn { .. } | TypeRef::Lam { .. } | TypeRef::Infer | TypeRef::Missing => false,
+            TypeRef::Impl { .. }
+            | TypeRef::Fn { .. }
+            | TypeRef::Lam { .. }
+            | TypeRef::Infer
+            | TypeRef::Missing => false,
         }
     }
 
@@ -864,6 +872,7 @@ fn mentions(ty: &TypeRef, name: &Name) -> bool {
                     .flat_map(|segment| &segment.args)
                     .any(|arg| mentions(arg, name))
         },
+        TypeRef::Impl { ty } => mentions(ty, name),
         TypeRef::Fn { params, ret } => {
             params.iter().any(|param| mentions(param, name)) || mentions(ret, name)
         },

@@ -675,6 +675,61 @@ fun describe-list (entry b0)
     return v6
 ```
 
+`fun describe-impl`
+
+CFG form:
+
+```
+fun describe-impl (entry b0)
+  params: v0: dict Show['0], v1: '0
+  b0:
+    l0 = use v0
+    l1(x) = use v1
+    l3 = use l1
+    l2 = call fun describe(l0, l3)
+    return l2
+```
+
+SSA form:
+
+```
+fun describe-impl (entry b0)
+  params: v0: dict Show['0], v1: '0
+  b0:
+    v2 = call fun describe(v0, v1)
+    return v2
+```
+
+`fun describe-impl-red`
+
+CFG form:
+
+```
+fun describe-impl-red (entry b0)
+  b0:
+    l1 = data Color::#0 ()
+    l2 = fun show as a value
+    l3 = dictionary Show (l2)
+    l4 = fun show as a value
+    l5 = dictionary Show (l4, l3)
+    l0 = call fun describe-impl(l5, l1)
+    return l0
+```
+
+SSA form:
+
+```
+fun describe-impl-red (entry b0)
+  b0:
+    v0 = data Color::#0 ()
+    v1 = fun show as a value
+    v2 = dictionary Show (v1)
+    v3 = fun show as a value
+    v4 = dictionary Show (v3, v2)
+    v5 = call fun describe-impl(v4, v0)
+    return v5
+```
+
 `member impl less-color::less`
 
 CFG form:

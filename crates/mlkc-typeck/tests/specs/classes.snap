@@ -23,6 +23,8 @@ MODULE TYPES
   fun describe-anything-red: () -> String
   fun describe-color-alias: (Color) -> String
   fun describe-list: (List['0]) -> String
+  fun describe-impl: ('0) -> String
+  fun describe-impl-red: () -> String
   fun below: ('0, '0) -> Bool
   fun below-red: () -> Bool
   data Counter = Counter
@@ -303,6 +305,25 @@ CHECKED BODY
   expr #1: List['0]
   expr #2: String
   pat #0: List['0]
+```
+
+`fun describe-impl`
+
+```
+CHECKED BODY
+  expr #0: ('0) -> String
+  expr #1: '0
+  expr #2: String
+  pat #0: '0
+```
+
+`fun describe-impl-red`
+
+```
+CHECKED BODY
+  expr #0: (Color) -> String
+  expr #1: Color
+  expr #2: String
 ```
 
 `member impl less-color::less`

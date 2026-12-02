@@ -715,6 +715,7 @@ fn path_target(body: &Body, id: PathId) -> Option<Target> {
 fn type_target(ty: &TypeRef) -> Option<Target> {
     match ty {
         TypeRef::Path(path) => anchor_target(&path.anchor),
+        TypeRef::Impl { ty } => type_target(ty),
         TypeRef::Fn { .. } | TypeRef::Lam { .. } | TypeRef::Missing | TypeRef::Infer => None,
     }
 }
@@ -1110,9 +1111,11 @@ fn type_line(
 fn type_part(ty: &TypeRef, module: ModuleId) -> Part {
     match ty {
         TypeRef::Path(path) => Part::of(path_resolved(path, module), NodeKind::Path),
-        TypeRef::Fn { .. } | TypeRef::Lam { .. } | TypeRef::Missing | TypeRef::Infer => {
-            Part::plain(type_ref(ty, module))
-        },
+        TypeRef::Impl { .. }
+        | TypeRef::Fn { .. }
+        | TypeRef::Lam { .. }
+        | TypeRef::Missing
+        | TypeRef::Infer => Part::plain(type_ref(ty, module)),
     }
 }
 
@@ -1178,6 +1181,7 @@ fn type_ref(ty: &TypeRef, module: ModuleId) -> String {
                 type_ref(body, module)
             )
         },
+        TypeRef::Impl { ty } => format!("impl {}", type_ref(ty, module)),
     }
 }
 

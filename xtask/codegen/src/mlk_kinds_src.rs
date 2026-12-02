@@ -155,6 +155,7 @@ pub const MLK_KINDS_SRC: KindsSrc = KindsSrc {
         "PAREN_EXPR",
         "TYPE",
         "TYPE_LAMBDA",
+        "IMPL_TYPE",
         "ARROW_TYPE",
         "ARROW_PARAMETER_LIST",
         "ARROW_PARAMETER",

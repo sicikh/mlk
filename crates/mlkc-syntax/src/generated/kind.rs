@@ -177,6 +177,7 @@ pub enum SyntaxKind {
     PAREN_EXPR,
     TYPE,
     TYPE_LAMBDA,
+    IMPL_TYPE,
     ARROW_TYPE,
     ARROW_PARAMETER_LIST,
     ARROW_PARAMETER,

@@ -2,7 +2,7 @@
 
 use mlkc_hir_def::{
     ConstraintData, ConstraintEquationData, ConstraintListData, DictionaryEntryData, EntryData,
-    Name, ParamData, Signature, TypeRef, Visibility,
+    Kind, Name, ParamData, PathAnchor, PathData, Signature, TypeParameterData, TypeRef, Visibility,
 };
 use mlkc_rowan::{AstNode, SyntaxResult};
 use mlkc_syntax::{
@@ -11,7 +11,7 @@ use mlkc_syntax::{
 };
 use mlkc_vfs::FileId;
 
-use crate::{LoweringDiag, pat, syntax, ty};
+use crate::{LoweringDiag, diagnostic::LoweringError, pat, syntax, ty};
 
 /// The visibility a declaration is written with.
 ///
@@ -197,6 +197,171 @@ fn ret(decl: &FunDecl, file: FileId, diagnostics: &mut Vec<LoweringDiag>) -> Opt
         file,
         diagnostics,
     ))
+}
+
+/// Reads the `impl` arguments of a function into a hidden type parameter and a constraint
+/// binder ([ADR-0036]).
+///
+/// `fun consume(iter : impl Iterator)` becomes `fun consume[iter$impl]{iter : Iterator[iter$impl]}
+/// (iter : iter$impl)`: the hidden type comes after the written type parameters, and the
+/// dictionary binder takes the parameter's name and comes after the written binders. The
+/// hidden name carries `$`, which the lexer cannot write, so no written type variable can
+/// collide with it.
+///
+/// An `impl` anywhere else is reported and read as a missing type: the language has no opaque
+/// result type yet, and a local function binds no type parameters.
+///
+/// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+pub(crate) fn impl_arguments(
+    decl: &FunDecl,
+    function: &Name,
+    signature: &mut Signature,
+    type_parameters: &mut Vec<TypeParameterData>,
+    constraints: &mut ConstraintListData,
+    file: FileId,
+    diagnostics: &mut Vec<LoweringDiag>,
+) {
+    let span = syntax::span(file, decl.syntax());
+    let parameters = parameters(decl);
+
+    for (index, param) in signature.params.iter_mut().enumerate() {
+        let Some(ty) = &mut param.ty else {
+            continue;
+        };
+
+        if !matches!(ty, TypeRef::Impl { .. }) {
+            reject_impl(ty, function, span, diagnostics);
+            continue;
+        }
+
+        let TypeRef::Impl { ty: bound } = ty.clone() else {
+            continue;
+        };
+        let name = parameters
+            .get(index)
+            .and_then(|parameter| parameter.as_ref())
+            .and_then(parameter_name);
+
+        let Some(name) = name else {
+            diagnostics.push(LoweringDiag::new(
+                LoweringError::ImplArgumentWithoutAName {
+                    function: function.clone(),
+                    parameter: index,
+                },
+                span,
+            ));
+            param.ty = Some(TypeRef::Missing);
+            continue;
+        };
+
+        let TypeRef::Path(mut path) = *bound else {
+            diagnostics.push(LoweringDiag::new(
+                LoweringError::ImplArgumentNotAClass {
+                    function: function.clone(),
+                },
+                span,
+            ));
+            param.ty = Some(TypeRef::Missing);
+            continue;
+        };
+
+        let hidden = Name::new(&format!("{name}$impl"));
+        type_parameters.push(TypeParameterData {
+            name: hidden.clone(),
+            kind: Kind::Type,
+        });
+
+        let hidden_ty = TypeRef::Path(PathData::ident(hidden, PathAnchor::Unresolved));
+
+        prepend_argument(&mut path, hidden_ty.clone());
+        constraints.binders.push(ConstraintData {
+            name,
+            ty: TypeRef::Path(path),
+        });
+        param.ty = Some(hidden_ty);
+    }
+
+    if let Some(ret) = &mut signature.ret {
+        reject_impl(ret, function, span, diagnostics);
+    }
+
+    for binder in &mut constraints.binders {
+        reject_impl(&mut binder.ty, function, span, diagnostics);
+    }
+}
+
+/// Reports every `impl` a signature holds and reads it as a missing type.
+///
+/// A local function binds no type parameter and no constraint, so it cannot carry an `impl`
+/// argument yet; the types are still read, so that the declaration is one value ([ADR-0036]).
+///
+/// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+pub(crate) fn reject_impl_types(
+    decl: &FunDecl,
+    function: &Name,
+    signature: &mut Signature,
+    file: FileId,
+    diagnostics: &mut Vec<LoweringDiag>,
+) {
+    let span = syntax::span(file, decl.syntax());
+
+    for param in &mut signature.params {
+        if let Some(ty) = &mut param.ty {
+            reject_impl(ty, function, span, diagnostics);
+        }
+    }
+
+    if let Some(ret) = &mut signature.ret {
+        reject_impl(ret, function, span, diagnostics);
+    }
+}
+
+/// Puts `argument` first in the arguments a class application is written with.
+fn prepend_argument(path: &mut PathData, argument: TypeRef) {
+    if path.segments.is_empty() {
+        path.root_args.insert(0, argument);
+    } else if let Some(segment) = path.segments.last_mut() {
+        segment.args.insert(0, argument);
+    }
+}
+
+/// Reports every `impl` a type holds and reads it as a missing type.
+fn reject_impl(
+    ty: &mut TypeRef,
+    function: &Name,
+    span: mlkc_span::Span,
+    diagnostics: &mut Vec<LoweringDiag>,
+) {
+    match ty {
+        TypeRef::Impl { .. } => {
+            diagnostics.push(LoweringDiag::new(
+                LoweringError::ImplTypeHere {
+                    function: function.clone(),
+                },
+                span,
+            ));
+            *ty = TypeRef::Missing;
+        },
+        TypeRef::Path(path) => {
+            for argument in &mut path.root_args {
+                reject_impl(argument, function, span, diagnostics);
+            }
+
+            for segment in &mut path.segments {
+                for argument in &mut segment.args {
+                    reject_impl(argument, function, span, diagnostics);
+                }
+            }
+        },
+        TypeRef::Fn { params, ret } => {
+            for param in params {
+                reject_impl(param, function, span, diagnostics);
+            }
+            reject_impl(ret, function, span, diagnostics);
+        },
+        TypeRef::Lam { body, .. } => reject_impl(body, function, span, diagnostics),
+        TypeRef::Infer | TypeRef::Missing => {},
+    }
 }
 
 /// The parameters of a declaration, in the order they are written.

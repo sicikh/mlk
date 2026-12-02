@@ -126,6 +126,14 @@ pub fun describe-color-alias(x: Color): String = describe{show-any-color}(x)
 pub fun describe-list[a]{show-a : Show[a]}(xs: List[a]): String =
     describe{show-any-list{show-a}}(xs)
 
+// An `impl` argument hides the implementing type: the parameter's name is the dictionary's, and
+// the hidden type parameter comes after the written ones ([ADR-0036]).
+//
+// [adr-0036]: ../../../../docs/adr/0036-classes-impls-associated-types.md
+pub fun describe-impl(x: impl Show): String = describe{x}(x)
+
+pub fun describe-impl-red(): String = describe-impl(Color::Red)
+
 pub class Less[a] : Eq[a] =
     fun less(x: a, y: a): Bool
 end

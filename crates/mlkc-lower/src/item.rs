@@ -392,23 +392,36 @@ impl ItemLowering<'_> {
     fn function(&mut self, decl: &FunDecl, position: ItemSyntaxLoc) {
         let attributes = self.attributes(&decl.attributes());
         let visibility = decl::visibility(decl.visibility_token());
-        let signature = decl::signature(decl, self.file, &mut self.diagnostics);
-        let parameters = self.type_parameters(decl.type_parameters());
         let name = syntax::name(decl.name());
+        let parameters = self.type_parameters(decl.type_parameters());
 
         self.repeated_type_parameters(&name, &parameters);
         self.written_names(decl);
+
+        let mut parameters: Vec<_> = parameters
+            .into_iter()
+            .map(|parameter| parameter.data)
+            .collect();
+        let mut signature = decl::signature(decl, self.file, &mut self.diagnostics);
+        let mut constraints = decl::constraints(decl, self.file, &mut self.diagnostics);
+
+        decl::impl_arguments(
+            decl,
+            &name,
+            &mut signature,
+            &mut parameters,
+            &mut constraints,
+            self.file,
+            &mut self.diagnostics,
+        );
 
         let data = EntityData::Function(FunctionData {
             attributes,
             visibility,
             signature,
             has_body: decl.body().is_some(),
-            type_parameters: parameters
-                .into_iter()
-                .map(|parameter| parameter.data)
-                .collect(),
-            constraints: decl::constraints(decl, self.file, &mut self.diagnostics),
+            type_parameters: parameters,
+            constraints,
         });
 
         let loc = self.entity(decl.syntax(), position, Some(name), data);
@@ -1217,16 +1230,30 @@ impl ItemLowering<'_> {
         let parameters = self.type_parameters(decl.type_parameters());
         self.repeated_type_parameters(member, &parameters);
 
+        let mut parameters: Vec<_> = parameters
+            .into_iter()
+            .map(|parameter| parameter.data)
+            .collect();
+        let mut signature = decl::signature(decl, self.file, &mut self.diagnostics);
+        let mut constraints = decl::constraints(decl, self.file, &mut self.diagnostics);
+
+        decl::impl_arguments(
+            decl,
+            member,
+            &mut signature,
+            &mut parameters,
+            &mut constraints,
+            self.file,
+            &mut self.diagnostics,
+        );
+
         FunctionData {
             attributes: self.attributes(&decl.attributes()),
             visibility,
-            signature: decl::signature(decl, self.file, &mut self.diagnostics),
+            signature,
             has_body: decl.body().is_some(),
-            type_parameters: parameters
-                .into_iter()
-                .map(|parameter| parameter.data)
-                .collect(),
-            constraints: decl::constraints(decl, self.file, &mut self.diagnostics),
+            type_parameters: parameters,
+            constraints,
         }
     }
 
@@ -1950,6 +1977,36 @@ fun same(left: Int, left: Int): Int =
 
     fn function(tree: &ItemTree, name: &str) -> FunctionLoc {
         FunctionLoc::try_from(item(tree, Namespace::Value, name)).expect("a function")
+    }
+
+    #[test]
+    fn an_impl_argument_becomes_a_hidden_parameter_and_a_binder() {
+        let lowered = lower(
+            "pub data Int\n\nclass Show[a] =\n    fun show(x: a): Int\nend\n\n\
+             fun describe(x: impl Show): Int =\n    x\n",
+        );
+        assert!(lowered.diagnostics.is_empty(), "{:?}", lowered.diagnostics);
+
+        let tree = &lowered.item_tree;
+        let describe = ItemLoc::Function(function(tree, "describe"));
+        let Some(EntityData::Function(data)) = tree.entity_data(describe) else {
+            panic!("`describe` to be a function");
+        };
+
+        assert_eq!(data.type_parameters.len(), 1);
+        assert_eq!(data.type_parameters[0].name.as_str(), "x$impl");
+        assert_eq!(data.constraints.binders.len(), 1);
+        assert_eq!(data.constraints.binders[0].name, Name::new("x"));
+
+        let Some(TypeRef::Path(hidden)) = &data.signature.params[0].ty else {
+            panic!("the parameter to hold the hidden type");
+        };
+        assert!(matches!(hidden.anchor, PathAnchor::TypeVar(_)));
+
+        let TypeRef::Path(bound) = &data.constraints.binders[0].ty else {
+            panic!("the binder to hold the class application");
+        };
+        assert_eq!(bound.root_args.len(), 1);
     }
 
     #[test]

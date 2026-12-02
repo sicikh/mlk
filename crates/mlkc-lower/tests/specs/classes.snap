@@ -179,7 +179,14 @@ ITEM TREE
     visibility: public
     param: List[a -> typevar fun describe-list[0]] -> data List
     ret: String -> use String
-  class Less  @2.30
+  fun describe-impl  @2.30
+    visibility: public
+    param: x$impl -> typevar fun describe-impl[0]
+    ret: String -> use String
+  fun describe-impl-red  @2.31
+    visibility: public
+    ret: String -> use String
+  class Less  @2.32
     visibility: public
     parameter a: Type
     superclass: Eq[a -> typevar class Less[0]] -> class Eq
@@ -187,19 +194,19 @@ ITEM TREE
     param: a -> typevar class Less[0]
     param: a -> typevar class Less[0]
     ret: Bool -> use Bool
-  impl less-color  @2.31
+  impl less-color  @2.33
     visibility: public
     head: Less[Color -> data Color] -> class Less
     member less:
     param: Color -> data Color
     param: Color -> data Color
     ret: Bool -> use Bool
-  fun below  @2.32
+  fun below  @2.34
     visibility: public
     param: a -> typevar fun below[0]
     param: a -> typevar fun below[0]
     ret: Bool -> use Bool
-  fun below-red  @2.33
+  fun below-red  @2.35
     visibility: public
     ret: Bool -> use Bool
   use Int  prelude
@@ -671,6 +678,40 @@ pats
 paths
   path#0  describe -> fun describe
   path#1  xs -> binding pat#0
+```
+
+`fun describe-impl`
+
+```
+BODY fun describe-impl in module #3
+
+root expr#2
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  call expr#0{x} (expr#1)
+pats
+  pat#0  bind x
+paths
+  path#0  describe -> fun describe
+  path#1  x -> binding pat#0
+```
+
+`fun describe-impl-red`
+
+```
+BODY fun describe-impl-red in module #3
+
+root expr#2
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  call expr#0 (expr#1)
+paths
+  path#0  describe-impl -> fun describe-impl
+  path#1  Color::Red -> unresolved
 ```
 
 `member impl less-color::less`

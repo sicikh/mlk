@@ -246,6 +246,7 @@ impl<'w, 'a> Resolver<'w, 'a> {
                 self.gather_type(ret);
             },
             TypeRef::Lam { body, .. } => self.gather_type(body),
+            TypeRef::Impl { ty } => self.gather_type(ty),
             TypeRef::Infer | TypeRef::Missing => {},
         }
     }
@@ -337,6 +338,7 @@ impl<'w, 'a> Resolver<'w, 'a> {
                 self.check_type(item, place, ret);
             },
             TypeRef::Lam { body, .. } => self.check_type(item, place, body),
+            TypeRef::Impl { ty } => self.check_type(item, place, ty),
             TypeRef::Infer | TypeRef::Missing => {},
         }
     }

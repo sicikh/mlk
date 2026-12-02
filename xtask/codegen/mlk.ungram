@@ -689,11 +689,22 @@ MatchArm =
 
 Type =
     TypeLambda
+    | ImplType
     | ArrowType
     | PathType
     | InferType
     | ParenType
     | BogusType
+
+// The implementing type an `impl` argument hides: `impl Iterator[Int]` ([ADR-0036]).
+//
+// It stands at the top of a parameter's type; anywhere else it is a mistake, and an opaque
+// result type is a later feature.
+//
+// [adr-0036]: ../../../docs/adr/0036-classes-impls-associated-types.md
+ImplType =
+    'impl'
+    bound: Type
 
 // A type-level function: `fn[t : Kind] => T` ([ADR-0034]).
 //

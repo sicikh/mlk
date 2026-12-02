@@ -48,9 +48,9 @@ use mlkc_syntax::{
         self, AND2, ARROW, AS_KW, BANG_EQ, COLON, COLON_COLON, COMMA, COMMENT, DATA_KW, DOT,
         ELIF_KW, ELSE_KW, EOF, EQ, EQ2, ERROR_TOKEN, FALSE_KW, FAT_ARROW, FN_KW, FUN_KW, GT, GT_EQ,
         HASH, IDENT, IF_KW, IN_KW, INT_LITERAL, L_BRACK, L_CURLY, L_PAREN, LET_KW, LOCAL_KW, LT,
-        LT_EQ, MINUS, MODULE_KW, MULTILINE_COMMENT, NEWLINE, OR2, PIPE, PLUS, PROJECT_KW, PUB_KW,
-        R_BRACK, R_CURLY, R_PAREN, SELF_KW, SEMICOLON, SLASH, STAR, STRING_LITERAL, THEN_KW,
-        TOMBSTONE, TRUE_KW, UNDERSCORE, UNICODE_BOM, USE_KW, WHITESPACE,
+        LT_EQ, MINUS, MODULE_KW, MULTILINE_COMMENT, NEWLINE, OR2, PIPE, PIPE_BAR, PLUS, PROJECT_KW,
+        PUB_KW, R_BRACK, R_CURLY, R_PAREN, SELF_KW, SEMICOLON, SLASH, STAR, STRING_LITERAL,
+        THEN_KW, TOMBSTONE, TRUE_KW, UNDERSCORE, UNICODE_BOM, USE_KW, WHITESPACE,
     },
     TextRange, TextSize,
 };
@@ -197,6 +197,11 @@ enum Tok {
     // language has, so it is read whole.
     #[token("|>")]
     Pipe,
+    // The separator of constructors: `data Color = Red | Green | Blue`. A lone `|` is
+    // shorter than `||` and `|>`, so those are still read whole where they are written;
+    // the bar is what remains.
+    #[token("|")]
+    PipeBar,
 }
 
 impl Tok {
@@ -259,6 +264,7 @@ impl Tok {
             Self::And2 => AND2,
             Self::Or2 => OR2,
             Self::Pipe => PIPE,
+            Self::PipeBar => PIPE_BAR,
         }
     }
 }

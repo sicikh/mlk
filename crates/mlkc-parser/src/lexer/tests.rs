@@ -419,12 +419,13 @@ fn punctuators() {
         FAT_ARROW:2
     }
 
-    // A pipe is read whole as well, and a `|` alone is what the language does not have:
-    // the operators it holds are `||` and `|>`.
+    // A pipe is read whole as well, and a `|` alone is the bar that separates constructors:
+    // the longest match reads `||` and `|>` where they are written.
     assert_lex! {
-        "|>||",
+        "|>|||",
         PIPE:2,
-        OR2:2
+        OR2:2,
+        PIPE_BAR:1
     }
 
     // Two colons together are one token, and a colon is what a lone one is: the longest

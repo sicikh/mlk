@@ -5,8 +5,9 @@ use mlkc_hir_def::{
     ClassMember, ClassMemberData, ConstraintListData, ConstructorData, DeriveData, EntityData,
     EntityLoc, FieldData, FunctionData, FunctionLoc, ImplBodyData, ImplData, ImplMember,
     ImplMemberData, ItemLoc, ItemSyntaxLoc, ItemTree, ItemTreeBuilder, Kind, LocalTarget,
-    ModuleAttributes, ModuleId, Name, PathRoot, PlainPath, PlainPathId, Prelude, ProjectId,
-    RequiredFormulaData, TypeParameterData, UseData, UseLoc, Visibility,
+    ModuleAttributes, ModuleId, Name, PathAnchor, PathData, PathRoot, PlainPath, PlainPathId,
+    Prelude, ProjectId, RequiredFormulaData, TypeParameterData, TypeRef, UseData, UseLoc,
+    Visibility,
 };
 use mlkc_rowan::{AstNode, AstSeparatedList};
 use mlkc_span::Span;
@@ -717,14 +718,16 @@ impl ItemLowering<'_> {
         let derives = decl
             .deriving()
             .map_or_else(Vec::new, |clause| self.derives(&clause, visibility));
+        let derived_impls = derives.clone();
+        let parameters: Vec<TypeParameterData> = parameters
+            .iter()
+            .map(|parameter| parameter.data.clone())
+            .collect();
 
         let data = EntityData::Adt(AdtData {
             attributes,
             visibility,
-            parameters: parameters
-                .into_iter()
-                .map(|parameter| parameter.data)
-                .collect(),
+            parameters: parameters.clone(),
             fields: header.into_iter().map(|field| field.data).collect(),
             constructors: constructors
                 .into_iter()
@@ -746,8 +749,32 @@ impl ItemLowering<'_> {
             derives,
         });
 
-        let loc = self.entity(decl.syntax(), position, Some(data_name), data);
+        let loc = self.entity(
+            decl.syntax(),
+            position.clone(),
+            Some(data_name.clone()),
+            data,
+        );
         let adt = AdtLoc::try_from(loc.item).expect("a data type is a data type");
+
+        for derive in &derived_impls {
+            let head = derive_head(&derive.class, &data_name, &parameters);
+
+            self.entity(
+                decl.syntax(),
+                position.clone(),
+                Some(derive.name.clone()),
+                EntityData::Impl(ImplData {
+                    attributes: Attributes::default(),
+                    visibility: derive.visibility,
+                    explicit: false,
+                    parameters: parameters.clone(),
+                    constraints: derive.constraints.clone(),
+                    head: Some(head),
+                    body: ImplBodyData::Members(Vec::new()),
+                }),
+            );
+        }
 
         // An entry point is a function, and a data type is not where a program begins.
         if attributes.entry {
@@ -1722,6 +1749,38 @@ impl ItemLowering<'_> {
 
         declared.loc
     }
+}
+
+/// The head of a derived impl: the class the clause names, applied to the data at its own
+/// parameters, `Eq[Box[a]]` for a data `Box[a]` ([ADR-0039]).
+///
+/// [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
+fn derive_head(class: &TypeRef, data: &Name, parameters: &[TypeParameterData]) -> TypeRef {
+    let data_app = TypeRef::Path(PathData {
+        root: PathRoot::Named(data.clone()),
+        root_args: parameters
+            .iter()
+            .map(|parameter| {
+                TypeRef::Path(PathData::ident(
+                    parameter.name.clone(),
+                    PathAnchor::Unresolved,
+                ))
+            })
+            .collect(),
+        segments: Vec::new(),
+        anchor: PathAnchor::Unresolved,
+    });
+
+    let TypeRef::Path(mut path) = class.clone() else {
+        return TypeRef::Missing;
+    };
+
+    match path.segments.last_mut() {
+        Some(segment) => segment.args.push(data_app),
+        None => path.root_args.push(data_app),
+    }
+
+    TypeRef::Path(path)
 }
 
 #[cfg(test)]

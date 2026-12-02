@@ -9,6 +9,7 @@ expression: snapshot
 ```
 MODULE TYPES
   data Color = Red | Green | Blue
+  data Level = Low | High
   class Eq
     parameter: Type
     member eq: ('0, '0) -> Bool
@@ -19,6 +20,7 @@ MODULE TYPES
     parameter: Type
     assoc Output
     member get: ('0, '1) -> Index::Output['0, '1]
+  impl level-eq: Eq[Level]
   impl eq-color: Eq[Color]
 ```
 

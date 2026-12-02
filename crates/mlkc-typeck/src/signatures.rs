@@ -830,6 +830,40 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_deriving_clause_declares_a_named_impl() {
+        let tree = module(
+            "pub class Eq[a] =\n    fun eq(x: a, y: a): Bool\nend\n\n\
+             pub data Box[a] (value: a)\n    deriving box-eq : Eq {eq-a : Eq[a]}\n",
+        );
+        let (resolution, deps) = world(&tree);
+        let (types, diagnostics) = resolve_module_types(&tree, &resolution, &deps);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+
+        let class = class_of(&tree, "Eq");
+        let implementation = impl_of(&tree, "box-eq");
+        let shape = types
+            .implementation(&implementation)
+            .expect("the shape of the derived impl");
+
+        assert!(shape.is_public());
+        assert!(!shape.is_explicit());
+        assert_eq!(shape.parameter_kinds().len(), 1);
+
+        let head = shape.head().expect("a head");
+        assert_eq!(head.class(), &class);
+        assert_eq!(head.args()[0], Ty::Adt {
+            adt: adt(&tree, "Box"),
+            args: vec![Ty::Param(TypeVarId {
+                owner: TypeVarOwner::Entity(EntityLoc::from(implementation)),
+                index: 0,
+            })],
+        },);
+
+        assert_eq!(shape.constraints().len(), 1);
+        assert_eq!(shape.constraints()[0].class(), &class);
+    }
+
     fn _diagnostics_are_quiet(diagnostics: &[TypeDiag]) {
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
     }

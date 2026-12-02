@@ -10,6 +10,8 @@ expression: snapshot
 SCOPE
   Color
     ty: data Color in module #3 (public)
+  Level
+    ty: data Level in module #3 (public)
   Int
     ty: data Int in module #0 (private)
   Unit

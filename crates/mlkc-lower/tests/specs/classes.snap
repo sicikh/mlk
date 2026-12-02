@@ -37,7 +37,14 @@ ITEM TREE
     constructor: Red
     constructor: Green
     constructor: Blue
-  impl eq-color  @2.3
+  data Level  @2.3
+    visibility: public
+    constructor: Low
+    constructor: High
+  impl level-eq  @2.3
+    visibility: public
+    head: Eq[Level -> data Level] -> class Eq
+  impl eq-color  @2.4
     visibility: public
     head: Eq[Color -> data Color] -> class Eq
     member eq:

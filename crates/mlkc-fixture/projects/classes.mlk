@@ -18,6 +18,9 @@ end
 
 pub data Color = Red | Green | Blue
 
+pub data Level = Low | High
+    deriving level-eq : Eq
+
 pub impl eq-color : Eq[Color] =
     fun eq(x: Color, y: Color): Bool =
         match x with

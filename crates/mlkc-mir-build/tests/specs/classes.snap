@@ -84,18 +84,9 @@ fun neq (entry b0)
     l0(x) = use v0
     l1(y) = use v1
     l3 = use l0
-    l4 = is-constructor Color::#0 (l3)
-    branch l4 -> b2, b3
-  b1:
+    l4 = use l1
+    l2 = call fun eq(l3, l4)
     return l2
-  b2:
-    l5 = const false
-    l2 = use l5
-    goto b1
-  b3:
-    l6 = const true
-    l2 = use l6
-    goto b1
 ```
 
 SSA form:
@@ -104,16 +95,8 @@ SSA form:
 fun neq (entry b0)
   params: v0: Color, v1: Color
   b0:
-    v2 = is-constructor Color::#0 (v0)
-    branch v2 -> b2, b3
-  b1(v5):
-    return v5
-  b2:
-    v4 = const false
-    goto b1(v4)
-  b3:
-    v3 = const true
-    goto b1(v3)
+    v2 = call fun eq(v0, v1)
+    return v2
 ```
 
 `member impl show-color::show`

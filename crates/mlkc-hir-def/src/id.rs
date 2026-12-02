@@ -540,6 +540,8 @@ pub enum ValueMember {
     Constructor(ConstructorLoc),
     /// A selector of a total label of a data type.
     Selector(SelectorLoc),
+    /// A method of the enclosing class or impl, which a member body names directly.
+    Member(MemberLoc),
 }
 
 /// What a path written where a pattern belongs denotes.

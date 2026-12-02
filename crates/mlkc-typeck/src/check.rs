@@ -144,7 +144,7 @@ struct Checker<'a> {
     /// The dictionaries every call passes, in the order its constraints are declared.
     evidence: FxIndexMap<ExprId, Vec<Evidence>>,
     /// The methods the enclosing class or impl declares, which a member body names directly.
-    class_members: FxHashMap<Name, Ty>,
+    class_members: FxHashMap<Name, (mlkc_hir_def::MemberLoc, Ty)>,
     /// What the check found, in the order of the body.
     diagnostics: Vec<TypeDiag>,
 }
@@ -762,13 +762,15 @@ impl Checker<'_> {
                     && path.segments.is_empty()
                     && path.root_args.is_empty()
                     && let Some(name) = path.root.name()
-                    && let Some(ty) = self.class_members.get(name).cloned()
+                    && let Some((member, ty)) = self.class_members.get(name).cloned()
                 {
                     if position == Position::Value {
                         self.report(TypeError::NotAValue { name: name.clone() }, expr);
 
                         return InferTy::Error;
                     }
+
+                    self.value_members.insert(expr, ValueMember::Member(member));
 
                     return InferTy::of(&ty);
                 }
@@ -826,6 +828,13 @@ impl Checker<'_> {
                         } else {
                             self.selector_value(&loc)
                         }
+                    },
+                    // A member of the enclosing class is recorded where the name is read; the
+                    // resolver never answers with one.
+                    Some(ValueMember::Member(member)) => {
+                        self.class_members
+                            .get(&member.name)
+                            .map_or(InferTy::Error, |(_, ty)| InferTy::of(ty))
                     },
                     None => InferTy::Error,
                 }
@@ -1813,7 +1822,10 @@ impl Checker<'_> {
 /// methods, with the head's arguments substituted, after them ([ADR-0036]).
 ///
 /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
-fn class_members(deps: &CheckDeps, owner: &BodyEntityLoc) -> FxHashMap<Name, Ty> {
+fn class_members(
+    deps: &CheckDeps,
+    owner: &BodyEntityLoc,
+) -> FxHashMap<Name, (mlkc_hir_def::MemberLoc, Ty)> {
     let mut members = FxHashMap::default();
     let BodyLoc::Member(member) = &owner.item else {
         return members;
@@ -1826,7 +1838,10 @@ fn class_members(deps: &CheckDeps, owner: &BodyEntityLoc) -> FxHashMap<Name, Ty>
         mlkc_hir_def::MemberOwner::Class(class) => {
             if let Some(shape) = types.class(class) {
                 for method in shape.methods() {
-                    members.insert(method.member().name.clone(), method.ty().clone());
+                    members.insert(
+                        method.member().name.clone(),
+                        (method.member().clone(), method.ty().clone()),
+                    );
                 }
             }
         },
@@ -1834,7 +1849,7 @@ fn class_members(deps: &CheckDeps, owner: &BodyEntityLoc) -> FxHashMap<Name, Ty>
             for (loc, ty) in types.members() {
                 if matches!(&loc.owner, mlkc_hir_def::MemberOwner::Impl(entity) if entity == implementation)
                 {
-                    members.insert(loc.name.clone(), ty.clone());
+                    members.insert(loc.name.clone(), (loc.clone(), ty.clone()));
                 }
             }
 
@@ -1845,7 +1860,12 @@ fn class_members(deps: &CheckDeps, owner: &BodyEntityLoc) -> FxHashMap<Name, Ty>
                 for method in class.methods() {
                     members
                         .entry(method.member().name.clone())
-                        .or_insert_with(|| method.ty().substitute(class.parameters(), head.args()));
+                        .or_insert_with(|| {
+                            (
+                                method.member().clone(),
+                                method.ty().substitute(class.parameters(), head.args()),
+                            )
+                        });
                 }
             }
         },

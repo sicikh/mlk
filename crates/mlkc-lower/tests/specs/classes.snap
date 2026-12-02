@@ -147,17 +147,16 @@ params
   pat#1
 exprs
   expr#0  path path#0
-  expr#1  literal false
-  expr#2  literal true
-  expr#3  match expr#0 with | pat#2 => expr#1 | pat#3 => expr#2
+  expr#1  path path#1
+  expr#2  path path#2
+  expr#3  call expr#0 (expr#1, expr#2)
 pats
   pat#0  bind x
   pat#1  bind y
-  pat#2  path path#1
-  pat#3  _
 paths
-  path#0  x -> binding pat#0
-  path#1  Color::Red -> unresolved
+  path#0  eq -> unresolved
+  path#1  x -> binding pat#0
+  path#2  y -> binding pat#1
 ```
 
 `member impl show-color::show`

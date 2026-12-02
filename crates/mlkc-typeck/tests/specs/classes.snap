@@ -59,14 +59,12 @@ CHECKED BODY
 
 ```
 CHECKED BODY
-  expr #0: Color
-  expr #1: Bool
-  expr #2: Bool
+  expr #0: (Color, Color) -> Bool
+  expr #1: Color
+  expr #2: Color
   expr #3: Bool
   pat #0: Color
   pat #1: Color
-  pat #2: Color
-  pat #3: Color
 ```
 
 `member impl show-color::show`

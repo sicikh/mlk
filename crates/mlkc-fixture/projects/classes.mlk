@@ -33,10 +33,7 @@ pub impl eq-color : Eq[Color] =
         end
 
     fun neq(x: Color, y: Color): Bool =
-        match x with
-        | Color::Red => false
-        | _ => true
-        end
+        eq(x, y)
 end
 
 pub impl show-color : Show[Color] =

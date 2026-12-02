@@ -73,40 +73,16 @@ eq-color::neq:
 ```
 lir (entry b0) ret (ref i31)
   params: v0: eqref, v1: eqref
-  locals: 2: (ref i31)
+  locals: 
   b0:
-    v3 = ref.cast (ref #3) v0
-    v4 = struct.get #3.0 v3
-    v5 = i31.get_s v4
-    v6 = i32.const 0
-    v7 = i32.eq v5, v6
-    branch v7 -> b2, b3
-  b1(v2(local 2): (ref i31)):
+    v2 = call $1(v0, v1)
     return v2
-  b2:
-    v10 = i32.const 0
-    v11 = ref.i31 v10
-    goto b1(v11)
-  b3:
-    v8 = i32.const 1
-    v9 = ref.i31 v8
-    goto b1(v9)
 ```
 
 Structure:
 
 ```
-  block b1:
-    leaf b0
-    if v7:
-      leaf b2
-      params b1(v11)
-      br 1 -> b1
-    else:
-      leaf b3
-      params b1(v9)
-      br 1 -> b1
-  leaf b1
+  leaf b0
   return v2
 ```
 

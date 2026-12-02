@@ -35,9 +35,9 @@ use std::sync::Arc;
 use mlkc_diagnostics::ice;
 use mlkc_hir_def::{
     AdtLoc, BinaryOp, Body, BodyEntityLoc, BodyLoc, BodySourceMap, ConstructorLoc, EntityLoc, Expr,
-    ExprId, ItemLocLike, ItemTree, LambdaParam, Literal, LocalDefId, ModuleId, Name, Namespace,
-    Pat, PatArg, PatId, PathAnchor, PathData, PatternMember, Resolution, SelectorLoc, UnaryOp,
-    ValueMember, Walk,
+    ExprId, ItemLocLike, ItemTree, LambdaParam, Literal, LocalDefId, MemberOwner, ModuleId, Name,
+    Namespace, Pat, PatArg, PatId, PathAnchor, PathData, PatternMember, Resolution, SelectorLoc,
+    UnaryOp, ValueMember, Walk,
 };
 use mlkc_hir_ty::{CheckDeps, CheckedBody, DataTypes, INT_MAX, INT_MIN, Ty};
 use mlkc_la_arena::ArenaMap;
@@ -1445,6 +1445,34 @@ impl Lowerer<'_, '_> {
                 )
             },
             _ => {
+                // A member body names a sibling directly. In an impl the dictionary is the
+                // impl itself, so the member function is known and is called directly: the
+                // check resolved a class default here only when the impl does not override it.
+                // A default body of a class goes through its dictionary instead, which the
+                // lowering does not build yet ([ADR-0037]).
+                //
+                // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+                if let Some(ValueMember::Member(member)) = self.checked.value_member(expr) {
+                    let direct = matches!(
+                        &self.origin.item,
+                        BodyLoc::Member(caller)
+                            if matches!(caller.owner, MemberOwner::Impl(_))
+                    );
+
+                    if !direct {
+                        ice!(
+                            "the lowering met a call of the member `{}` from a body that reads \
+                         it through a dictionary, and the lowering does not build one yet",
+                            member.name,
+                        );
+                    }
+
+                    return Callee::Direct(FunctionLoc::Entity(EntityLoc {
+                        module: self.origin.module(),
+                        item: BodyLoc::Member(member.clone()),
+                    }));
+                }
+
                 let (entity, _) =
                     self.walk
                         .entity_of(self.module, self.resolution, &path, Namespace::Value);

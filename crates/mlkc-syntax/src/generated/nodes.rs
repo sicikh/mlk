@@ -922,14 +922,14 @@ impl DeriveEntry {
     }
     pub fn as_fields(&self) -> DeriveEntryFields {
         DeriveEntryFields {
-            visibility_token: self.visibility_token(),
+            visibility: self.visibility(),
             name: self.name(),
             colon_token: self.colon_token(),
             class: self.class(),
             constraints: self.constraints(),
         }
     }
-    pub fn visibility_token(&self) -> Option<SyntaxToken> {
+    pub fn visibility(&self) -> Option<SyntaxToken> {
         support::token(&self.syntax, 0usize)
     }
     pub fn name(&self) -> SyntaxResult<Name> {
@@ -958,7 +958,7 @@ impl Serialize for DeriveEntry {
 }
 #[derive(Serialize)]
 pub struct DeriveEntryFields {
-    pub visibility_token: Option<SyntaxToken>,
+    pub visibility: Option<SyntaxToken>,
     pub name: SyntaxResult<Name>,
     pub colon_token: SyntaxResult<SyntaxToken>,
     pub class: SyntaxResult<Type>,
@@ -5832,8 +5832,8 @@ impl std::fmt::Debug for DeriveEntry {
             DEPTH.set(current_depth + 1);
             f.debug_struct("DeriveEntry")
                 .field(
-                    "visibility_token",
-                    &support::DebugOptionalElement(self.visibility_token()),
+                    "visibility",
+                    &support::DebugOptionalElement(self.visibility()),
                 )
                 .field("name", &support::DebugSyntaxResult(self.name()))
                 .field(

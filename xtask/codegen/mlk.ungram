@@ -147,7 +147,7 @@ DerivingClause =
 DerivingList = (DeriveEntry (',' DeriveEntry)* ','?)
 
 DeriveEntry =
-    visibility: 'private'?
+    visibility: ('private' | 'pub')?
     name: Name
     ':'
     class: Type

@@ -678,7 +678,7 @@ impl SyntaxFactoryTrait for SyntaxFactory {
                 let mut slots: RawNodeSlots<5usize> = RawNodeSlots::default();
                 let mut current_element = elements.next();
                 if let Some(element) = &current_element
-                    && element.kind() == T![private]
+                    && matches!(element.kind(), T![private] | T![pub])
                 {
                     slots.mark_present();
                     current_element = elements.next();

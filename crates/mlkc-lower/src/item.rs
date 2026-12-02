@@ -1282,12 +1282,26 @@ impl ItemLowering<'_> {
             .children()
             .filter_map(DeriveEntry::cast)
             .map(|entry| {
-                let visibility = if entry.visibility_token().is_some() {
-                    Visibility::Private
-                } else {
-                    data_visibility
-                };
                 let name = syntax::name(entry.name());
+                let visibility = match entry.visibility() {
+                    None => data_visibility,
+                    Some(token) if token.kind() == mlkc_syntax::T![pub] => {
+                        if data_visibility.is_public() {
+                            Visibility::Public
+                        } else {
+                            let diagnostic = LoweringDiag::new(
+                                LoweringError::DeriveRaisesVisibility {
+                                    implementation: name.clone(),
+                                },
+                                syntax::span(self.file, entry.syntax()),
+                            );
+                            self.diagnostics.push(diagnostic);
+
+                            Visibility::Private
+                        }
+                    },
+                    Some(_) => Visibility::Private,
+                };
                 let class = ty::type_ref(entry.class().ok(), self.file, &mut self.diagnostics);
                 let constraints = entry
                     .constraints()
@@ -2007,6 +2021,42 @@ fun same(left: Int, left: Int): Int =
             panic!("the binder to hold the class application");
         };
         assert_eq!(bound.root_args.len(), 1);
+    }
+
+    #[test]
+    fn a_derive_is_as_visible_as_its_data_unless_it_is_private() {
+        let lowered = lower(
+            "pub data Int\n\nclass Eq[a] =\n    fun eq(x: a, y: a): Int\nend\n\n\
+             pub data Color = Red | Green\n    deriving pub color-eq : Eq\n",
+        );
+        assert!(lowered.diagnostics.is_empty(), "{:?}", lowered.diagnostics);
+
+        let tree = &lowered.item_tree;
+        let data = ItemLoc::Adt(adt(tree, "Color"));
+        let Some(EntityData::Adt(data)) = tree.entity_data(data) else {
+            panic!("`Color` to be a data type");
+        };
+
+        assert!(data.derives[0].visibility.is_public());
+    }
+
+    #[test]
+    fn a_derive_cannot_rise_above_a_private_data_type() {
+        let lowered = lower(
+            "pub data Int\n\nclass Eq[a] =\n    fun eq(x: a, y: a): Int\nend\n\n\
+             data Secret = Secret\n    deriving pub secret-eq : Eq\n",
+        );
+
+        assert!(
+            lowered.diagnostics.iter().any(|diagnostic| {
+                matches!(
+                    diagnostic.error(),
+                    LoweringError::DeriveRaisesVisibility { .. }
+                )
+            }),
+            "{:?}",
+            lowered.diagnostics,
+        );
     }
 
     #[test]

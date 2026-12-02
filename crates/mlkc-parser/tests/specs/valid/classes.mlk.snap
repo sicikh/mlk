@@ -732,7 +732,7 @@ ModuleRoot {
                 },
                 entries: DerivingList [
                     DeriveEntry {
-                        visibility_token: missing (optional),
+                        visibility: missing (optional),
                         name: Name {
                             value_token: IDENT@801..810 "color-eq" [] [Whitespace(" ")],
                         },
@@ -752,7 +752,7 @@ ModuleRoot {
                     },
                     COMMA@814..815 "," [] [],
                     DeriveEntry {
-                        visibility_token: missing (optional),
+                        visibility: missing (optional),
                         name: Name {
                             value_token: IDENT@815..839 "color-ord" [Newline("\n"), Whitespace("             ")] [Whitespace(" ")],
                         },

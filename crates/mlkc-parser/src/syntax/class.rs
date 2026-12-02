@@ -350,6 +350,10 @@ pub(crate) fn is_at_deriving(p: &MlkParser) -> bool {
 // pub data Color = Red | Green | Blue
 //     deriving color-eq : Eq,
 //              color-ord : Ord
+//
+// test mlk a_derived_impl_may_be_written_pub
+// pub data Color = Red | Green
+//     deriving pub color-eq : Eq
 pub(crate) fn parse_deriving_clause(p: &mut MlkParser) -> ParsedSyntax {
     if !is_at_deriving(p) {
         return ParsedSyntax::Absent;
@@ -377,8 +381,16 @@ impl ParseSeparatedList for DerivingListParse {
     }
 
     fn is_at_list_end(&self, p: &mut MlkParser) -> bool {
+        // `pub` starts an entry of a deriving clause and an item of the module: which one it is
+        // is what follows it ([ADR-0039]).
+        //
+        // [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
+        const ITEM_START: TokenSet<SyntaxKind> =
+            token_set![T![#], T![fun], T![data], T![type], T![class], T![impl], T![
+                use
+            ]];
+
         p.at(T![#])
-            || p.at(T![pub])
             || p.at(T![fun])
             || p.at(T![data])
             || p.at(T![type])
@@ -387,6 +399,7 @@ impl ParseSeparatedList for DerivingListParse {
             || p.at(T![use])
             || p.at(T![end])
             || p.at(T![in])
+            || (p.at(T![pub]) && p.nth_at_ts(1, ITEM_START))
     }
 
     fn recover(&mut self, p: &mut MlkParser, parsed_element: ParsedSyntax) -> RecoveryResult {
@@ -412,13 +425,15 @@ impl ParseSeparatedList for DerivingListParse {
 
 /// Parses one derived impl: `['private'] name : Class[args] {context}`.
 fn parse_derive_entry(p: &mut MlkParser) -> ParsedSyntax {
-    if !(p.at(IDENT) || p.at(T![private])) {
+    if !(p.at(IDENT) || p.at(T![private]) || p.at(T![pub])) {
         return ParsedSyntax::Absent;
     }
 
     let m = p.start();
 
-    p.eat(T![private]);
+    if !p.eat(T![private]) {
+        p.eat(T![pub]);
+    }
     parse_name(p).or_add_diagnostic(p, expected_name);
     p.expect(T![:]);
     parse_type(p).or_add_diagnostic(p, expected_type);

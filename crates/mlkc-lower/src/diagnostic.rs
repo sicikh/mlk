@@ -162,6 +162,14 @@ pub enum LoweringError {
         /// The function the type is written in.
         function: Name,
     },
+    /// A derived impl is written `pub`, and the data it derives for is not public
+    /// ([ADR-0039]).
+    ///
+    /// [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
+    DeriveRaisesVisibility {
+        /// The name the derived impl is written under.
+        implementation: Name,
+    },
     /// An integer literal does not fit the value the HIR holds it in.
     IntegerLiteralTooLarge {
         /// The literal as the module wrote it.
@@ -449,6 +457,12 @@ impl LoweringError {
                 format!(
                     "`{function:?}` writes `impl` where a parameter's implementing type belongs, \
                      and that is the only place it stands for now"
+                )
+            },
+            Self::DeriveRaisesVisibility { implementation } => {
+                format!(
+                    "`{implementation:?}` is a public derived impl, and the data type it derives \
+                     for is not public"
                 )
             },
             Self::UnresolvedName { name } => {
@@ -773,6 +787,7 @@ impl DiagKind for LoweringError {
             Self::ImplArgumentNotAClass { .. } => "41",
             Self::ImplArgumentWithoutAName { .. } => "42",
             Self::ImplTypeHere { .. } => "43",
+            Self::DeriveRaisesVisibility { .. } => "44",
         }
     }
 }

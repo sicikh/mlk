@@ -1229,15 +1229,15 @@ const RUN = [
     // What the header holds, which is what a person reaches for from anywhere in the page.
     ["header", STEPS.header],
 
-    // The editor opens with the tour of the language, and the tour is painted before
-    // anything is typed into it.
-    ["painted", STEPS.painted],
-
     // The stage tabs are read on a shorter program: the tour is what the editor opens with,
-    // and the trees, the types and the WASM of three bodies with one choice are what the
-    // checks are written against.
+    // and its end --- where the entry and its types are written --- is below the first
+    // screen. The trees, the types and the WASM of three bodies with one choice are what
+    // the checks are written against, and the program is short enough to paint whole.
     [null, STEPS.typeFib],
     [null, null, WAITS.fib],
+
+    // The editor paints the program in front before anything else is read of it.
+    ["painted", STEPS.painted],
 
     [null, STEPS.showCst],
     ["cst", STEPS.cst, WAITS.cst],

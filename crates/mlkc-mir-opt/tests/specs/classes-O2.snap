@@ -1,0 +1,680 @@
+---
+source: crates/mlkc-mir-opt/tests/project_spec.rs
+expression: snapshot
+---
+## `project::main`
+
+`member class Eq::eq`
+
+```
+fun eq (entry b0)
+  params: v0: dict Eq['0], v1: '0, v2: '0
+  b0:
+    v3 = call Eq#1.v0(v0, v1, v2)
+    v4 = prim bool-eq(v3, false)
+    return v4
+```
+
+`member class Eq::neq`
+
+```
+fun neq (entry b0)
+  params: v0: dict Eq['0], v1: '0, v2: '0
+  b0:
+    v3 = call Eq#0.v0(v0, v1, v2)
+    v4 = prim bool-eq(v3, false)
+    return v4
+```
+
+`member impl index-counter::get`
+
+```
+fun get (entry b0)
+  params: v0: dict Index[Counter, Int], v1: '0, v2: '1
+  b0:
+    return v2
+```
+
+`fun get-counter`
+
+```
+fun get-counter (entry b0)
+  params: v0: dict Index[Counter, Int], v1: Counter
+  b0:
+    v2 = call Index#0.v0(v0, v1, 7)
+    return v2
+```
+
+`fun get-counter-impl`
+
+```
+fun get-counter-impl (entry b0)
+  params: v0: Counter
+  b0:
+    v2 = fun get as a value
+    v1 = dictionary Index (v2)
+    v3 = call v2(v1, v0, 7)
+    return v3
+```
+
+`member impl index-list::get`
+
+```
+fun get (entry b0)
+  params: v0: dict Index[List['0], Int], v1: '0, v2: '1
+  b0:
+    return v1
+```
+
+`fun list-through`
+
+```
+fun list-through (entry b0)
+  params: v0: dict Index[List['0], Int], v1: List['0]
+  b0:
+    v2 = call Index#0.v0(v0, v1, 0)
+    return v2
+```
+
+`fun list-through-impl`
+
+```
+fun list-through-impl (entry b0)
+  params: v0: List[Counter]
+  b0:
+    v2 = fun get as a value
+    v1 = dictionary Index (v2)
+    v3 = call v2(v1, v0, 0)
+    return v3
+```
+
+`fun output-through`
+
+```
+fun output-through (entry b0)
+  params: v0: dict Index['0, Int], v1: '0
+  b0:
+    v2 = call Index#0.v0(v0, v1, 0)
+    return v2
+```
+
+`fun output-through-impl`
+
+```
+fun output-through-impl (entry b0)
+  params: v0: Counter
+  b0:
+    v2 = fun get as a value
+    v1 = dictionary Index (v2)
+    v3 = call v2(v1, v0, 0)
+    return v3
+```
+
+`member impl eq-color::eq`
+
+```
+fun eq (entry b0)
+  params: v0: dict Eq[Color], v1: '0, v2: '0
+  b0:
+    v3 = is-constructor Color::#0 (v1)
+    branch v3 -> b2, b3
+  b1(v4):
+    return v4
+  b2:
+    goto b1(true)
+  b3:
+    goto b1(false)
+```
+
+`member impl show-color::show`
+
+```
+fun show (entry b0)
+  params: v0: dict Show[Color], v1: '0
+  b0:
+    v2 = is-constructor Color::#0 (v1)
+    branch v2 -> b2, b3
+  b1(v3):
+    return v3
+  b2:
+    goto b1("red")
+  b3:
+    goto b1("other")
+```
+
+`fun describe`
+
+```
+fun describe (entry b0)
+  params: v0: dict Show['0], v1: '0
+  b0:
+    v2 = call Show#0.v0(v0, v1)
+    return v2
+```
+
+`fun describe-red`
+
+```
+fun describe-red (entry b0)
+  b0:
+    v1 = data Color::#0 ()
+    v2 = fun show as a value
+    v3 = dictionary Show (v2)
+    v4 = fun show as a value
+    v0 = dictionary Show (v4, v3)
+    v5 = call v4(v0, v1)
+    return v5
+```
+
+`fun describe-red-explicit`
+
+```
+fun describe-red-explicit (entry b0)
+  b0:
+    v1 = data Color::#0 ()
+    v2 = fun show as a value
+    v0 = dictionary Show (v2)
+    v3 = call v2(v0, v1)
+    return v3
+```
+
+`fun describe-red-named`
+
+```
+fun describe-red-named (entry b0)
+  b0:
+    v1 = data Color::#0 ()
+    v2 = fun show as a value
+    v0 = dictionary Show (v2)
+    v3 = call v2(v0, v1)
+    return v3
+```
+
+`fun describe-through`
+
+```
+fun describe-through (entry b0)
+  params: v0: dict Show['0], v1: '0
+  b0:
+    v2 = call Show#0.v0(v0, v1)
+    return v2
+```
+
+`member impl show-any::show`
+
+```
+fun show (entry b0)
+  params: v0: dict Show['0], v1: '0
+  b0:
+    v2 = dictionary-field Show #1 (v0)
+    v3 = call Show#0.v2(v2, v1)
+    return v3
+```
+
+`fun describe-anything`
+
+```
+fun describe-anything (entry b0)
+  params: v0: dict Show['0], v1: '0
+  b0:
+    v3 = fun show as a value
+    v2 = dictionary Show (v3, v0)
+    v4 = call v3(v2, v1)
+    return v4
+```
+
+`fun describe-anything-red`
+
+```
+fun describe-anything-red (entry b0)
+  b0:
+    v1 = data Color::#0 ()
+    v2 = fun show as a value
+    v3 = dictionary Show (v2)
+    v4 = fun show as a value
+    v5 = dictionary Show (v4, v3)
+    v6 = fun show as a value
+    v0 = dictionary Show (v6, v5)
+    v7 = call v6(v0, v1)
+    return v7
+```
+
+`member impl show-list::show`
+
+```
+fun show (entry b0)
+  params: v0: dict Show[List['0]], v1: '0
+  b0:
+    return "list"
+```
+
+`fun describe-color-alias`
+
+```
+fun describe-color-alias (entry b0)
+  params: v0: Color
+  b0:
+    v2 = fun show as a value
+    v3 = dictionary Show (v2)
+    v4 = fun show as a value
+    v1 = dictionary Show (v4, v3)
+    v5 = call v4(v1, v0)
+    return v5
+```
+
+`fun describe-list`
+
+```
+fun describe-list (entry b0)
+  params: v0: dict Show['0], v1: List['0]
+  b0:
+    v3 = fun show as a value
+    v4 = dictionary Show (v3, v0)
+    v5 = fun show as a value
+    v2 = dictionary Show (v5, v4)
+    v6 = call v5(v2, v1)
+    return v6
+```
+
+`fun describe-impl`
+
+```
+fun describe-impl (entry b0)
+  params: v0: dict Show['0], v1: '0
+  b0:
+    v2 = call Show#0.v0(v0, v1)
+    return v2
+```
+
+`fun describe-impl-red`
+
+```
+fun describe-impl-red (entry b0)
+  b0:
+    v1 = data Color::#0 ()
+    v2 = fun show as a value
+    v3 = dictionary Show (v2)
+    v4 = fun show as a value
+    v0 = dictionary Show (v4, v3)
+    v5 = call v4(v0, v1)
+    return v5
+```
+
+`member impl less-color::less`
+
+```
+fun less (entry b0)
+  params: v0: dict Less[Color], v1: '0, v2: '0
+  b0:
+    return true
+```
+
+`fun below`
+
+```
+fun below (entry b0)
+  params: v0: dict Less['0], v1: '0, v2: '0
+  b0:
+    v3 = call Less#1.v0(v0, v1, v2)
+    return v3
+```
+
+`fun below-red`
+
+```
+fun below-red (entry b0)
+  b0:
+    v1 = data Color::#0 ()
+    v2 = data Color::#1 ()
+    v3 = fun eq as a value
+    v4 = fun neq as a value
+    v5 = dictionary Eq (v3, v4)
+    v6 = fun less as a value
+    v0 = dictionary Less (v5, v6)
+    v7 = call v6(v0, v1, v2)
+    return v7
+```
+
+`fun same-red`
+
+```
+fun same-red (entry b0)
+  params: v0: Color, v1: Color
+  b0:
+    v2 = fun eq as a value
+    v3 = fun neq as a value
+    v4 = dictionary Eq (v2, v3)
+    v5 = use v4
+    v6 = call v2(v5, v0, v1)
+    return v6
+```
+
+`fun equal`
+
+```
+fun equal (entry b0)
+  params: v0: dict Eq['0], v1: '0, v2: '0
+  b0:
+    v3 = call Eq#0.v0(v0, v1, v2)
+    return v3
+```
+
+`fun equal-through`
+
+```
+fun equal-through (entry b0)
+  params: v0: dict Less['0], v1: '0, v2: '0
+  b0:
+    v3 = dictionary-field Less #0 (v0)
+    v4 = call Eq#0.v3(v3, v1, v2)
+    return v4
+```
+
+`fun equal-through-impl`
+
+```
+fun equal-through-impl (entry b0)
+  params: v0: Color, v1: Color
+  b0:
+    v3 = fun eq as a value
+    v4 = fun neq as a value
+    v5 = dictionary Eq (v3, v4)
+    v2 = use v5
+    v6 = call v3(v2, v0, v1)
+    return v6
+```
+
+`fun describe-local-red`
+
+```
+fun describe-local-red (entry b0)
+  b0:
+    v2 = impl#0::m#0 as a value
+    v0 = dictionary Show (v2)
+    v1 = data Color::#0 ()
+    v3 = call v2(v0, v1)
+    return v3
+fun describe-local-red::show (entry b0)
+  params: v0: dict Show, v1: Color
+  b0:
+    return "local"
+```
+
+`fun describe-local-red-entry`
+
+```
+fun describe-local-red-entry (entry b0)
+  b0:
+    v0 = impl#0::m#0 as a value
+    v1 = dictionary Show (v0)
+    v2 = data Color::#0 ()
+    v3 = call v0(v1, v2)
+    return v3
+fun describe-local-red-entry::show (entry b0)
+  params: v0: dict Show, v1: Color
+  b0:
+    return "local"
+```
+
+`fun below-local-red`
+
+```
+fun below-local-red (entry b0)
+  b0:
+    v0 = fun eq as a value
+    v1 = fun neq as a value
+    v2 = dictionary Eq (v0, v1)
+    v3 = data Color::#0 ()
+    v4 = data Color::#1 ()
+    v5 = use v2
+    v6 = call v0(v5, v3, v4)
+    return v6
+fun below-local-red::less (entry b0)
+  params: v0: dict Less, v1: Color, v2: Color
+  b0:
+    return true
+```
+
+`fun read-index`
+
+```
+fun read-index (entry b0)
+  params: v0: dict Index['0, Int], v1: '0
+  b0:
+    v2 = call Index#0.v0(v0, v1, 0)
+    return v2
+```
+
+`fun boxed-index`
+
+```
+fun boxed-index (entry b0)
+  params: v0: String
+  b0:
+    v3 = impl#0::m#1 as a value
+    v1 = dictionary Index (v3)
+    v2 = data data#0::#0 (v0)
+    v4 = call v3(v1, v2, 0)
+    return v4
+fun boxed-index::get (entry b0)
+  params: v0: dict Index, v1: data#0, v2: Int
+  b0:
+    v3 = field data#0::0.#0 (v1)
+    return v3
+```
+
+`member impl functor-result-ok::fmap`
+
+```
+fun fmap (entry b0)
+  params: v0: dict Functor[fn[#0 : Type] => Result[#0, String]], v1: '0['0], v2: ('0) -> '1
+  b0:
+    v3 = is-constructor Result::#0 (v1)
+    branch v3 -> b4, b3
+  b1(v10):
+    return v10
+  b2:
+    unreachable
+  b3:
+    v4 = is-constructor Result::#1 (v1)
+    branch v4 -> b5, b2
+  b4:
+    v7 = field Result::0.#0 (v1)
+    v8 = call v2(v7)
+    v9 = data Result::#0 (v8)
+    goto b1(v9)
+  b5:
+    v5 = field Result::1.#0 (v1)
+    v6 = data Result::#1 (v5)
+    goto b1(v6)
+```
+
+`fun fmap-over`
+
+```
+fun fmap-over (entry b0)
+  params: v0: dict Functor['0], v1: '0['1], v2: ('1) -> '2
+  b0:
+    v3 = call Functor#0.v0(v0, v1, v2)
+    return v3
+```
+
+`fun fmap-result`
+
+```
+fun fmap-result (entry b0)
+  params: v0: Result[Int, String]
+  b0:
+    v2 = closure lambda#0 ()
+    v3 = fun fmap as a value
+    v1 = dictionary Functor (v3)
+    v4 = call v3(v1, v0, v2)
+    return v4
+lambda #0: (Int) -> Bool captures () (entry b0)
+  params: v0: Int
+  b0:
+    v1 = prim int-gt(v0, 0)
+    return v1
+```
+
+`fun fmap-result-identity`
+
+```
+fun fmap-result-identity (entry b0)
+  params: v0: Result[Int, String]
+  b0:
+    v2 = closure lambda#0 ()
+    v3 = fun fmap as a value
+    v1 = dictionary Functor (v3)
+    v4 = call v3(v1, v0, v2)
+    return v4
+lambda #0: (Int) -> Int captures () (entry b0)
+  params: v0: Int
+  b0:
+    return v0
+```
+
+`fun fmap-result-written`
+
+```
+fun fmap-result-written (entry b0)
+  params: v0: Result[Int, String]
+  b0:
+    v2 = closure lambda#0 ()
+    v3 = fun fmap as a value
+    v1 = dictionary Functor (v3)
+    v4 = call v3(v1, v0, v2)
+    return v4
+lambda #0: (Int) -> Bool captures () (entry b0)
+  params: v0: Int
+  b0:
+    v1 = prim int-gt(v0, 0)
+    return v1
+```
+
+`fun fmap-result-hole`
+
+```
+fun fmap-result-hole (entry b0)
+  params: v0: Result[Int, String]
+  b0:
+    v2 = closure lambda#0 ()
+    v3 = fun fmap as a value
+    v1 = dictionary Functor (v3)
+    v4 = call v3(v1, v0, v2)
+    return v4
+lambda #0: (Int) -> Bool captures () (entry b0)
+  params: v0: Int
+  b0:
+    v1 = prim int-gt(v0, 0)
+    return v1
+```
+
+`fun fmap-result-holed-prefix`
+
+```
+fun fmap-result-holed-prefix (entry b0)
+  params: v0: Result[Int, String]
+  b0:
+    v2 = closure lambda#0 ()
+    v3 = fun fmap as a value
+    v1 = dictionary Functor (v3)
+    v4 = call v3(v1, v0, v2)
+    return v4
+lambda #0: (Int) -> Bool captures () (entry b0)
+  params: v0: Int
+  b0:
+    v1 = prim int-gt(v0, 0)
+    return v1
+```
+
+`fun fmap-through-member`
+
+```
+fun fmap-through-member (entry b0)
+  params: v0: dict Functor[fn[#0 : Type] => Result[#0, String]], v1: Result[Int, String], v2: (Int) -> Bool
+  b0:
+    v3 = call Functor#0.v0(v0, v1, v2)
+    return v3
+```
+
+`fun fmap-through-member-impl`
+
+```
+fun fmap-through-member-impl (entry b0)
+  params: v0: Result[Int, String]
+  b0:
+    v2 = closure lambda#0 ()
+    v3 = fun fmap as a value
+    v1 = dictionary Functor (v3)
+    v4 = call v3(v1, v0, v2)
+    return v4
+lambda #0: (Int) -> Bool captures () (entry b0)
+  params: v0: Int
+  b0:
+    v1 = prim int-gt(v0, 0)
+    return v1
+```
+
+`fun fmap-through-class`
+
+```
+fun fmap-through-class (entry b0)
+  params: v0: Result[Int, String]
+  b0:
+    v1 = closure lambda#0 ()
+    v2 = fun fmap as a value
+    v3 = dictionary Functor (v2)
+    v4 = call v2(v3, v0, v1)
+    return v4
+lambda #0: (Int) -> Bool captures () (entry b0)
+  params: v0: Int
+  b0:
+    v1 = prim int-gt(v0, 0)
+    return v1
+```
+
+`member impl level-eq::eq`
+
+```
+fun eq (entry b0)
+  params: v0: dict Eq[Level], v1: '0, v2: '0
+  b0:
+    v3 = is-constructor Level::#0 (v1)
+    branch v3 -> b3, b4
+  b1(v11):
+    return v11
+  b2:
+    unreachable
+  b3:
+    v8 = is-constructor Level::#0 (v2)
+    branch v8 -> b7, b8
+  b4:
+    v4 = is-constructor Level::#1 (v1)
+    branch v4 -> b10, b2
+  b5(v10):
+    goto b1(v10)
+  b6:
+    unreachable
+  b7:
+    goto b5(true)
+  b8:
+    v9 = is-constructor Level::#1 (v2)
+    branch v9 -> b9, b6
+  b9:
+    goto b5(false)
+  b10:
+    v5 = is-constructor Level::#0 (v2)
+    branch v5 -> b13, b14
+  b11(v7):
+    goto b1(v7)
+  b12:
+    unreachable
+  b13:
+    goto b11(false)
+  b14:
+    v6 = is-constructor Level::#1 (v2)
+    branch v6 -> b15, b12
+  b15:
+    goto b11(true)
+```

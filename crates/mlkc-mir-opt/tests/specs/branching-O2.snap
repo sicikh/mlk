@@ -1,0 +1,86 @@
+---
+source: crates/mlkc-mir-opt/tests/project_spec.rs
+expression: snapshot
+---
+## `project::main`
+
+`fun pick`
+
+```
+fun pick (entry b0)
+  params: v0: Bool
+  b0:
+    unreachable
+```
+
+`fun ordered`
+
+```
+fun ordered (entry b0)
+  params: v0: Bool, v1: Bool
+  b0:
+    unreachable
+```
+
+`fun where_a_value_belongs`
+
+```
+fun where_a_value_belongs (entry b0)
+  params: v0: Bool
+  b0:
+    unreachable
+```
+
+`fun through_a_let`
+
+```
+fun through_a_let (entry b0)
+  params: v0: Bool
+  b0:
+    unreachable
+```
+
+`fun log`
+
+```
+fun log (entry b0)
+  params: v0: Bool
+  b0:
+    unreachable
+```
+
+`fun log_ordered`
+
+```
+fun log_ordered (entry b0)
+  params: v0: Bool, v1: Bool
+  b0:
+    unreachable
+```
+
+`fun choose`
+
+```
+fun choose (entry b0)
+  params: v0: Int
+  b0:
+    unreachable
+```
+
+`fun choose_bool`
+
+```
+fun choose_bool (entry b0)
+  params: v0: Bool
+  b0:
+    unreachable
+```
+
+`fun echo`
+
+```
+fun echo (entry b0)
+  params: v0: Int
+  b0:
+    unreachable
+```

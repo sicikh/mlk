@@ -10,6 +10,7 @@ mod lir;
 mod lower;
 mod mir;
 mod mir_module;
+mod opt;
 mod options;
 mod parse;
 mod resolve;
@@ -25,7 +26,7 @@ use std::{
     sync::{Arc, OnceLock},
 };
 
-use mlkc_codegen_wasm::{LoweredFunctions, ModuleMir};
+use mlkc_codegen_wasm::{LoweredFunctions, Lowering, ModuleMir};
 use mlkc_diagnostics::{Diagnostic, Ice};
 use mlkc_hir_def::{
     BodyEntityLoc, Closure, Interface, ItemLocLike, ModuleId, ModuleIndex, PlainPathId,
@@ -34,6 +35,7 @@ use mlkc_hir_def::{
 use mlkc_hir_ty::{Builtins, CanonicalTypes, CheckedBody, ModuleTypes};
 use mlkc_line_index::LineIndex;
 use mlkc_mir::{Bodies, Body as MirBody};
+use mlkc_mir_opt::InlineBudget;
 use mlkc_resolve::{ImportCycles, NamedModules, ResolvedModule};
 use mlkc_rowan::NodeCache;
 use mlkc_typeck::{CoherenceDiag, TypeDiag};
@@ -45,7 +47,7 @@ pub use self::{
     host::StdFile,
     link::{LinkError, LinkPlan, codegen_diagnostic},
     lower::{Lowered, ModuleBody},
-    options::{DebugInfo, OptLevel, Options},
+    options::{DebugInfo, OptLevel, Optimization, Optimizations, Options},
     parse::Parse,
     stats::{Clock, Pass, Stats, Tally, Unit, system_clock},
 };
@@ -109,6 +111,14 @@ pub struct Driver {
     mirs: FxHashMap<BodyEntityLoc, MirSlot>,
     /// The SSA form of every body whose MIR has been asked for in it.
     ssas: FxHashMap<BodyEntityLoc, SsaSlot>,
+    /// The optimized MIR of every body whose LIR has been asked for it ([ADR-0042]).
+    ///
+    /// [adr-0042]: ../../docs/adr/0042-optimization-pipeline.md
+    mir_opts: FxHashMap<BodyEntityLoc, MirOptSlot>,
+    /// The Thin-LTO value of every module whose LIR has been asked for ([ADR-0042]).
+    ///
+    /// [adr-0042]: ../../docs/adr/0042-optimization-pipeline.md
+    thin_ltos: FxHashMap<ModuleId, ThinLtoSlot>,
     /// The LIR of every body whose lowering into the target's instructions was asked for.
     lirs: FxHashMap<BodyEntityLoc, LirSlot>,
     /// The module of every module that has been asked for one.
@@ -431,6 +441,45 @@ struct SsaSlot {
     value: Arc<Bodies>,
 }
 
+/// The optimized MIR of one body, and what the pass read ([ADR-0042]).
+///
+/// The key of the slot is the Thin-LTO value of the module --- the bodies of every body of the
+/// module, with the inlining and the reachability applied --- and the MIR passes the options
+/// enable. A pass the host turned off is a key that differs, and the value is computed again;
+/// a level that changes only a LIR pass leaves this slot where it was.
+///
+/// [adr-0042]: ../../docs/adr/0042-optimization-pipeline.md
+struct MirOptSlot {
+    /// The Thin-LTO value the body was read from.
+    lto: Arc<opt::ThinLto>,
+    /// The MIR passes the options enabled.
+    passes: Optimizations,
+    /// The value, retained so that the driver can hand it out and compare it later.
+    value: Arc<Bodies>,
+}
+
+/// The Thin-LTO value of one module, and what the phase read ([ADR-0042]).
+///
+/// The key of the slot is every SSA body of the module --- the phase reads them together, and
+/// a body of them changes the call graph --- the module they belong to, and the passes the
+/// options enable.
+///
+/// [adr-0042]: ../../docs/adr/0042-optimization-pipeline.md
+struct ThinLtoSlot {
+    /// The HIR the bodies of the module were read from.
+    lowered: Arc<Lowered>,
+    /// The module the roots of reachability are read from.
+    module: Arc<ModuleMir>,
+    /// The SSA form of every body of the module.
+    ssas: Vec<Arc<Bodies>>,
+    /// The Thin-LTO passes the options enabled.
+    passes: Optimizations,
+    /// The inlining budget the level gave.
+    budget: InlineBudget,
+    /// The value, retained so that the driver can hand it out and compare it later.
+    value: Arc<opt::ThinLto>,
+}
+
 /// The LIR of one body, and what the lowering read ([ADR-0022]).
 ///
 /// The key of the slot is what the pass read: the SSA form of the body, and the module it
@@ -440,10 +489,12 @@ struct SsaSlot {
 ///
 /// [adr-0022]: ../../docs/adr/0022-wasm-lir.md
 struct LirSlot {
-    /// The SSA form the pass read.
-    ssa: Arc<Bodies>,
+    /// The optimized MIR the pass read.
+    mir: Arc<Bodies>,
     /// The module the pass read.
     module: Arc<ModuleMir>,
+    /// The backend passes the options enabled.
+    lowering: Lowering,
     /// The value, retained so that the driver can hand it out and compare it later.
     value: Arc<LoweredFunctions>,
 }
@@ -857,6 +908,23 @@ impl Driver {
             self.ssas.remove(&owner);
             self.stats.dropped(Pass::Ssa, &Unit::Body(owner), 1);
         }
+
+        let bodies: Vec<BodyEntityLoc> = self
+            .mir_opts
+            .keys()
+            .filter(|owner| owner.module() == module)
+            .cloned()
+            .collect();
+        for owner in bodies {
+            self.mir_opts.remove(&owner);
+            self.stats.dropped(Pass::MirOpt, &Unit::Body(owner), 1);
+        }
+
+        self.stats.dropped(
+            Pass::ThinLto,
+            &named,
+            self.thin_ltos.remove(&module).is_some() as usize,
+        );
 
         let bodies: Vec<BodyEntityLoc> = self
             .lirs

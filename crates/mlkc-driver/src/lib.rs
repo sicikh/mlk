@@ -147,8 +147,8 @@ mod manifest;
 pub use crate::{
     driver::{
         Clock, DebugInfo, Diagnostics, Driver, IceReport, LinkError, LinkPlan, Lowered, ModuleBody,
-        OptLevel, Options, Parse, Pass, Stats, StdFile, Tally, Unit, codegen_diagnostic,
-        system_clock,
+        OptLevel, Optimization, Optimizations, Options, Parse, Pass, Stats, StdFile, Tally, Unit,
+        codegen_diagnostic, system_clock,
     },
     manifest::{Manifest, ManifestEntry, ManifestExport, ManifestImport, ManifestModule},
 };

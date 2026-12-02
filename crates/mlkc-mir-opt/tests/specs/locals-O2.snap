@@ -1,0 +1,86 @@
+---
+source: crates/mlkc-mir-opt/tests/project_spec.rs
+expression: snapshot
+---
+## `project::main`
+
+`fun direct`
+
+```
+fun direct (entry b0)
+  params: v0: Int
+  b0:
+    unreachable
+fun direct::double (entry b0)
+  params: v0: Int
+  b0:
+    unreachable
+```
+
+`fun mutual`
+
+```
+fun mutual (entry b0)
+  params: v0: Int
+  b0:
+    unreachable
+fun mutual::odd (entry b0)
+  params: v0: Int
+  b0:
+    unreachable
+fun mutual::even (entry b0)
+  params: v0: Int
+  b0:
+    unreachable
+```
+
+`fun with_a_lambda`
+
+```
+fun with_a_lambda (entry b0)
+  params: v0: Int
+  b0:
+    unreachable
+fun with_a_lambda::apply (entry b0)
+  params: v0: Int
+  b0:
+    unreachable
+lambda #0: (Int) -> Int captures (x: Int) (entry b0)
+  params: v0: Int
+  b0:
+    unreachable
+```
+
+`fun from_a_lambda`
+
+```
+fun from_a_lambda (entry b0)
+  params: v0: Int
+  b0:
+    unreachable
+fun from_a_lambda::double (entry b0)
+  params: v0: Int
+  b0:
+    unreachable
+lambda #0: (Int) -> Int captures () (entry b0)
+  params: v0: Int
+  b0:
+    unreachable
+```
+
+`fun nested_local`
+
+```
+fun nested_local (entry b0)
+  params: v0: Int
+  b0:
+    unreachable
+fun nested_local::outer (entry b0)
+  params: v0: Int
+  b0:
+    unreachable
+fun nested_local::inner (entry b0)
+  params: v0: Int
+  b0:
+    unreachable
+```

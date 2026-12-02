@@ -17,6 +17,7 @@ use std::{fs, path::PathBuf};
 
 use harness::RunProject;
 use mlkc_codegen_wasm::AbiType;
+use mlkc_driver::{DebugInfo, OptLevel, Options};
 use mlkc_interp::{Extern, Host, Trap, Value};
 use wasmtime::{
     AnyRef, Caller, Config, Engine, FuncType, HeapType, I31, Instance, Linker, Module, RefType,
@@ -109,9 +110,65 @@ runs! {
     strings: "strings",
 }
 
+/// The optimizer keeps the meaning of a program: the classes run, compiled at `O2`, prints
+/// what the interpreter computes ([ADR-0042]).
+///
+/// [adr-0042]: ../../../docs/adr/0042-optimization-pipeline.md
+#[test]
+fn the_optimized_classes_run_prints_what_it_means() {
+    run_at("classes", Options::new(DebugInfo::default(), OptLevel::O2));
+}
+
+/// An inlined call is not a call the module makes: at `O0` the helper the entry calls is the
+/// WAT's `call $helper`, and at `O2` the call is the body of the helper ([ADR-0042]).
+///
+/// [adr-0042]: ../../../docs/adr/0042-optimization-pipeline.md
+#[test]
+fn an_inlined_call_is_not_a_call_of_the_module() {
+    let source = "//- /main.mlk\n\
+fun helper(x : Int) : Int = x + 1\n\
+\n\
+#[entry]\n\
+pub fun main() : Unit =\n    print-int(helper(41))\n";
+
+    let o0 = harness::run_project_with(source, Options::new(DebugInfo::None, OptLevel::O0));
+    let o2 = harness::run_project_with(source, Options::new(DebugInfo::None, OptLevel::O2));
+    let o0 = wat_of(&o0, "app::main");
+    let o2 = wat_of(&o2, "app::main");
+
+    assert!(
+        o0.contains("call $helper"),
+        "the unoptimized module to call its helper:\n{o0}",
+    );
+    assert!(
+        !o2.contains("call $helper"),
+        "the optimized module to have inlined the helper:\n{o2}",
+    );
+    assert!(
+        o2.contains("call $print-int"),
+        "the optimized module to call what the entry prints with:\n{o2}",
+    );
+}
+
+/// The WAT of the module `name` of a run.
+fn wat_of(project: &RunProject, name: &str) -> String {
+    let at = project
+        .names
+        .iter()
+        .position(|it| it == name)
+        .unwrap_or_else(|| panic!("the run to hold `{name}`: {:?}", project.names));
+
+    project.modules[at].wat()
+}
+
 /// Runs the run `name`, and checks it against its snapshot.
 fn run(name: &str) {
-    let project = harness::run(name);
+    run_at(name, Options::default());
+}
+
+/// Runs the run `name` under `options`, and checks it against its snapshot.
+fn run_at(name: &str, options: Options) {
+    let project = harness::run_with(name, options);
 
     for module in &project.modules {
         module.validate();

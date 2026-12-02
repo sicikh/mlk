@@ -85,6 +85,7 @@ Then read the cluster of the area you are about to touch.
 | [0022](0022-wasm-lir.md)                                | WASM LIR                                                | accepted |
 | [0026](0026-closure-representation.md)                  | Closure representation                                  | accepted |
 | [0040](0040-representation-of-data-and-dictionaries.md) | Stable tags and uniform words for data and dictionaries | proposed |
+| [0042](0042-optimization-pipeline.md)                   | Named optimization passes and levels                    | proposed |
 
 ### Debug information
 

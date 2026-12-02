@@ -17,6 +17,7 @@ mlkc-lir-wasm.workspace = true
 mlkc-lower.workspace = true
 mlkc-mir.workspace = true
 mlkc-mir-build.workspace = true
+mlkc-mir-opt.workspace = true
 mlkc-parser.workspace = true
 mlkc-parser-core.workspace = true
 mlkc-resolve.workspace = true

@@ -578,8 +578,63 @@ export interface Wat {
  */
 export type DebugInfo = "none" | "source-map" | "dwarf-lines" | "dwarf-full";
 
-/** How hard the pipeline optimizes a program ([ADR-0025](../../../docs/adr/0025-debug-information-formats.md)). */
-export type OptLevel = "none" | "full";
+/** How hard the pipeline optimizes a program ([ADR-0042](../../../docs/adr/0042-optimization-pipeline.md)). */
+export type OptLevel = "O0" | "O1" | "O2" | "O3";
+
+/**
+ * One optimizing pass a host can name ([ADR-0042](../../../docs/adr/0042-optimization-pipeline.md)).
+ */
+export type Optimization =
+    | "copy-prop"
+    | "const-fold"
+    | "simplify-cfg"
+    | "devirtualize"
+    | "dce"
+    | "purity"
+    | "inline"
+    | "reachability"
+    | "lir-const-fold"
+    | "lir-devirtualize"
+    | "lir-dce";
+
+/** Every optimization, in the order the driver runs the stages. */
+export const OPTIMIZATIONS: readonly Optimization[] = [
+    "copy-prop",
+    "const-fold",
+    "simplify-cfg",
+    "devirtualize",
+    "dce",
+    "purity",
+    "inline",
+    "reachability",
+    "lir-const-fold",
+    "lir-devirtualize",
+    "lir-dce",
+];
+
+/** The passes a level enables ([ADR-0042](../../../docs/adr/0042-optimization-pipeline.md)). */
+export function preset(level: OptLevel): readonly Optimization[] {
+    const perBody: readonly Optimization[] = [
+        "copy-prop",
+        "const-fold",
+        "simplify-cfg",
+        "devirtualize",
+        "dce",
+        "lir-const-fold",
+        "lir-devirtualize",
+        "lir-dce",
+    ];
+
+    switch (level) {
+        case "O0":
+            return [];
+        case "O1":
+            return perBody;
+        case "O2":
+        case "O3":
+            return [...perBody, "purity", "inline", "reachability"];
+    }
+}
 
 /** One function a module of a program imports. */
 export interface RunImport {
@@ -773,7 +828,8 @@ export interface Driver {
 
     /**
      * Configures the pipeline for every pull that follows: what debug information the modules
-     * carry, and how hard the passes optimize ([ADR-0025]).
+     * carry, how hard the passes optimize, and which passes a host adds or removes
+     * ([ADR-0025], [ADR-0042]).
      *
      * Returns whether the options changed: pushing the same ones changes nothing, and only a
      * change makes the driver build the modules again. The options are a property of the
@@ -781,8 +837,14 @@ export interface Driver {
      * that follow read what they say.
      *
      * [adr-0025]: ../../../docs/adr/0025-debug-information-formats.md
+     * [adr-0042]: ../../../docs/adr/0042-optimization-pipeline.md
      */
-    setOptions(debug: DebugInfo, opt: OptLevel): Promise<boolean>;
+    setOptions(
+        debug: DebugInfo,
+        opt: OptLevel,
+        enable: readonly Optimization[],
+        disable: readonly Optimization[],
+    ): Promise<boolean>;
 
     /**
      * Runs the program the buffers make, and hands back what it printed.
@@ -835,7 +897,14 @@ export interface StdFile {
  */
 export type DriverRequest =
     | { kind: "setText"; path: string; text: string | null }
-    | { kind: "setOptions"; id: number; debug: DebugInfo; opt: OptLevel }
+    | {
+          kind: "setOptions";
+          id: number;
+          debug: DebugInfo;
+          opt: OptLevel;
+          enable: readonly Optimization[];
+          disable: readonly Optimization[];
+      }
     | { kind: "useStd"; id: number }
     | { kind: "project"; id: number }
     | { kind: "cst"; id: number; path: string }
@@ -1006,8 +1075,19 @@ export async function loadDriver(): Promise<Driver> {
             ask<Mir | null>((id) => ({ kind: "mirSsa", id, path })),
         lir: (path) => ask<Lir | null>((id) => ({ kind: "lir", id, path })),
         wat: (path) => ask<Wat | null>((id) => ({ kind: "wat", id, path })),
-        setOptions: (debug, opt) =>
-            ask<boolean>((id) => ({ kind: "setOptions", id, debug, opt })),
+        setOptions: (debug, opt, enable, disable) =>
+            ask<boolean>((id) => ({
+                kind: "setOptions",
+                id,
+                debug,
+                opt,
+                // The arrays a host passes may be its own reactive state, which a message cannot
+                // carry: the request is made of plain values ([ADR-0042]).
+                //
+                // [adr-0042]: ../../../docs/adr/0042-optimization-pipeline.md
+                enable: [...enable],
+                disable: [...disable],
+            })),
         run: () => ask<Run>((id) => ({ kind: "run", id })),
         build: () => ask<Program>((id) => ({ kind: "build", id })),
         diagnostics: (path) =>

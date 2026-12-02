@@ -58,8 +58,11 @@
 
 mod allocate;
 mod collapse;
+mod dce;
+mod devirtualize;
 mod dwarf;
 mod emit;
+mod fold;
 mod lower;
 mod module;
 mod refine;
@@ -71,7 +74,7 @@ mod structure;
 pub use crate::{
     dwarf::{SourceFile, Sources},
     emit::{CodegenDiag, FuncArtifact, FunctionCtx, Origin, ValueDebug, emit_function},
-    lower::lower_function,
+    lower::{Lowering, lower_function},
     module::{
         ClosurePlan, ClosureTypes, DataKey, DebugInfo, EmittedFunction, ExportDecl, FnShape,
         FnSignature, ImportDecl, LoweredFunction, LoweredFunctions, ModuleFunction, ModuleImport,

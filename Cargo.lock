@@ -994,6 +994,7 @@ dependencies = [
  "mlkc-lower",
  "mlkc-mir",
  "mlkc-mir-build",
+ "mlkc-mir-opt",
  "mlkc-parser",
  "mlkc-parser-core",
  "mlkc-resolve",
@@ -1140,6 +1141,27 @@ dependencies = [
  "mlkc-typeck",
  "mlkc-vfs",
  "rustc-hash",
+]
+
+[[package]]
+name = "mlkc-mir-opt"
+version = "0.1.0"
+dependencies = [
+ "insta",
+ "mlkc-driver",
+ "mlkc-fixture",
+ "mlkc-hir-def",
+ "mlkc-hir-ty",
+ "mlkc-la-arena",
+ "mlkc-lower",
+ "mlkc-mir",
+ "mlkc-parser",
+ "mlkc-resolve",
+ "mlkc-span",
+ "mlkc-stdlib",
+ "mlkc-syntax",
+ "mlkc-typeck",
+ "mlkc-vfs",
 ]
 
 [[package]]

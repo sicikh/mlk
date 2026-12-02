@@ -35,6 +35,20 @@ pub(crate) fn run(body: &Body) -> Body {
     rebuild(body, &substitutions, &live)
 }
 
+/// Drops the pure values nothing reads, without rewriting anything ([ADR-0042]).
+///
+/// This is the elimination half of [`run`]: a pass that made a value dead --- a constant
+/// folded into another instruction, a closure whose call became direct --- leaves it for this
+/// pass, which knows the whole body and drops everything nothing reads.
+///
+/// [adr-0042]: ../../docs/adr/0042-optimization-pipeline.md
+pub(crate) fn eliminate(body: &Body) -> Body {
+    let substitutions: Vec<Option<ValueId>> = vec![None; body.values.len()];
+    let live = liveness(body, &substitutions);
+
+    rebuild(body, &substitutions, &live)
+}
+
 /// The value every instruction is replaced by, where what it computes is something the target
 /// already did.
 fn substitutions(body: &Body) -> Vec<Option<ValueId>> {

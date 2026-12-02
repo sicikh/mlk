@@ -2410,10 +2410,7 @@ fn the_options_decide_what_the_plan_is_assembled_under() {
     );
 
     assert!(
-        driver.set_options(Options {
-            debug: DebugInfo::DwarfFull,
-            opt: OptLevel::None,
-        }),
+        driver.set_options(Options::new(DebugInfo::DwarfFull, OptLevel::O0)),
         "the options to change",
     );
 
@@ -2439,10 +2436,7 @@ fn the_options_decide_what_the_plan_is_assembled_under() {
     );
 
     assert!(
-        !driver.set_options(Options {
-            debug: DebugInfo::DwarfFull,
-            opt: OptLevel::None,
-        }),
+        !driver.set_options(Options::new(DebugInfo::DwarfFull, OptLevel::O0)),
         "pushing the same options to change nothing",
     );
     assert!(

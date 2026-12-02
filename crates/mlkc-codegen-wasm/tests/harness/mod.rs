@@ -36,7 +36,7 @@ use std::{
 use mlkc_codegen_wasm::{
     CodegenDiag, DebugInfo, FnShape, ModuleMir, Sources, WasmModule, compile_module,
 };
-use mlkc_driver::{Driver, LinkPlan};
+use mlkc_driver::{Driver, LinkPlan, Options};
 use mlkc_hir_def::{BodyLoc, EntityLoc, FunctionLoc, ModuleId, Name, ProjectData, ProjectId};
 use mlkc_interp::{Extern, Program};
 use mlkc_mir::FunctionLoc as MirFunctionLoc;
@@ -187,7 +187,18 @@ pub fn project_with(fixture: &str, debug: DebugInfo) -> Compiled {
 ///
 /// Panics for the reasons [`project`] does, and when the project does not link.
 pub fn run_project(fixture: &str) -> RunProject {
-    let (mut driver, project) = setup(fixture);
+    run_project_with(fixture, Options::default())
+}
+
+/// Links the project a fixture writes under `options`, and reads it the way a run does.
+///
+/// The modules are compiled with the passes the options enable ([ADR-0042]), and the bodies
+/// the interpreter is handed are the unoptimized MIR: a test that runs both compares the
+/// optimized modules against the meaning they must keep.
+///
+/// [adr-0042]: ../../../docs/adr/0042-optimization-pipeline.md
+pub fn run_project_with(fixture: &str, options: Options) -> RunProject {
+    let (mut driver, project) = setup_with(fixture, options);
     let plan = driver
         .link(&project)
         .unwrap_or_else(|| panic!("the project to link: {}", reported(&mut driver, &project)));
@@ -324,8 +335,14 @@ fn reported(driver: &mut Driver, project: &ProjectId) -> String {
 /// The driver a fixture is compiled by: the standard library, the project that depends on it,
 /// and the modules of the fixture.
 fn setup(fixture: &str) -> (Driver, ProjectId) {
+    setup_with(fixture, Options::default())
+}
+
+/// The driver a fixture is compiled by, configured with `options`.
+fn setup_with(fixture: &str, options: Options) -> (Driver, ProjectId) {
     let mut driver = Driver::new();
     driver.use_std();
+    driver.set_options(options);
 
     let project = ProjectId::new(PROJECT);
     let mut data = ProjectData::default();
@@ -413,11 +430,16 @@ pub fn fixture(name: &str) -> Compiled {
 
 /// Compiles the run under [`RUNS_DIR`], named by `name`.
 pub fn run(name: &str) -> RunProject {
+    run_with(name, Options::default())
+}
+
+/// Compiles the run under [`RUNS_DIR`], named by `name`, under `options`.
+pub fn run_with(name: &str, options: Options) -> RunProject {
     let path = run_path(name);
     let source = fs::read_to_string(&path)
         .unwrap_or_else(|error| panic!("failed to read {}: {error}", path.display()));
 
-    run_project(&source)
+    run_project_with(&source, options)
 }
 
 /// The directory the fixtures of the back-end tests live in.

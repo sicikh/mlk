@@ -1,0 +1,119 @@
+---
+source: crates/mlkc-mir-opt/tests/project_spec.rs
+expression: snapshot
+---
+## `project::main`
+
+`fun direct`
+
+```
+fun direct (entry b0)
+  params: v0: Int
+  b0:
+    v1 = call fun#0(v0)
+    return v1
+fun direct::double (entry b0)
+  params: v0: Int
+  b0:
+    v1 = prim int-mul(v0, 2)
+    return v1
+```
+
+`fun mutual`
+
+```
+fun mutual (entry b0)
+  params: v0: Int
+  b0:
+    v1 = call fun#1(v0)
+    return v1
+fun mutual::odd (entry b0)
+  params: v0: Int
+  b0:
+    v1 = prim int-eq(v0, 0)
+    branch v1 -> b1, b2
+  b1:
+    goto b3(false)
+  b2:
+    v2 = prim int-sub(v0, 1)
+    v3 = call fun#1(v2)
+    goto b3(v3)
+  b3(v4):
+    return v4
+fun mutual::even (entry b0)
+  params: v0: Int
+  b0:
+    v1 = prim int-eq(v0, 0)
+    branch v1 -> b1, b2
+  b1:
+    goto b3(true)
+  b2:
+    v2 = prim int-sub(v0, 1)
+    v3 = call fun#0(v2)
+    goto b3(v3)
+  b3(v4):
+    return v4
+```
+
+`fun with_a_lambda`
+
+```
+fun with_a_lambda (entry b0)
+  params: v0: Int
+  b0:
+    v1 = call fun#0(v0)
+    return v1
+fun with_a_lambda::apply (entry b0)
+  params: v0: Int
+  b0:
+    v1 = closure lambda#0 (v0)
+    v2 = call v1(1)
+    return v2
+lambda #0: (Int) -> Int captures (x: Int) (entry b0)
+  params: v0: Int
+  b0:
+    v1 = capture #0
+    v2 = prim int-add(v0, v1)
+    return v2
+```
+
+`fun from_a_lambda`
+
+```
+fun from_a_lambda (entry b0)
+  params: v0: Int
+  b0:
+    v1 = closure lambda#0 ()
+    v2 = call v1(v0)
+    return v2
+fun from_a_lambda::double (entry b0)
+  params: v0: Int
+  b0:
+    v1 = prim int-mul(v0, 2)
+    return v1
+lambda #0: (Int) -> Int captures () (entry b0)
+  params: v0: Int
+  b0:
+    v1 = call fun#0(v0)
+    return v1
+```
+
+`fun nested_local`
+
+```
+fun nested_local (entry b0)
+  params: v0: Int
+  b0:
+    v1 = call fun#0(v0)
+    return v1
+fun nested_local::outer (entry b0)
+  params: v0: Int
+  b0:
+    v1 = call fun#1(v0)
+    return v1
+fun nested_local::inner (entry b0)
+  params: v0: Int
+  b0:
+    v1 = prim int-add(v0, 1)
+    return v1
+```

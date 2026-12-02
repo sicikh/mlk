@@ -1,12 +1,14 @@
 //! The LIR of a body: the target's instructions in SSA form ([ADR-0022]).
 //!
-//! The pass reads the SSA form of the HIR body --- every function it declares, flat --- and the
-//! module it belongs to: what the calls call, and the shape they cross as, are the module's. Each
-//! function is lowered against the layout of that module --- a pure function of it --- and the
-//! slot is keyed by the two values the pass read, so the pull is memoized per HIR body like the
-//! MIR and its SSA form.
+//! The pass reads the optimized MIR of the HIR body --- every function it declares, flat ---
+//! and the module it belongs to: what the calls call, and the shape they cross as, are the
+//! module's. Each function is lowered against the layout of that module --- a pure function of
+//! it --- with the backend passes the options enable ([ADR-0042]), and the slot is keyed by the
+//! value the pass read and the passes it ran, so the pull is memoized per HIR body like the MIR
+//! and its SSA form.
 //!
 //! [adr-0022]: ../../docs/adr/0022-wasm-lir.md
+//! [adr-0042]: ../../docs/adr/0042-optimization-pipeline.md
 
 use std::sync::Arc;
 
@@ -19,15 +21,16 @@ impl Driver {
     /// The LIR of `owner`: every function the HIR body declares, lowered into the instructions of
     /// the target ([ADR-0022]).
     ///
-    /// `None` when the body has no SSA form, when the module it belongs to is not one the front
-    /// end read clean, or when the lowering bugged: what a host reads of the last is the report
-    /// of [`Driver::ice`]. A HIR body that declares no function of the module --- the body of a
-    /// constant --- has no LIR at all.
+    /// `None` when the body has no optimized MIR, when the module it belongs to is not one the
+    /// front end read clean, or when the lowering bugged: what a host reads of the last is the
+    /// report of [`Driver::ice`]. A HIR body that declares no function of the module --- the body
+    /// of a constant --- has no LIR at all.
     ///
     /// [adr-0022]: ../../docs/adr/0022-wasm-lir.md
     pub fn lir(&mut self, owner: &BodyEntityLoc) -> Option<Arc<LoweredFunctions>> {
         let module = self.mir_module(owner.module())?;
-        let ssa = self.mir_ssa(owner)?;
+        let mir = self.mir_opt(owner)?;
+        let lowering = self.options.lowering();
         let unit = Unit::Body(owner.clone());
 
         // What the driver holds for this body, when its key still says it was lowered against
@@ -36,7 +39,11 @@ impl Driver {
         let held = self
             .lirs
             .get(owner)
-            .filter(|slot| Arc::ptr_eq(&slot.ssa, &ssa) && Arc::ptr_eq(&slot.module, &module))
+            .filter(|slot| {
+                Arc::ptr_eq(&slot.mir, &mir)
+                    && Arc::ptr_eq(&slot.module, &module)
+                    && slot.lowering == lowering
+            })
             .map(|slot| Arc::clone(&slot.value));
 
         if let Some(value) = held {
@@ -49,9 +56,9 @@ impl Driver {
             .consulted(Pass::Lir, &unit, self.lirs.contains_key(owner), false);
 
         let layout = layout(&module);
-        let mut functions = Vec::with_capacity(ssa.len());
+        let mut functions = Vec::with_capacity(mir.len());
 
-        for body in &ssa.bodies {
+        for body in &mir.bodies {
             // A body that is not a function of the module is the body of a constant: it has no
             // ABI and nothing calls it, so there is no LIR to write.
             let Some(declared) = module
@@ -79,7 +86,7 @@ impl Driver {
                         driver.body_context(owner),
                     )
                 },
-                || lower_function(body, &ctx),
+                || lower_function(body, &ctx, lowering),
             );
 
             self.stats.ran(Pass::Lir, &unit, self.clock, started);
@@ -106,8 +113,9 @@ impl Driver {
         };
 
         self.lirs.insert(owner.clone(), LirSlot {
-            ssa,
+            mir,
             module,
+            lowering,
             value: Arc::clone(&value),
         });
 

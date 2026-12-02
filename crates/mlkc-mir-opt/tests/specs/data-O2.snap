@@ -1,0 +1,292 @@
+---
+source: crates/mlkc-mir-opt/tests/project_spec.rs
+expression: snapshot
+---
+## `project::main`
+
+`fun area`
+
+```
+fun area (entry b0)
+  params: v0: Shape
+  b0:
+    v1 = is-constructor Shape::#0 (v0)
+    branch v1 -> b4, b3
+  b1(v9):
+    return v9
+  b2:
+    unreachable
+  b3:
+    v2 = is-constructor Shape::#1 (v0)
+    branch v2 -> b5, b2
+  b4:
+    v6 = field Shape::0.#0 (v0)
+    v7 = prim int-mul(v6, v6)
+    v8 = prim int-mul(v7, 3)
+    goto b1(v8)
+  b5:
+    v3 = field Shape::1.#0 (v0)
+    v4 = field Shape::1.#1 (v0)
+    v5 = prim int-mul(v3, v4)
+    goto b1(v5)
+```
+
+`fun named`
+
+```
+fun named (entry b0)
+  params: v0: Animal
+  b0:
+    v1 = field Animal::header.#0 (v0)
+    return v1
+```
+
+`fun years`
+
+```
+fun years (entry b0)
+  params: v0: Animal
+  b0:
+    v1 = is-constructor Animal::#0 (v0)
+    branch v1 -> b4, b3
+  b1(v5):
+    return v5
+  b2:
+    unreachable
+  b3:
+    v2 = is-constructor Animal::#1 (v0)
+    branch v2 -> b5, b2
+  b4:
+    v4 = field Animal::0.#1 (v0)
+    goto b1(v4)
+  b5:
+    v3 = field Animal::1.#1 (v0)
+    goto b1(v3)
+```
+
+`fun toggle`
+
+```
+fun toggle (entry b0)
+  params: v0: Flag
+  b0:
+    v1 = is-constructor Flag::#0 (v0)
+    branch v1 -> b3, b4
+  b1(v5):
+    return v5
+  b2:
+    unreachable
+  b3:
+    v4 = data Flag::#1 ()
+    goto b1(v4)
+  b4:
+    v2 = is-constructor Flag::#1 (v0)
+    branch v2 -> b5, b2
+  b5:
+    v3 = data Flag::#0 ()
+    goto b1(v3)
+```
+
+`fun sum`
+
+```
+fun sum (entry b0)
+  params: v0: Point
+  b0:
+    v1 = field Point::0.#0 (v0)
+    v2 = field Point::0.#1 (v0)
+    v3 = prim int-add(v1, v2)
+    return v3
+```
+
+`fun diagonal`
+
+```
+fun diagonal (entry b0)
+  b0:
+    v0 = data Point::#0 (3, 4)
+    v1 = field Point::0.#0 (v0)
+    v2 = field Point::0.#1 (v0)
+    v3 = prim int-add(v1, v2)
+    return v3
+```
+
+`fun wrap`
+
+```
+fun wrap (entry b0)
+  params: v0: Int
+  b0:
+    v1 = data Wrapper::#0 (v0)
+    return v1
+```
+
+`fun unwrap`
+
+```
+fun unwrap (entry b0)
+  params: v0: Wrapper
+  b0:
+    v1 = field Wrapper::0.#0 (v0)
+    return v1
+```
+
+`fun mark`
+
+```
+fun mark (entry b0)
+  b0:
+    v0 = data Marker::#0 ()
+    return v0
+```
+
+`fun high`
+
+```
+fun high (entry b0)
+  b0:
+    v0 = data Signal::#0 ()
+    return v0
+```
+
+`fun secret`
+
+```
+fun secret (entry b0)
+  params: v0: Int
+  b0:
+    v1 = data Signal::#2 (v0)
+    return v1
+```
+
+`fun level`
+
+```
+fun level (entry b0)
+  params: v0: Signal
+  b0:
+    v1 = is-constructor Signal::#0 (v0)
+    branch v1 -> b3, b4
+  b1(v5):
+    return v5
+  b2:
+    unreachable
+  b3:
+    goto b1(0)
+  b4:
+    v2 = is-constructor Signal::#1 (v0)
+    branch v2 -> b5, b6
+  b5:
+    goto b1(1)
+  b6:
+    v3 = is-constructor Signal::#2 (v0)
+    branch v3 -> b7, b2
+  b7:
+    v4 = field Signal::2.#0 (v0)
+    goto b1(v4)
+```
+
+`fun make`
+
+```
+fun make (entry b0)
+  params: v0: String
+  b0:
+    v1 = data Email::#0 (v0)
+    return v1
+```
+
+`fun address`
+
+```
+fun address (entry b0)
+  params: v0: Email
+  b0:
+    v1 = field Email::header.#0 (v0)
+    return v1
+```
+
+`fun unwrap_email`
+
+```
+fun unwrap_email (entry b0)
+  params: v0: Email
+  b0:
+    v1 = field Email::0.#0 (v0)
+    return v1
+```
+
+`fun boxed-sum`
+
+```
+fun boxed-sum (entry b0)
+  params: v0: Int
+  b0:
+    v1 = data data#0::#0 (v0)
+    v2 = field data#0::0.#0 (v1)
+    return v2
+fun boxed-sum::unbox (entry b0)
+  params: v0: data#0
+  b0:
+    unreachable
+```
+
+`fun count-down`
+
+```
+fun count-down (entry b0)
+  params: v0: Int
+  b0:
+    v1 = data data#0::#0 ()
+    v2 = data data#0::#1 (v1)
+    v3 = data data#0::#1 (v2)
+    v4 = call fun#0(v3)
+    return v4
+fun count-down::count (entry b0)
+  params: v0: data#0
+  b0:
+    v1 = is-constructor data#0::#0 (v0)
+    branch v1 -> b3, b4
+  b1(v6):
+    return v6
+  b2:
+    unreachable
+  b3:
+    goto b1(0)
+  b4:
+    v2 = is-constructor data#0::#1 (v0)
+    branch v2 -> b5, b2
+  b5:
+    v3 = field data#0::1.#0 (v0)
+    v4 = call fun#0(v3)
+    v5 = prim int-add(1, v4)
+    goto b1(v5)
+```
+
+`fun local-show`
+
+```
+fun local-show (entry b0)
+  b0:
+    v0 = impl#0::m#0 as a value
+    v1 = dictionary Show (v0)
+    v2 = data data#0::#0 ()
+    v3 = call v0(v1, v2)
+    return v3
+fun local-show::show (entry b0)
+  params: v0: dict Show, v1: data#0
+  b0:
+    v2 = is-constructor data#0::#0 (v1)
+    branch v2 -> b3, b4
+  b1(v4):
+    return v4
+  b2:
+    unreachable
+  b3:
+    goto b1("Small")
+  b4:
+    v3 = is-constructor data#0::#1 (v1)
+    branch v3 -> b5, b2
+  b5:
+    goto b1("Large")
+```

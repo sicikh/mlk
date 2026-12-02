@@ -24,6 +24,7 @@ mlkc-lir-wasm = { path = "crates/mlkc-lir-wasm", version = "0.1.0" }
 mlkc-lower = { path = "crates/mlkc-lower", version = "0.1.0" }
 mlkc-mir = { path = "crates/mlkc-mir", version = "0.1.0" }
 mlkc-mir-build = { path = "crates/mlkc-mir-build", version = "0.1.0" }
+mlkc-mir-opt = { path = "crates/mlkc-mir-opt", version = "0.1.0" }
 mlkc-parser = { path = "crates/mlkc-parser", version = "0.1.0" }
 mlkc-parser-core = { path = "crates/mlkc-parser-core", version = "0.1.0" }
 mlkc-paths = { path = "crates/mlkc-paths", version = "0.1.0" }

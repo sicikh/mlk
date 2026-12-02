@@ -18,6 +18,7 @@
     import WatView from "#lib/components/WatView.svelte";
     import {
         loadDriver,
+        preset,
         type Cost,
         type DebugInfo,
         type Diagnostic,
@@ -25,6 +26,7 @@
         type Hir,
         type Lir,
         type Mir,
+        type Optimization,
         type OptLevel,
         type StatsRow,
         type StdFile,
@@ -159,7 +161,9 @@ pub fun main() : Unit =
      * program run under them is the program they describe.
      */
     let debug = $state<DebugInfo>("source-map");
-    let opt = $state<OptLevel>("none");
+    let opt = $state<OptLevel>("O0");
+    let enable = $state<Optimization[]>([]);
+    let disable = $state<Optimization[]>([]);
 
     /**
      * The panel a narrow screen has in front, which is the editor until asked otherwise.
@@ -866,14 +870,26 @@ pub fun main() : Unit =
      * so the values on the screen are read again. A push that changes nothing builds nothing:
      * the driver hands back whether the options moved.
      */
-    async function configure(nextDebug: DebugInfo, nextOpt: OptLevel) {
+    async function configure(
+        nextDebug: DebugInfo,
+        nextOpt: OptLevel,
+        nextEnable: Optimization[],
+        nextDisable: Optimization[],
+    ) {
         if (!driver) return;
 
         debug = nextDebug;
         opt = nextOpt;
+        enable = nextEnable;
+        disable = nextDisable;
 
         try {
-            const changed = await driver.setOptions(debug, opt);
+            const changed = await driver.setOptions(
+                debug,
+                opt,
+                enable,
+                disable,
+            );
 
             if (changed)
                 say(
@@ -885,6 +901,33 @@ pub fun main() : Unit =
         } catch (error) {
             say("error", `the driver refused the options: ${String(error)}`);
         }
+    }
+
+    /**
+     * Turns one pass on or off, leaving the rest of the preset where it was.
+     *
+     * The level is the set of the passes it enables; a pass turned off is the difference
+     * between the preset and what the host wants, and a pass turned on at a level that does
+     * not carry it is named in addition ([ADR-0042]).
+     *
+     * [adr-0042]: ../../../docs/adr/0042-optimization-pipeline.md
+     */
+    function togglePass(pass: Optimization, enabled: boolean) {
+        const wanted = new Set(
+            preset(opt).filter((it) => !disable.includes(it)),
+        );
+
+        for (const it of enable) wanted.add(it);
+
+        if (enabled) wanted.add(pass);
+        else wanted.delete(pass);
+
+        const nextEnable = [...wanted].filter(
+            (it) => !preset(opt).includes(it),
+        );
+        const nextDisable = preset(opt).filter((it) => !wanted.has(it));
+
+        void configure(debug, opt, nextEnable, nextDisable);
     }
 
     /**
@@ -1091,14 +1134,18 @@ pub fun main() : Unit =
             data-pane="files"
             class:active={view === "files"}
             aria-pressed={view === "files"}
-            onclick={() => (view = "files")}>Files</button
+            onclick={() => (view = "files")}
         >
+            Files
+        </button>
         <button
             data-pane="code"
             class:active={view === "code"}
             aria-pressed={view === "code"}
-            onclick={() => (view = "code")}>Code</button
+            onclick={() => (view = "code")}
         >
+            Code
+        </button>
         <button
             data-pane="inspector"
             class:active={view === "inspector"}
@@ -1107,17 +1154,19 @@ pub fun main() : Unit =
         >
             Inspect
             {#if diagnostics.length > 0}
-                <span class="badge" class:error={errors > 0}
-                    >{diagnostics.length}</span
-                >
+                <span class="badge" class:error={errors > 0}>
+                    {diagnostics.length}
+                </span>
             {/if}
         </button>
         <button
             data-pane="console"
             class:active={view === "console"}
             aria-pressed={view === "console"}
-            onclick={() => (view = "console")}>Console</button
+            onclick={() => (view = "console")}
         >
+            Console
+        </button>
     </nav>
 
     <aside class="files">
@@ -1158,9 +1207,9 @@ pub fun main() : Unit =
             />
         {:else}
             <p class="empty">
-                No buffer is open. Pick one in Files, or make one with <code
-                    >+</code
-                >.
+                No buffer is open. Pick one in Files, or make one with <code>
+                    +
+                </code>.
             </p>
         {/if}
     </main>
@@ -1240,18 +1289,24 @@ pub fun main() : Unit =
                 <button
                     data-tab="cst"
                     class:active={tab === "cst"}
-                    onclick={() => show("cst")}>CST</button
+                    onclick={() => show("cst")}
                 >
+                    CST
+                </button>
                 <button
                     data-tab="ast"
                     class:active={tab === "ast"}
-                    onclick={() => show("ast")}>AST</button
+                    onclick={() => show("ast")}
                 >
+                    AST
+                </button>
                 <button
                     data-tab="hir"
                     class:active={tab === "hir"}
-                    onclick={() => show("hir")}>HIR</button
+                    onclick={() => show("hir")}
                 >
+                    HIR
+                </button>
                 <button
                     data-tab="tc"
                     class:active={tab === "tc"}
@@ -1265,28 +1320,38 @@ pub fun main() : Unit =
                 <button
                     data-tab="mir"
                     class:active={tab === "mir"}
-                    onclick={() => show("mir")}>MIR/CFG</button
+                    onclick={() => show("mir")}
                 >
+                    MIR/CFG
+                </button>
                 <button
                     data-tab="mir-ssa"
                     class:active={tab === "mir-ssa"}
-                    onclick={() => show("mir-ssa")}>MIR/SSA</button
+                    onclick={() => show("mir-ssa")}
                 >
+                    MIR/SSA
+                </button>
                 <button
                     data-tab="lir"
                     class:active={tab === "lir"}
-                    onclick={() => show("lir")}>LIR</button
+                    onclick={() => show("lir")}
                 >
+                    LIR
+                </button>
                 <button
                     data-tab="wat"
                     class:active={tab === "wat"}
-                    onclick={() => show("wat")}>WAT</button
+                    onclick={() => show("wat")}
                 >
+                    WAT
+                </button>
                 <button
                     data-tab="stats"
                     class:active={tab === "stats"}
-                    onclick={() => show("stats")}>Stats</button
+                    onclick={() => show("stats")}
                 >
+                    Stats
+                </button>
             </nav>
 
             {#if stagesStart}
@@ -1304,8 +1369,11 @@ pub fun main() : Unit =
                 <ConfigView
                     {debug}
                     {opt}
-                    onDebug={(next) => configure(next, opt)}
-                    onOpt={(next) => configure(debug, next)}
+                    {enable}
+                    {disable}
+                    onDebug={(next) => configure(next, opt, enable, disable)}
+                    onOpt={(next) => configure(debug, next, enable, disable)}
+                    onPass={togglePass}
                 />
             {:else if !reading}
                 <p class="empty">Waiting for a parse.</p>

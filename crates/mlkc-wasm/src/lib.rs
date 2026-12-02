@@ -27,7 +27,8 @@ use std::sync::Arc;
 
 use mlkc_codegen_wasm::{Sources, compile_module};
 use mlkc_driver::{
-    DebugInfo, Driver, LinkPlan, Lowered, Manifest, OptLevel, Options, Parse, codegen_diagnostic,
+    DebugInfo, Driver, LinkPlan, Lowered, Manifest, OptLevel, Optimization, Optimizations, Options,
+    Parse, codegen_diagnostic,
 };
 use mlkc_hir_def::{ItemLoc, ItemLocLike, ModuleId, Name, ProjectData, ProjectId, dump};
 use mlkc_hir_ty::Ty;
@@ -146,22 +147,33 @@ impl WasmDriver {
         PROJECT.to_owned()
     }
 
-    /// Configures the pipeline: what debug information a module carries, and how hard the
-    /// passes optimize ([ADR-0025]).
+    /// Configures the pipeline: what debug information a module carries, how hard the passes
+    /// optimize, and which passes a host adds or removes ([ADR-0025], [ADR-0042]).
     ///
     /// The formats cross the boundary as the words a host writes: `none`, `source-map`,
-    /// `dwarf-lines`, and `dwarf-full` for the debug information of a module; `none` and
-    /// `full` for the optimization. Returns whether the options changed, which is what tells
-    /// a host to read what depends on them again.
+    /// `dwarf-lines`, and `dwarf-full` for the debug information of a module; `O0`, `O1`, `O2`,
+    /// and `O3` for the level (the words `none` and `full` are the levels `O0` and `O3`).
+    /// `enable` and `disable` are comma-separated pass names of [ADR-0042]: a name in `enable`
+    /// turns a pass on in addition to the level's set, and a name in `disable` turns one off.
+    /// Returns whether the options changed, which is what tells a host to read what depends on
+    /// them again.
     ///
     /// [adr-0025]: ../../docs/adr/0025-debug-information-formats.md
+    /// [adr-0042]: ../../docs/adr/0042-optimization-pipeline.md
     ///
     /// # Errors
     ///
     /// Throws when `debug` is not `none`, `source-map`, `dwarf-lines`, or `dwarf-full`,
-    /// or when `opt` is not `none` or `full`.
+    /// when `opt` is not `O0`, `O1`, `O2`, or `O3` (or `none`/`full`),
+    /// or when a pass name is not one the pipeline has.
     #[wasm_bindgen(js_name = setOptions)]
-    pub fn set_options(&mut self, debug: &str, opt: &str) -> Result<bool, JsValue> {
+    pub fn set_options(
+        &mut self,
+        debug: &str,
+        opt: &str,
+        enable: &str,
+        disable: &str,
+    ) -> Result<bool, JsValue> {
         let debug = match debug {
             "none" => DebugInfo::None,
             "source-map" => DebugInfo::SourceMap,
@@ -169,17 +181,17 @@ impl WasmDriver {
             "dwarf-full" => DebugInfo::DwarfFull,
             other => return Err(failure(&format!("no debug option is called `{other}`"))),
         };
-        let opt = match opt {
-            "none" => OptLevel::None,
-            "full" => OptLevel::Full,
-            other => {
-                return Err(failure(&format!(
-                    "no optimization level is called `{other}`"
-                )));
-            },
-        };
+        let opt = OptLevel::parse(opt)
+            .ok_or_else(|| failure(&format!("no optimization level is called `{opt}`")))?;
+        let enable = passes(enable)?;
+        let disable = passes(disable)?;
 
-        Ok(self.driver.set_options(Options { debug, opt }))
+        Ok(self.driver.set_options(Options {
+            debug,
+            opt,
+            enable,
+            disable,
+        }))
     }
 
     /// Feeds the text of a file into the driver; `null` or `undefined` means the file is gone.
@@ -2265,6 +2277,24 @@ fn failure(message: &str) -> JsValue {
     JsValue::from_str(message)
 }
 
+/// The passes a comma-separated list names, as the options hold them.
+fn passes(names: &str) -> Result<Optimizations, JsValue> {
+    let mut set = Optimizations::empty();
+
+    for name in names
+        .split(',')
+        .map(str::trim)
+        .filter(|name| !name.is_empty())
+    {
+        let optimization = Optimization::parse(name)
+            .ok_or_else(|| failure(&format!("no optimization pass is called `{name}`")))?;
+
+        set = set.with(optimization);
+    }
+
+    Ok(set)
+}
+
 /// Hands a value to a JavaScript host the way a host reads it.
 ///
 /// The trees of the syntax are maps, and a host reads a map as an object, not as a `Map`;
@@ -3572,6 +3602,117 @@ mod tests {
     }
 
     #[test]
+    fn a_level_changes_what_the_module_is() {
+        let mut driver = WasmDriver::new();
+        driver.register_library();
+        driver.set_text(
+            "/main.mlk",
+            Some(
+                "fun helper(x : Int) : Int = x + 1\n\n#[entry]\npub fun main() : Unit =\n    \
+                 print-int(helper(41))\n"
+                    .to_owned(),
+            ),
+        );
+
+        let o0 = driver
+            .wat_of("/main.mlk")
+            .expect("the file to be read")
+            .expect("the module to compile");
+
+        assert!(o0.text.contains("call $helper"), "{}", o0.text);
+
+        assert!(
+            driver
+                .set_options("source-map", "O2", "", "")
+                .expect("the options to be known"),
+            "the level to change the options",
+        );
+
+        let o2 = driver
+            .wat_of("/main.mlk")
+            .expect("the file to be read")
+            .expect("the module to compile");
+
+        assert!(
+            !o2.text.contains("call $helper"),
+            "the level to inline the helper: {}",
+            o2.text,
+        );
+    }
+
+    #[test]
+    fn the_starter_program_inlines_at_o2() {
+        let mut driver = WasmDriver::new();
+        driver.register_library();
+        driver.set_text(
+            "/main.mlk",
+            Some(
+                "fun fib(n : Int) : Int =\n    fib-aux(n, 0, 1)\n\nfun fib-aux(n : Int, a : Int, b : Int) : Int =\n    if n == 0 then\n        a\n    else\n        fib-aux(n - 1, b, a + b)\n\n#[entry]\npub fun main() : Unit =\n    print-int(fib(5))\n"
+                    .to_owned(),
+            ),
+        );
+
+        let o0 = driver
+            .wat_of("/main.mlk")
+            .expect("the file to be read")
+            .expect("the module to compile");
+
+        assert!(o0.text.contains("call $fib"), "{}", o0.text);
+
+        assert!(
+            driver
+                .set_options("source-map", "O2", "", "")
+                .expect("the options to be known"),
+            "the level to change the options",
+        );
+
+        let o2 = driver
+            .wat_of("/main.mlk")
+            .expect("the file to be read")
+            .expect("the module to compile");
+
+        assert!(!o2.text.contains("call $fib "), "{}", o2.text);
+        assert!(o2.text.contains("call $fib-aux"), "{}", o2.text);
+    }
+
+    #[test]
+    fn the_starter_program_leaves_no_copies_at_o3() {
+        let mut driver = WasmDriver::new();
+        driver.register_library();
+        driver.set_text(
+            "/main.mlk",
+            Some(
+                "fun fib(n : Int) : Int =\n    fib-aux(n, 0, 1)\n\nfun fib-aux(n : Int, a : Int, b : Int) : Int =\n    if n == 0 then\n        a\n    else\n        fib-aux(n - 1, b, a + b)\n\n#[entry]\npub fun main() : Unit =\n    print-int(fib(5))\n"
+                    .to_owned(),
+            ),
+        );
+
+        assert!(
+            driver
+                .set_options("source-map", "O3", "", "")
+                .expect("the options to be known"),
+            "the level to change the options",
+        );
+
+        let wat = driver
+            .wat_of("/main.mlk")
+            .expect("the file to be read")
+            .expect("the module to compile");
+
+        // The inliner unfolds the recursion up to the budget, and the folding turns the calls
+        // into the constant the program computes; the copies the inlining left between the
+        // blocks are merged away, so the entry point reads no local at all.
+        let main = wat
+            .text
+            .split("(func $main (")
+            .nth(1)
+            .unwrap_or_else(|| panic!("the module to hold `main`: {}", wat.text));
+
+        assert!(main.contains("call $print-int"), "{main}");
+        assert!(!main.contains("local."), "the copies to be gone: {main}");
+    }
+
+    #[test]
     fn a_buffer_that_does_not_check_has_no_wat() {
         let mut driver = WasmDriver::new();
         driver.register_library();
@@ -3596,7 +3737,7 @@ mod tests {
         let mut driver = WasmDriver::new();
         driver.register_library();
         driver
-            .set_options("source-map", "none")
+            .set_options("source-map", "none", "", "")
             .expect("the options to be known");
         driver.set_text(
             "/main.mlk",

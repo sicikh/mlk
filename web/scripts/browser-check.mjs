@@ -466,10 +466,12 @@ const STEPS = {
 
     config: `const debug = document.querySelector('[data-debug]');
 		const opt = document.querySelector('[data-opt]');
+		const passes = document.querySelectorAll('[data-pass]').length;
 		return JSON.stringify({
 			debug: debug?.value ?? '',
 			opt: opt?.value ?? '',
-			options: debug ? [...debug.options].map((it) => it.value).join(' ') : ''
+			options: debug ? [...debug.options].map((it) => it.value).join(' ') : '',
+			passes
 		})`,
 
     // The debug option decides what a module carries: the source map of a browser, the tables
@@ -488,6 +490,28 @@ const STEPS = {
     debugNone: `const select = document.querySelector('[data-debug]');
 		select.value = 'none';
 		select.dispatchEvent(new Event('change', { bubbles: true }));
+		return true`,
+
+    // One level of the optimizer, picked the way a person picks it: the driver rebuilds the
+    // module under it, and the WAT of the module is what the level made of it ([ADR-0042]).
+    //
+    // [adr-0042]: ../../../docs/adr/0042-optimization-pipeline.md
+    optO2: `const select = document.querySelector('[data-opt]');
+		select.value = 'O2';
+		select.dispatchEvent(new Event('change', { bubbles: true }));
+		return true`,
+
+    optO0: `const select = document.querySelector('[data-opt]');
+		select.value = 'O0';
+		select.dispatchEvent(new Event('change', { bubbles: true }));
+		return true`,
+
+    // One pass turned on or off at the level that governs it: the rest of the preset stands,
+    // and the module is rebuilt under the difference ([ADR-0042]).
+    //
+    // [adr-0042]: ../../../docs/adr/0042-optimization-pipeline.md
+    toggleInline: `const box = document.querySelector('[data-pass="inline"]');
+		box.click();
 		return true`,
 
     watSections: `const head = inspector().querySelector('[data-wat-sections]');
@@ -1067,6 +1091,32 @@ const WAITS = {
         test: `return document.querySelector('[data-debug]') !== null &&
 		document.querySelector('[data-opt]') !== null`,
     },
+    // The module built at O2: `fib` is inlined into `main` and, called from nowhere now, its
+    // body is emptied. The view is a viewport, so the top of the module is what shows it.
+    optimized: {
+        what: "the module built at O2",
+        test: `const view = inspector().querySelector('[data-wat]');
+		const content = text(view?.querySelector('.cm-content'));
+		return content.length > 0 && /\\(func \\$fib .*unreachable/.test(content)`,
+    },
+    // The same module with `inline` turned off: the rest of the preset stands, so `fib` keeps a
+    // body and calls `fib-aux` again, and no function is emptied.
+    inliningOff: {
+        what: "the module built without inlining",
+        test: `const view = inspector().querySelector('[data-wat]');
+		const content = text(view?.querySelector('.cm-content'));
+		return content.includes('call $fib-aux') && !content.includes('unreachable')`,
+    },
+    optionsPushed: {
+        what: "the options the pipeline was given",
+        test: `const lines = [...document.querySelectorAll('[data-panel=console] .line')];
+		return lines.some((it) => text(it).includes('O2 optimization'))`,
+    },
+    optionsO0: {
+        what: "the options the pipeline was given",
+        test: `const lines = [...document.querySelectorAll('[data-panel=console] .line')];
+		return lines.some((it) => text(it).includes('O0 optimization'))`,
+    },
     ran: {
         what: "the program to run",
         test: `const lines = [...document.querySelectorAll('[data-panel=console] .line')];
@@ -1259,6 +1309,34 @@ const RUN = [
     [null, STEPS.showWat],
     ["mapWat", STEPS.watSections, WAITS.debugMap],
 
+    // The level of the optimizer is a property of the driver as well: a change of it rebuilds
+    // the module, and the WAT a person reads is what the passes made of the program. The call
+    // of `fib` is inlined into `main`, and the emptied `fib` is left in place of its body
+    // ([ADR-0042]).
+    //
+    // [adr-0042]: ../../../docs/adr/0042-optimization-pipeline.md
+    [null, STEPS.showConfig],
+    [null, STEPS.optO2],
+    // The options cross the boundary before the module is rebuilt: the console says what the
+    // pipeline was given, and the wait holds the next step until it did.
+    [null, STEPS.config, WAITS.optionsPushed],
+    [null, STEPS.showWat],
+    ["optimizedWat", STEPS.wat, WAITS.optimized],
+
+    // A pass turned off at the level that enables it: the rest of the preset stands, and the
+    // module is rebuilt under the difference, so `fib` is a body of its own again.
+    [null, STEPS.showConfig],
+    [null, STEPS.toggleInline],
+    [null, STEPS.showWat],
+    ["toggledWat", STEPS.wat, WAITS.inliningOff],
+
+    // The pass back on: the level's preset is what it was, and the module after this look is
+    // again the one built at -O2, which is the state the steps after this one read.
+    [null, STEPS.showConfig],
+    [null, STEPS.toggleInline],
+    [null, STEPS.showWat],
+    [null, STEPS.wat, WAITS.optimized],
+
     // And the program itself: the modules are instantiated in the order the link stage gives
     // them, and the `#[entry]` is called. A run of a browser is under the map, which is where
     // the option stands; what `fib(5)` prints is what the program console holds.
@@ -1323,6 +1401,12 @@ const RUN = [
             },
         },
     ],
+
+    // The forms the tabs below read are the unoptimized ones: a lambda is the `ref.func`, the
+    // `struct.new`, and the `call-ref` of its closure before the passes take the closure apart.
+    [null, STEPS.showConfig],
+    [null, STEPS.optO0],
+    [null, STEPS.config, WAITS.optionsO0],
 
     // A body with a choice in it: the CFG form reads the block that branches and the blocks the
     // arms meet in, and the SSA form gives the value the arms agree on a parameter of the block
@@ -1774,6 +1858,8 @@ const allOf = (...matchers) =>
  * @property {Sections} dwarfWat
  * @property {Sections} bareWat
  * @property {Sections} mapWat
+ * @property {Wat} optimizedWat
+ * @property {Wat} toggledWat
  * @property {Ran} ran
  * @property {string} zip
  * @property {Built} built
@@ -2392,8 +2478,9 @@ const CHECKS = [
         (page) => page.config,
         {
             debug: "source-map",
-            opt: "none",
+            opt: "O0",
             options: "none source-map dwarf-lines dwarf-full",
+            passes: 11,
         },
     ],
     [
@@ -2424,6 +2511,35 @@ const CHECKS = [
                 none("a .debug section", (it) => it.startsWith(".debug")),
             ),
         },
+    ],
+    [
+        // The level of the optimizer is a property of the driver as well: a change of it
+        // rebuilds the module, and the WAT a person reads is what the passes made of the
+        // program. The call of `fib` is inlined into `main`, and the emptied `fib` stands where
+        // its body was ([ADR-0042]).
+        //
+        // [adr-0042]: ../../../docs/adr/0042-optimization-pipeline.md
+        "the optimization level decides what the module is",
+        (page) => ({
+            changed: page.optimizedWat.text !== page.watAgain.text,
+            module: page.optimizedWat.text.includes("(module"),
+            emptied: /\(func \$fib .*unreachable/.test(page.optimizedWat.text),
+        }),
+        { changed: true, module: true, emptied: true },
+    ],
+    [
+        // A pass turned off at the level that enables it leaves the rest of the preset: with
+        // `inline` off at -O2, `fib` is called again and its body is a call of `fib-aux`, and
+        // no function is emptied ([ADR-0042]).
+        //
+        // [adr-0042]: ../../../docs/adr/0042-optimization-pipeline.md
+        "a pass turned off at a level leaves the rest of it",
+        (page) => ({
+            changed: page.toggledWat.text !== page.optimizedWat.text,
+            calls: page.toggledWat.text.includes("call $fib-aux"),
+            body: !page.toggledWat.text.includes("unreachable"),
+        }),
+        { changed: true, calls: true, body: true },
     ],
     [
         // The format is painted: an instruction is the accent of a keyword, a value type

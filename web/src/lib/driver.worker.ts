@@ -98,7 +98,12 @@ function answer(
 ): unknown {
     switch (request.kind) {
         case "setOptions":
-            return driver.setOptions(request.debug, request.opt);
+            return driver.setOptions(
+                request.debug,
+                request.opt,
+                request.enable.join(","),
+                request.disable.join(","),
+            );
         case "useStd":
             return driver.useStd();
         case "project":

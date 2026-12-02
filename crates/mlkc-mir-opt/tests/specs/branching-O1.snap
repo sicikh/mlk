@@ -1,0 +1,159 @@
+---
+source: crates/mlkc-mir-opt/tests/project_spec.rs
+expression: snapshot
+---
+## `project::main`
+
+`fun pick`
+
+```
+fun pick (entry b0)
+  params: v0: Bool
+  b0:
+    branch v0 -> b1, b2
+  b1:
+    goto b3(1)
+  b2:
+    goto b3(2)
+  b3(v1):
+    return v1
+```
+
+`fun ordered`
+
+```
+fun ordered (entry b0)
+  params: v0: Bool, v1: Bool
+  b0:
+    branch v0 -> b1, b2
+  b1:
+    goto b5(1)
+  b2:
+    branch v1 -> b3, b4
+  b3:
+    goto b5(2)
+  b4:
+    goto b5(3)
+  b5(v2):
+    return v2
+```
+
+`fun where_a_value_belongs`
+
+```
+fun where_a_value_belongs (entry b0)
+  params: v0: Bool
+  b0:
+    branch v0 -> b1, b2
+  b1:
+    goto b3(1)
+  b2:
+    goto b3(2)
+  b3(v1):
+    v2 = prim int-add(v1, 3)
+    return v2
+```
+
+`fun through_a_let`
+
+```
+fun through_a_let (entry b0)
+  params: v0: Bool
+  b0:
+    branch v0 -> b1, b2
+  b1:
+    goto b3(1)
+  b2:
+    goto b3(2)
+  b3(v1):
+    v2 = prim int-add(v1, 3)
+    return v2
+```
+
+`fun log`
+
+```
+fun log (entry b0)
+  params: v0: Bool
+  b0:
+    branch v0 -> b1, b2
+  b1:
+    v1 = call fun log(v0)
+    goto b3(v1)
+  b2:
+    goto b3(unit)
+  b3(v2):
+    return v2
+```
+
+`fun log_ordered`
+
+```
+fun log_ordered (entry b0)
+  params: v0: Bool, v1: Bool
+  b0:
+    branch v0 -> b1, b2
+  b1:
+    v3 = call fun log(v0)
+    goto b5(v3)
+  b2:
+    branch v1 -> b3, b4
+  b3:
+    v2 = call fun log(v1)
+    goto b5(v2)
+  b4:
+    goto b5(unit)
+  b5(v4):
+    return v4
+```
+
+`fun choose`
+
+```
+fun choose (entry b0)
+  params: v0: Int
+  b0:
+    v1 = prim int-eq(v0, 0)
+    branch v1 -> b2, b3
+  b1(v3):
+    return v3
+  b2:
+    goto b1(1)
+  b3:
+    v2 = prim int-eq(v0, 1)
+    branch v2 -> b4, b5
+  b4:
+    goto b1(2)
+  b5:
+    goto b1(3)
+```
+
+`fun choose_bool`
+
+```
+fun choose_bool (entry b0)
+  params: v0: Bool
+  b0:
+    v1 = prim bool-eq(v0, true)
+    branch v1 -> b3, b4
+  b1(v3):
+    return v3
+  b2:
+    unreachable
+  b3:
+    goto b1(1)
+  b4:
+    v2 = prim bool-eq(v0, false)
+    branch v2 -> b5, b2
+  b5:
+    goto b1(2)
+```
+
+`fun echo`
+
+```
+fun echo (entry b0)
+  params: v0: Int
+  b0:
+    return v0
+```

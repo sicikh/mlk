@@ -101,10 +101,18 @@ pub enum Pass {
     Mir,
     /// The MIR of one body, in the SSA form.
     Ssa,
+    /// The SSA form of one body with the enabled MIR passes applied ([ADR-0042]).
+    ///
+    /// [adr-0042]: ../../docs/adr/0042-optimization-pipeline.md
+    MirOpt,
     /// The module of one module: its functions, and the functions they call ([ADR-0021]).
     ///
     /// [adr-0021]: ../../docs/adr/0021-translation-units.md
     MirModule,
+    /// The Thin-LTO phase of one module: purity, inlining, and reachability ([ADR-0042]).
+    ///
+    /// [adr-0042]: ../../docs/adr/0042-optimization-pipeline.md
+    ThinLto,
     /// The LIR of one body: the target's instructions in SSA form ([ADR-0022]).
     ///
     /// [adr-0022]: ../../docs/adr/0022-wasm-lir.md
@@ -115,7 +123,7 @@ pub enum Pass {
 
 impl Pass {
     /// Every pass, in the order a module is read in.
-    pub const ALL: [Pass; 21] = [
+    pub const ALL: [Pass; 23] = [
         Pass::Parse,
         Pass::Lower,
         Pass::LineIndex,
@@ -134,7 +142,9 @@ impl Pass {
         Pass::Check,
         Pass::Mir,
         Pass::Ssa,
+        Pass::MirOpt,
         Pass::MirModule,
+        Pass::ThinLto,
         Pass::Lir,
         Pass::Link,
     ];
@@ -160,7 +170,9 @@ impl Pass {
             Pass::Check => "check",
             Pass::Mir => "mir",
             Pass::Ssa => "ssa",
+            Pass::MirOpt => "mir_opt",
             Pass::MirModule => "mir_module",
+            Pass::ThinLto => "thin_lto",
             Pass::Lir => "lir",
             Pass::Link => "link",
         }
@@ -390,13 +402,15 @@ mod tests {
                 | Pass::Check
                 | Pass::Mir
                 | Pass::Ssa
+                | Pass::MirOpt
                 | Pass::MirModule
+                | Pass::ThinLto
                 | Pass::Lir
                 | Pass::Link => (),
             }
         }
 
-        assert_eq!(Pass::ALL.len(), 21);
+        assert_eq!(Pass::ALL.len(), 23);
     }
 
     /// A name is what a table and a log read a pass by, and two passes share none.

@@ -67,6 +67,14 @@ SCOPE
     value: fun read-index in module #3 (public)
   boxed-index
     value: fun boxed-index in module #3 (public)
+  Result
+    ty: data Result in module #3 (public)
+  fmap-over
+    value: fun fmap-over in module #3 (public)
+  fmap-result
+    value: fun fmap-result in module #3 (public)
+  fmap-result-identity
+    value: fun fmap-result-identity in module #3 (public)
   Int
     ty: data Int in module #0 (private)
   Unit

@@ -2,6 +2,137 @@
 source: crates/mlkc-typeck/tests/project_spec.rs
 expression: snapshot
 ---
+## `project::functors`
+
+### Type Surface
+
+```
+MODULE TYPES
+  fun fmap-over: ('0['1], ('1) -> '2) -> '0['2]
+  fun fmap-ambiguous: (Result[Int, String]) -> Result[Int, String]
+  fun fmap-mismatch: (Result[Int, String]) -> Result[Int, String]
+  fun fold-over: ('0['1], ('1) -> '2) -> '0['2]
+  fun fold-unsatisfied: (Result[Int, String]) -> Result[Int, String]
+  data Result = Ok(_: '0) | Err(_: '1)
+  class Functor
+    parameter: Type -> Type
+    member fmap: ('0['0], ('0) -> '1) -> '0['1]
+  class Folding
+    parameter: Type -> Type
+    member fold: ('0['0], ('0) -> '1) -> '0['1]
+  impl functor-result-ok: Functor[fn[#0 : Type] => Result[#0, String]]
+  impl functor-result-err: Functor[Result[Int]]
+```
+
+### Checked Bodies
+
+`member impl functor-result-ok::fmap`
+
+```
+CHECKED BODY
+  expr #0: Result['0, String]
+  expr #1: ('1) -> Result['1, String]
+  expr #2: ('0) -> '1
+  expr #3: '0
+  expr #4: '1
+  expr #5: Result['1, String]
+  expr #6: (String) -> Result['1, String]
+  expr #7: String
+  expr #8: Result['1, String]
+  expr #9: Result['1, String]
+  pat #0: Result['0, String]
+  pat #1: ('0) -> '1
+  pat #2: '0
+  pat #3: Result['0, String]
+  pat #4: String
+  pat #5: Result['0, String]
+```
+
+`member impl functor-result-err::fmap`
+
+```
+CHECKED BODY
+  expr #0: Result[Int, '0]
+  expr #1: (Int) -> Result[Int, '1]
+  expr #2: Int
+  expr #3: Result[Int, '1]
+  expr #4: ('1) -> Result[Int, '1]
+  expr #5: ('0) -> '1
+  expr #6: '0
+  expr #7: '1
+  expr #8: Result[Int, '1]
+  expr #9: Result[Int, '1]
+  pat #0: Result[Int, '0]
+  pat #1: ('0) -> '1
+  pat #2: Int
+  pat #3: Result[Int, '0]
+  pat #4: '0
+  pat #5: Result[Int, '0]
+```
+
+`fun fmap-over`
+
+```
+CHECKED BODY
+  expr #0: ('0['1], ('1) -> '2) -> '0['2]
+  expr #1: '0['1]
+  expr #2: ('1) -> '2
+  expr #3: '0['2]
+  pat #0: '0['1]
+  pat #1: ('1) -> '2
+```
+
+`fun fmap-ambiguous`
+
+```
+CHECKED BODY
+  expr #0: ({error}[{error}], ({error}) -> {error}) -> {error}[{error}]
+  expr #1: {error}[{error}]
+  expr #2: {error}
+  expr #3: ({error}) -> {error}
+  expr #4: Result[Int, String]
+  pat #0: Result[Int, String]
+  pat #1: {error}
+```
+
+`fun fmap-mismatch`
+
+```
+CHECKED BODY
+  expr #0: ({error}[Bool], (Bool) -> Bool) -> {error}[Bool]
+  expr #1: {error}[Bool]
+  expr #2: Bool
+  expr #3: (Bool) -> Bool
+  expr #4: Result[Int, String]
+  pat #0: Result[Int, String]
+  pat #1: Bool
+```
+
+`fun fold-over`
+
+```
+CHECKED BODY
+  expr #0: ('0['1], ('1) -> '2) -> '0['2]
+  expr #1: '0['1]
+  expr #2: ('1) -> '2
+  expr #3: '0['2]
+  pat #0: '0['1]
+  pat #1: ('1) -> '2
+```
+
+`fun fold-unsatisfied`
+
+```
+CHECKED BODY
+  expr #0: ({error}[{error}], ({error}) -> {error}) -> {error}[{error}]
+  expr #1: {error}[{error}]
+  expr #2: {error}
+  expr #3: ({error}) -> {error}
+  expr #4: Result[Int, String]
+  pat #0: Result[Int, String]
+  pat #1: {error}
+```
+
 ## `project::main`
 
 ### Type Surface
@@ -102,4 +233,61 @@ MODULE TYPES
 CHECKED BODY
   expr #0: String
   pat #0: Shape
+```
+
+## `project::strict`
+
+### Type Surface
+
+```
+MODULE TYPES
+  fun first-over: ('0['1]) -> Unit
+  fun first-result: (Result[Int, String]) -> Bool
+  data Result = Ok(_: '0) | Err(_: '1)
+  class Container
+    parameter: Type -> Type
+    assoc Element
+    member first: ('0['0]) -> Container::Element['0]
+  impl container-result: Container[fn[#0 : Type] => Result[#0, String]]
+    equation Element = Int
+```
+
+### Checked Bodies
+
+`member impl container-result::first`
+
+```
+CHECKED BODY
+  expr #0: Int
+  pat #0: Result['0, String]
+```
+
+`fun first-over`
+
+```
+CHECKED BODY
+  expr #0: Bool
+  expr #1: ('0['1]) -> Container::Element['0]
+  expr #2: '0['1]
+  expr #3: Container::Element['0]
+  expr #4: ('0['1]) -> Unit
+  expr #5: '0['1]
+  expr #6: Unit
+  expr #7: Unit
+  expr #8: Unit
+  pat #0: '0['1]
+  pat #1: Container::Element['0]
+```
+
+`fun first-result`
+
+```
+CHECKED BODY
+  expr #0: ({error}[{error}]) -> Unit
+  expr #1: {error}[{error}]
+  expr #2: Unit
+  expr #3: Bool
+  expr #4: Bool
+  pat #0: Result[Int, String]
+  pat #1: Unit
 ```

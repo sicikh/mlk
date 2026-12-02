@@ -77,6 +77,10 @@ pub(crate) struct Solver<'a> {
     assumptions: &'a [ClassApplication],
     /// The impls declared in the `local` blocks the body is inside, the innermost last.
     locals: &'a [LocalImplApplication],
+    /// Whether only the closed set of public searched impls is consulted ([ADR-0037] §7.3).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    closed: bool,
 }
 
 /// An impl declared in a `local` block, as the search reads it ([ADR-0037]).
@@ -114,7 +118,21 @@ impl<'a> Solver<'a> {
             module,
             assumptions,
             locals: &[],
+            closed: false,
         }
+    }
+
+    /// The solver that consults only the closed set of public searched impls.
+    ///
+    /// This is the search that guides a split: assumptions, local impls, and the private impls
+    /// of the module are nearer than the closed set, and they do not decide one ([ADR-0037]
+    /// §7.3).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    pub(crate) fn closed_only(mut self) -> Self {
+        self.closed = true;
+
+        self
     }
 
     /// The solver with the local impls of the scopes the use is inside ([ADR-0036]).
@@ -147,8 +165,12 @@ impl<'a> Solver<'a> {
         }
 
         // A constraint of the enclosing function is a dictionary the caller supplies; it is
-        // nearer than any impl, and it is chosen by name.
-        if let Some(index) = self.assumptions.iter().position(|given| given == goal) {
+        // nearer than any impl, and it is chosen by name. A split is not guided by one.
+        //
+        // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+        if !self.closed
+            && let Some(index) = self.assumptions.iter().position(|given| given == goal)
+        {
             return GoalResult::Solved(Evidence::Assumption(index));
         }
 
@@ -158,19 +180,22 @@ impl<'a> Solver<'a> {
         // value and has nothing left to discharge.
         //
         // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
-        let locals: Vec<&LocalImplApplication> = self
-            .locals
-            .iter()
-            .filter(|local| {
-                local.head.class() == goal.class()
-                    && match_arguments(
-                        local.head.args(),
-                        goal.args(),
-                        PatternOwner::Local(local.implementation),
-                    )
-                    .is_some()
-            })
-            .collect();
+        let locals: Vec<&LocalImplApplication> = if self.closed {
+            Vec::new()
+        } else {
+            self.locals
+                .iter()
+                .filter(|local| {
+                    local.head.class() == goal.class()
+                        && match_arguments(
+                            local.head.args(),
+                            goal.args(),
+                            PatternOwner::Local(local.implementation),
+                        )
+                        .is_some()
+                })
+                .collect()
+        };
 
         match locals.as_slice() {
             [] => {},
@@ -196,7 +221,11 @@ impl<'a> Solver<'a> {
         //
         // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
         let mut layer = {
-            let private = self.candidates(goal, visiting, true);
+            let private = if self.closed {
+                Layer::default()
+            } else {
+                self.candidates(goal, visiting, true)
+            };
 
             if private.matched > 0 {
                 private
@@ -371,6 +400,7 @@ impl<'a> Solver<'a> {
                         module: entity.module,
                         assumptions: &assumptions,
                         locals: &[],
+                        closed: self.closed,
                     };
 
                     for superclass in class_shape.superclasses() {

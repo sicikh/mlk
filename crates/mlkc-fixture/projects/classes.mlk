@@ -196,3 +196,36 @@ pub fun boxed-index(value: String): String =
         end
     in
         read-index{index-box}(Box(value))
+
+// A flexible application is left to the end of the body: its split is enumerated from the
+// equation, the rest of the body drops the splits it already excluded, and the impl tables
+// choose among what is left ([ADR-0037] §7.3).
+//
+// [adr-0037]: ../../../../docs/adr/0037-goal-resolution-and-dictionaries.md
+pub class Functor[F : Type -> Type] =
+    fun fmap[a, b](values: F[a], f: a -> b): F[b]
+end
+
+pub data Result[ok, err] = Ok(ok) | Err(err)
+
+pub impl functor-result-ok : Functor[fn[t] => Result[t, String]] =
+    fun fmap[a, b](values: Result[a, String], f: a -> b): Result[b, String] =
+        match values with
+        | Result::Ok(ok) => Result::Ok(f(ok))
+        | Result::Err(err) => Result::Err(err)
+        end
+end
+
+pub fun fmap-over[F : Type -> Type, a, b]{functor : Functor[F]}(
+    values: F[a], f: a -> b
+): F[b] = functor::fmap(values, f)
+
+// `a` is fixed by the function the call writes, so exactly one split agrees with the rest of
+// the body: the one that maps the `ok` parameter.
+pub fun fmap-result(value: Result[Int, String]): Result[Bool, String] =
+    fmap-over(value, fn(x: Int) => x > 0)
+
+// The identity function fixes neither argument of `Result`, so both splits survive the body,
+// and the one impl there is decides between them: the `ok` parameter again.
+pub fun fmap-result-identity(value: Result[Int, String]): Result[Int, String] =
+    fmap-over(value, fn(x) => x)

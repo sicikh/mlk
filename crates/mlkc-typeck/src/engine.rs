@@ -65,7 +65,7 @@ pub(crate) enum InferTy {
 impl InferTy {
     /// An application, with a data type's own argument list kept flat and a ground argument
     /// list applied to a constructor the check carries.
-    fn app(fun: Self, args: Vec<Self>) -> Self {
+    pub(crate) fn app(fun: Self, args: Vec<Self>) -> Self {
         if args.is_empty() {
             return fun;
         }
@@ -223,6 +223,26 @@ struct Var {
     binding: Option<InferTy>,
 }
 
+/// An equation `fun[applied] = adt[adt_args]` whose split is not decided ([ADR-0037] §7.3).
+///
+/// A variable applied to fewer arguments than the data type takes may become the constructor
+/// applied to a prefix of the arguments, or a type lambda over any other choice of positions.
+/// The equation is left for the end of the body, where the rest of the check has fixed as much
+/// of it as it is going to ([`crate::check::Checker::resolve_splits`]).
+///
+/// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+#[derive(Debug, Clone)]
+pub(crate) struct FlexibleSplit {
+    /// The variable the application is of.
+    pub(crate) fun: VarId,
+    /// The arguments the variable is applied to.
+    pub(crate) applied: Vec<InferTy>,
+    /// The data type on the other side.
+    pub(crate) adt: AdtRef,
+    /// The arguments of the data type.
+    pub(crate) adt_args: Vec<InferTy>,
+}
+
 /// The engine of one body check.
 ///
 /// The types of the entity being checked are its parameters: [`Engine::owner`] names them.
@@ -236,6 +256,8 @@ pub(crate) struct Engine {
     owner: TypeVarOwner,
     /// How many parameters have been named so far.
     next_param: u32,
+    /// The equations whose split is still to be chosen, in the order they were met.
+    splits: Vec<FlexibleSplit>,
 }
 
 impl Engine {
@@ -246,6 +268,38 @@ impl Engine {
             level: 0,
             owner,
             next_param: 0,
+            splits: Vec::new(),
+        }
+    }
+
+    /// The equations whose split the check has still to choose, in the order they were met.
+    pub(crate) fn take_splits(&mut self) -> Vec<FlexibleSplit> {
+        std::mem::take(&mut self.splits)
+    }
+
+    /// Whether `var` is still an unbound variable.
+    pub(crate) fn is_var(&self, var: VarId) -> bool {
+        matches!(self.repr(&InferTy::Var(var)), InferTy::Var(_))
+    }
+
+    /// What `var` stands for, with the links of bound variables followed.
+    pub(crate) fn repr_of(&self, var: VarId) -> InferTy {
+        self.repr(&InferTy::Var(var))
+    }
+
+    /// Whether `ty` holds `var`, at any depth.
+    pub(crate) fn mentions_var(&self, ty: &InferTy, var: VarId) -> bool {
+        match self.repr(ty) {
+            InferTy::Var(found) => found == var,
+            InferTy::Adt { args, .. } => args.iter().any(|arg| self.mentions_var(arg, var)),
+            InferTy::App { fun, args } => {
+                self.mentions_var(&fun, var) || args.iter().any(|arg| self.mentions_var(arg, var))
+            },
+            InferTy::Fn { params, ret } => {
+                params.iter().any(|param| self.mentions_var(param, var))
+                    || self.mentions_var(&ret, var)
+            },
+            InferTy::Error | InferTy::Param(_) | InferTy::Opaque(_) => false,
         }
     }
 
@@ -395,16 +449,30 @@ impl Engine {
                     return Err(mismatch());
                 }
 
-                let split = adt_args.len() - args.len();
-                let (own, applied) = adt_args.split_at(split);
+                // The variable applied to fewer arguments than the data type takes has more
+                // than one split: the constructor of a prefix, or a type lambda over another
+                // choice of positions. What the rest of the body knows and the impl tables
+                // decide it at the end ([ADR-0037] §7.3).
+                //
+                // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+                if adt_args.len() > args.len() {
+                    self.splits.push(FlexibleSplit {
+                        fun: var,
+                        applied: args.to_vec(),
+                        adt: adt.clone(),
+                        adt_args: adt_args.to_vec(),
+                    });
 
-                for (left, right) in args.iter().zip(applied) {
+                    return Ok(());
+                }
+
+                for (left, right) in args.iter().zip(adt_args) {
                     self.unify(left, right)?;
                 }
 
                 self.bind(var, &InferTy::Adt {
                     adt: adt.clone(),
-                    args: own.to_vec(),
+                    args: Vec::new(),
                 })
             },
             InferTy::Adt {

@@ -1423,19 +1423,29 @@ impl<'a> PathResolver<'a> {
                 .fold(result, |result, kind| Kind::arrow(kind.clone(), result));
         }
 
-        if args.len() != kinds.len() {
+        // A partial application is the constructor of the remaining arguments: the arguments
+        // written consume the kinds in order, and the rest stay arrows over the result
+        // ([ADR-0034]).
+        //
+        // [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+        if args.len() > kinds.len() {
             errors.push(TypeError::TypeArity {
                 ty: subject.clone(),
                 expected: kinds.len(),
                 found: args.len(),
             });
+
+            return result;
         }
 
         for (arg, expected) in args.iter().zip(kinds) {
             self.expect_kind(arg, expected, outer, member, bound, errors);
         }
 
-        result
+        kinds[args.len()..]
+            .iter()
+            .rev()
+            .fold(result, |result, kind| Kind::arrow(kind.clone(), result))
     }
 
     /// Checks that a type has a kind, reporting the kind it has where it does not.

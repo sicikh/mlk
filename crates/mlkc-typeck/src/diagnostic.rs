@@ -555,6 +555,33 @@ pub enum TypeError {
         /// The associated type.
         member: mlkc_hir_def::Name,
     },
+    /// A goal left to the end of the body has more than one split of the inferred constructor
+    /// that an impl can serve ([ADR-0037] §7.3).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    AmbiguousSplit {
+        /// The goal the split is for, where the application is tied to one.
+        goal: Option<mlkc_hir_ty::ClassApplication>,
+        /// The splits an impl of the goal serves.
+        splits: Vec<mlkc_hir_ty::Ty>,
+    },
+    /// No impl of a goal left to the end of the body serves any split of the inferred
+    /// constructor ([ADR-0037] §7.3).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    UnsatisfiedSplit {
+        /// The goal the split is for.
+        goal: mlkc_hir_ty::ClassApplication,
+        /// The splits the equation allowed.
+        splits: Vec<mlkc_hir_ty::Ty>,
+    },
+    /// The sides of an equation whose split was left open cannot be made equal.
+    SplitMismatch {
+        /// The data type the equation has on one side.
+        expected: mlkc_hir_ty::Ty,
+        /// The application the equation has on the other.
+        found: mlkc_hir_ty::Ty,
+    },
     /// The entry of an alias leaves a parameter of its target free ([ADR-0036]).
     ///
     /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
@@ -809,6 +836,33 @@ impl TypeError {
                     "`{implementation:?}` is an impl declared in a `local`, and it gives no \
                      equation for `{member:?}`"
                 )
+            },
+            Self::AmbiguousSplit { goal, splits } => {
+                match goal {
+                    Some(goal) => {
+                        format!(
+                            "`{goal}` is left to the end of the body, and more than one split of the \
+                         inferred type constructor is served by an impl: {}",
+                            splits_text(splits),
+                        )
+                    },
+                    None => {
+                        format!(
+                            "the type constructor of an application is left open, and more than one \
+                         split is served by an impl: {}",
+                            splits_text(splits),
+                        )
+                    },
+                }
+            },
+            Self::UnsatisfiedSplit { goal, splits } => {
+                format!(
+                    "no impl of `{goal}` serves any split of the inferred type constructor: {}",
+                    splits_text(splits),
+                )
+            },
+            Self::SplitMismatch { expected, found } => {
+                format!("the split of the application `{found}` can never make it `{expected}`")
             },
             Self::ImplMemberNotInClass {
                 implementation,
@@ -1233,6 +1287,9 @@ impl TypeError {
                 "the class has no such associated type".to_owned()
             },
             Self::LocalImplAssocWithoutEquation { .. } => "this equation is missing".to_owned(),
+            Self::AmbiguousSplit { .. } => "more than one split is served".to_owned(),
+            Self::UnsatisfiedSplit { .. } => "no split is served".to_owned(),
+            Self::SplitMismatch { .. } => "the application cannot be the type".to_owned(),
         }
     }
 
@@ -1441,7 +1498,15 @@ impl TypeError {
             | Self::LocalNameShadowed { .. }
             | Self::LocalImplAssocNotInClass { .. }
             | Self::LocalImplAssocWithoutEquation { .. }
+            | Self::SplitMismatch { .. }
             | Self::InferenceHere => Vec::new(),
+            Self::AmbiguousSplit { .. } | Self::UnsatisfiedSplit { .. } => {
+                vec![
+                    "a caller names the dictionary, or writes the instantiation, to choose the \
+                     split"
+                        .to_owned(),
+                ]
+            },
             Self::UnsatisfiedRequired { .. } => {
                 vec![
                     "a `required` formula is lexical: `(eq | neq)` demands at least one of \
@@ -1452,6 +1517,19 @@ impl TypeError {
             _ => Vec::new(),
         }
     }
+}
+
+/// The splits of a flexible goal, as a reader reads them: `A`, `B`, or `C`.
+fn splits_text(splits: &[mlkc_hir_ty::Ty]) -> String {
+    if splits.is_empty() {
+        return "none".to_owned();
+    }
+
+    splits
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(", ")
 }
 
 /// A count and the word it counts, in the number the count is: `1 argument`, `2 arguments`.
@@ -1554,6 +1632,9 @@ impl DiagKind for TypeError {
             Self::LocalDataEscapes { .. } => "73",
             Self::LocalImplAssocNotInClass { .. } => "74",
             Self::LocalImplAssocWithoutEquation { .. } => "75",
+            Self::AmbiguousSplit { .. } => "76",
+            Self::UnsatisfiedSplit { .. } => "77",
+            Self::SplitMismatch { .. } => "78",
         }
     }
 }

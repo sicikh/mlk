@@ -2,6 +2,36 @@
 source: crates/mlkc-lir-wasm/tests/project_spec.rs
 expression: snapshot
 ---
+## `project::functors`
+
+`member impl functor-result-ok::fmap`
+
+Not lowered: the module of the body is not whole.
+
+`member impl functor-result-err::fmap`
+
+Not lowered: the module of the body is not whole.
+
+`fun fmap-over`
+
+Not lowered: the module of the body is not whole.
+
+`fun fmap-ambiguous`
+
+Not lowered: the module of the body is not whole.
+
+`fun fmap-mismatch`
+
+Not lowered: the module of the body is not whole.
+
+`fun fold-over`
+
+Not lowered: the module of the body is not whole.
+
+`fun fold-unsatisfied`
+
+Not lowered: the module of the body is not whole.
+
 ## `project::main`
 
 `member impl show-person::show`
@@ -61,3 +91,17 @@ Structure:
   leaf b0
   return v3
 ```
+
+## `project::strict`
+
+`member impl container-result::first`
+
+Not lowered: the module of the body is not whole.
+
+`fun first-over`
+
+Not lowered: the module of the body is not whole.
+
+`fun first-result`
+
+Not lowered: the module of the body is not whole.

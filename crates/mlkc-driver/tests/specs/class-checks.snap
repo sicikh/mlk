@@ -2,6 +2,16 @@
 source: crates/mlkc-driver/tests/project_spec.rs
 expression: snapshot
 ---
+## `project::functors`
+
+### Diagnostics
+
+typechecker[76]: `Functor[{error}]` is left to the end of the body, and more than one split of the inferred type constructor is served by an impl: fn[#0 : Type] => Result[#0, String], Result[Int]  @1296..1402 (more than one split is served)
+  note: a caller names the dictionary, or writes the instantiation, to choose the split
+typechecker[78]: the split of the application `{error}[Bool]` can never make it `Result[Int, String]`  @1548..1662 (the application cannot be the type)
+typechecker[77]: no impl of `Folding[{error}]` serves any split of the inferred type constructor: fn[#0 : Type] => Result[#0, String], Result[Int]  @2038..2146 (no split is served)
+  note: a caller names the dictionary, or writes the instantiation, to choose the split
+
 ## `project::main`
 
 ### Diagnostics
@@ -29,3 +39,10 @@ typechecker[55]: `impl show-shape-rogue` is public, and it lives in no module it
 ### Diagnostics
 
 No diagnostics.
+
+## `project::strict`
+
+### Diagnostics
+
+typechecker[64]: the goal `Container[{error}]` is still open at the end of the body  @1002..1019 (this constraint is not discharged)
+  note: there is no defaulting: a type the call left open must be fixed by the body

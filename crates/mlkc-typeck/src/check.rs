@@ -84,6 +84,7 @@ pub fn check_body(
         binder_names: binder_names(tree, &info_owner),
         givens,
         deferred: Vec::new(),
+        split_reported: Vec::new(),
         diagnostics: Vec::new(),
     };
     checker.run();
@@ -368,6 +369,9 @@ struct Checker<'a> {
     ///
     /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
     deferred: Vec<DeferredGoal>,
+    /// The deferred goals a split has already reported a mistake about, by the call and the
+    /// index of the goal in it.
+    split_reported: Vec<(ExprId, usize)>,
     /// What the check found, in the order of the body.
     diagnostics: Vec<TypeDiag>,
 }
@@ -650,9 +654,15 @@ impl Checker<'_> {
     ///
     /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
     fn finish_deferred(&mut self) {
+        self.resolve_splits();
+
         let deferred = std::mem::take(&mut self.deferred);
 
         for goal in deferred {
+            if self.split_reported.contains(&(goal.callee, goal.index)) {
+                continue;
+            }
+
             let Some(rigid) = self.rigid_goal(&goal.goal) else {
                 let displayed = self.displayed_goal(&goal.goal);
 
@@ -1284,13 +1294,23 @@ impl Checker<'_> {
                         return InferTy::Error;
                     }
 
+                    let own = member.clone();
+
                     self.value_members.insert(expr, ValueMember::Binder {
                         binder,
                         member,
                         superclass,
                     });
 
-                    return InferTy::of(&ty);
+                    // The class parameters are the binder's already; the method's own parameters
+                    // are what the use instantiates ([ADR-0034], [ADR-0036]).
+                    //
+                    // [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+                    // [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+                    return self.engine.instantiate_owned(
+                        &InferTy::of(&ty),
+                        &mlkc_hir_def::TypeVarOwner::Member(own),
+                    );
                 }
 
                 // A member of the enclosing class is named directly in a body of the class:
@@ -2051,6 +2071,416 @@ impl Checker<'_> {
             goal.class.clone(),
             goal.args.iter().map(|arg| self.engine.zonk(arg)).collect(),
         )
+    }
+
+    /// Chooses the split of every equation the check left open ([ADR-0037] §7.3).
+    ///
+    /// A variable applied to fewer arguments than a data type takes may become the constructor
+    /// applied to a prefix of the arguments, or a type lambda over any other choice of
+    /// positions. The splits of the equation are enumerated, the ones the rest of the body has
+    /// already excluded are dropped, and the impl tables of the goal decide what is left: one
+    /// served split is chosen, several are an ambiguity, and none is a mistake that lists the
+    /// splits. A class with associated types takes no split at all ([ADR-0037] §7.3).
+    ///
+    /// Every equation of one variable is one decision: the type constructor has to make all of
+    /// them true at once, so they are resolved together. A variable the body already fixed needs
+    /// no decision, and every one of its equations is a plain type equality.
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn resolve_splits(&mut self) {
+        let splits = self.engine.take_splits();
+        let mut decided: Vec<crate::engine::VarId> = Vec::new();
+
+        for (index, split) in splits.iter().enumerate() {
+            if decided.contains(&split.fun) {
+                continue;
+            }
+
+            if !self.engine.is_var(split.fun) {
+                self.check_fixed_split(split);
+                continue;
+            }
+
+            // The equations of the variable are the one decision, and every later one of them
+            // must hold for the choice as well, which the decision checks.
+            let equations: Vec<crate::engine::FlexibleSplit> = splits[index..]
+                .iter()
+                .filter(|other| other.fun == split.fun)
+                .cloned()
+                .collect();
+
+            self.resolve_flexible(split.fun, &equations);
+            decided.push(split.fun);
+        }
+    }
+
+    /// Checks the equation of a variable the check has already fixed.
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn check_fixed_split(&mut self, split: &crate::engine::FlexibleSplit) {
+        let found = InferTy::app(self.engine.repr_of(split.fun), split.applied.clone());
+        let expected = InferTy::Adt {
+            adt: split.adt.clone(),
+            args: split.adt_args.clone(),
+        };
+
+        if let Err(error) = self.engine.unify(&expected, &found) {
+            self.report_unify_at(error, self.place());
+        }
+    }
+
+    /// Chooses the split of one variable from every equation it occurs in ([ADR-0037] §7.3).
+    ///
+    /// The candidates come from the first equation; a candidate is a survivor when it makes
+    /// every other equation true as well, and a usable survivor when the goals the variable
+    /// occurs in become rigid and find an impl. One survivor is chosen, one usable survivor
+    /// among several is chosen, and the splits of none or many are what a diagnostic lists.
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn resolve_flexible(
+        &mut self,
+        var: crate::engine::VarId,
+        equations: &[crate::engine::FlexibleSplit],
+    ) {
+        let split = &equations[0];
+        let split_list = combinations(split.adt_args.len(), split.applied.len());
+        let (goals, guided) = self.split_goals(var);
+
+        if split_list.is_empty() {
+            self.report_split_mismatch(split);
+            self.skip_split_goals(&goals);
+
+            return;
+        }
+
+        let mut survivors: Vec<(Vec<usize>, Ty)> = Vec::new();
+        let mut usable: Vec<(Vec<usize>, Ty)> = Vec::new();
+        let mut buildable = false;
+
+        'candidates: for positions in split_list {
+            // A split is written down only when the arguments it does not capture are known;
+            // one that cannot be written is no candidate at all, and the check reports the
+            // goal as what the end of the body leaves ([ADR-0037] §7.3).
+            //
+            // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+            if self.split_lambda(split, &positions).is_none() {
+                continue;
+            }
+
+            buildable = true;
+
+            let snapshot = self.engine.clone();
+            let Some(lambda) = self.apply_split(split, &positions) else {
+                self.engine = snapshot;
+
+                continue;
+            };
+
+            // A candidate has to make every other equation of the variable true: the one type
+            // constructor stands on the left of all of them.
+            for equation in &equations[1..] {
+                let application = InferTy::app(self.engine.repr_of(var), equation.applied.clone());
+                let expected = InferTy::Adt {
+                    adt: equation.adt.clone(),
+                    args: equation.adt_args.clone(),
+                };
+
+                if self.engine.unify(&expected, &application).is_err() {
+                    self.engine = snapshot;
+
+                    continue 'candidates;
+                }
+            }
+
+            let (solved, discriminates) = self.split_solves(&goals);
+
+            self.engine = snapshot;
+
+            survivors.push((positions.clone(), lambda.clone()));
+
+            if solved && discriminates {
+                usable.push((positions, lambda));
+            }
+        }
+
+        // No split could be written down because the type the equation would fix is itself
+        // still open: the goals stay what the end of the body reports ([ADR-0037] §7.3).
+        if !buildable {
+            for &index in &goals {
+                let goal = self.deferred[index].goal.clone();
+                let displayed = self.displayed_goal(&goal);
+
+                self.report(
+                    TypeError::DeferredConstraint { goal: displayed },
+                    self.deferred[index].expr,
+                );
+            }
+
+            self.skip_split_goals(&goals);
+
+            return;
+        }
+
+        let choice = match (survivors.len(), usable.len()) {
+            (1, _) => Some(survivors[0].0.clone()),
+            (_, 1) => Some(usable[0].0.clone()),
+            (0, _) => {
+                self.report_split_mismatch(split);
+
+                None
+            },
+            (_, 0) if goals.is_empty() => {
+                self.report_at(
+                    TypeError::AmbiguousSplit {
+                        goal: None,
+                        splits: survivors.iter().map(|(_, ty)| ty.clone()).collect(),
+                    },
+                    self.place(),
+                );
+
+                None
+            },
+            // The only goals the variable occurs in are of classes with associated types:
+            // their impls do not guide a split, and the goal is what the end of the body
+            // reports ([ADR-0037] §7.3).
+            //
+            // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+            (_, 0) if !guided => {
+                for &index in &goals {
+                    let goal = self.deferred[index].goal.clone();
+                    let displayed = self.displayed_goal(&goal);
+
+                    self.report(
+                        TypeError::DeferredConstraint { goal: displayed },
+                        self.deferred[index].expr,
+                    );
+                }
+
+                None
+            },
+            (_, 0) => {
+                let goal = self.displayed_goal(&self.deferred[goals[0]].goal.clone());
+
+                self.report_at(
+                    TypeError::UnsatisfiedSplit {
+                        goal,
+                        splits: survivors.iter().map(|(_, ty)| ty.clone()).collect(),
+                    },
+                    self.place(),
+                );
+
+                None
+            },
+            _ => {
+                let goal = self.displayed_goal(&self.deferred[goals[0]].goal.clone());
+
+                self.report_at(
+                    TypeError::AmbiguousSplit {
+                        goal: Some(goal),
+                        splits: usable.iter().map(|(_, ty)| ty.clone()).collect(),
+                    },
+                    self.place(),
+                );
+
+                None
+            },
+        };
+
+        match choice {
+            Some(positions) => {
+                let applied = self.apply_split(split, &positions);
+
+                debug_assert!(applied.is_some(), "a split that held holds");
+            },
+            None => self.skip_split_goals(&goals),
+        }
+    }
+
+    /// The deferred goals a variable occurs in, and whether one of them may guide a split.
+    ///
+    /// A goal of a class with associated types never guides one: different splits would give a
+    /// projection different normal forms, and the equations must stay canonical ([ADR-0037]
+    /// §7.3).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn split_goals(&self, var: crate::engine::VarId) -> (Vec<usize>, bool) {
+        let mut goals = Vec::new();
+        let mut guided = false;
+
+        for (index, goal) in self.deferred.iter().enumerate() {
+            if !goal
+                .goal
+                .args
+                .iter()
+                .any(|arg| self.engine.mentions_var(arg, var))
+            {
+                continue;
+            }
+
+            goals.push(index);
+
+            if !self.strict_class(&goal.goal.class) {
+                guided = true;
+            }
+        }
+
+        (goals, guided)
+    }
+
+    /// Whether a class has associated types, whose impls are strict and do not split.
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn strict_class(&self, class: &EntityLoc<ClassLoc>) -> bool {
+        self.deps
+            .types(class.module)
+            .and_then(|types| types.class(class))
+            .is_some_and(|shape| !shape.associates().is_empty())
+    }
+
+    /// Whether the goals a split is for are served, and whether they tell it from the others.
+    ///
+    /// A goal that is rigid and finds an impl serves the split; a goal that still holds a
+    /// variable is what the end of the body reports, and serves no split. Only the closed set
+    /// of public searched impls guides a split: assumptions, local impls, and the private impls
+    /// of the module do not, and neither does an impl of a class with associated types
+    /// ([ADR-0037] §7.3).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn split_solves(&self, goals: &[usize]) -> (bool, bool) {
+        let mut discriminates = false;
+
+        for &index in goals {
+            let goal = self.deferred[index].goal.clone();
+
+            if self.strict_class(&goal.class) {
+                continue;
+            }
+
+            let Some(rigid) = self.rigid_goal(&goal) else {
+                return (false, discriminates);
+            };
+            discriminates = true;
+
+            let result = crate::goal::Solver::new(self.deps, self.owner.module(), &[])
+                .closed_only()
+                .solve(&rigid);
+
+            if !matches!(result, crate::goal::GoalResult::Solved(_)) {
+                return (false, true);
+            }
+        }
+
+        (true, discriminates)
+    }
+
+    /// Reports that no split makes one application the data type it has to be ([ADR-0037] §7.3).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn report_split_mismatch(&mut self, split: &crate::engine::FlexibleSplit) {
+        let expected = self.engine.zonk(&InferTy::Adt {
+            adt: split.adt.clone(),
+            args: split.adt_args.clone(),
+        });
+        let found = self.engine.zonk(&InferTy::app(
+            InferTy::Var(split.fun),
+            split.applied.clone(),
+        ));
+
+        self.report_at(TypeError::SplitMismatch { expected, found }, self.place());
+    }
+
+    /// Marks the deferred goals a split was reported about, so that the end of the body does
+    /// not report them a second time.
+    fn skip_split_goals(&mut self, goals: &[usize]) {
+        for &index in goals {
+            let goal = &self.deferred[index];
+
+            self.split_reported.push((goal.callee, goal.index));
+        }
+    }
+
+    /// Applies the split at `positions` to the engine, and gives back the type the variable
+    /// stands for.
+    ///
+    /// The applied arguments are matched with the positions the split captures, and the
+    /// variable becomes the data type over the remaining positions: a prefix of them is the
+    /// constructor's partial application, and any other choice is a type lambda ([ADR-0037] §7.3).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn apply_split(
+        &mut self,
+        split: &crate::engine::FlexibleSplit,
+        positions: &[usize],
+    ) -> Option<Ty> {
+        // The applied argument at each captured position is the data type's argument there.
+        for (arg, position) in split.applied.iter().zip(positions) {
+            self.engine.unify(arg, &split.adt_args[*position]).ok()?;
+        }
+
+        let lambda = self.split_lambda(split, positions)?;
+
+        self.engine
+            .unify(
+                &InferTy::Var(split.fun),
+                &InferTy::Opaque(Box::new(lambda.clone())),
+            )
+            .ok()?;
+
+        Some(lambda)
+    }
+
+    /// The type constructor of a split: a lambda over the arguments the application captures,
+    /// whose body is the data type with the arguments the split does not capture fixed.
+    ///
+    /// The captured positions are the positions the applied arguments stand at; the rest of
+    /// the data type's arguments are the ones the constructor fixes, and they must be known.
+    fn split_lambda(
+        &self,
+        split: &crate::engine::FlexibleSplit,
+        positions: &[usize],
+    ) -> Option<Ty> {
+        let count = split.adt_args.len();
+        let mut captured = positions.to_vec();
+        captured.sort_unstable();
+        let binders = captured.len();
+        let kinds = self
+            .data(&split.adt)
+            .map(|shape| shape.parameter_kinds().to_vec())
+            .unwrap_or_default();
+        let mut args = Vec::with_capacity(count);
+        let mut binder_kinds = Vec::with_capacity(binders);
+
+        for index in 0..count {
+            if let Some(at) = captured.iter().position(|captured| *captured == index) {
+                // The `at`th applied argument is the binder, outermost first.
+                args.push(Ty::Bound(mlkc_hir_def::BoundVar((binders - 1 - at) as u32)));
+                binder_kinds.push(
+                    kinds
+                        .get(index)
+                        .cloned()
+                        .unwrap_or(mlkc_hir_def::Kind::Type),
+                );
+            } else {
+                let ty = self.engine.zonk(&split.adt_args[index]);
+
+                if ty.is_error() {
+                    return None;
+                }
+
+                args.push(ty);
+            }
+        }
+
+        let mut body = Ty::Adt {
+            adt: split.adt.clone(),
+            args,
+        };
+
+        for index in (0..binders).rev() {
+            body = Ty::lam(binder_kinds[index].clone(), body);
+        }
+
+        Some(body)
     }
 
     /// The dictionary an entry fills a binder with, which the call supplies ([ADR-0037]).
@@ -4470,6 +4900,49 @@ impl Checker<'_> {
 ///
 /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
 type PendingEquation = (EntityLoc<AssocLoc>, Vec<Ty>, Vec<mlkc_hir_def::Kind>, Ty);
+
+/// The choices of `choose` positions out of `count`, in ascending order.
+///
+/// The split of a flexible application is a choice of the data type's positions the
+/// application captures, and the choices are its finite set ([ADR-0037] §7.3).
+///
+/// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+fn combinations(count: usize, choose: usize) -> Vec<Vec<usize>> {
+    if choose > count {
+        return Vec::new();
+    }
+
+    let mut result = Vec::new();
+    let mut current: Vec<usize> = (0..choose).collect();
+
+    loop {
+        result.push(current.clone());
+
+        if choose == 0 {
+            return result;
+        }
+
+        let mut index = choose;
+
+        loop {
+            if index == 0 {
+                return result;
+            }
+
+            index -= 1;
+
+            if current[index] != index + count - choose {
+                break;
+            }
+        }
+
+        current[index] += 1;
+
+        for next in index + 1..choose {
+            current[next] = current[next - 1] + 1;
+        }
+    }
+}
 
 /// The first data type `ty` names that one of `locals` declares, at any depth.
 ///

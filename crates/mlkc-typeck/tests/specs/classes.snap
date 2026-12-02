@@ -33,10 +33,14 @@ MODULE TYPES
   fun below-local-red: () -> Bool
   fun read-index: ('0) -> String
   fun boxed-index: (String) -> String
+  fun fmap-over: ('0['1], ('1) -> '2) -> '0['2]
+  fun fmap-result: (Result[Int, String]) -> Result[Bool, String]
+  fun fmap-result-identity: (Result[Int, String]) -> Result[Int, String]
   data Counter = Counter
   data List = Nil | Cons(head: '0, tail: List['0])
   data Color = Red | Green | Blue
   data Level = Low | High
+  data Result = Ok(_: '0) | Err(_: '1)
   class Eq
     parameter: Type
     member eq: ('0, '0) -> Bool [default]
@@ -54,6 +58,9 @@ MODULE TYPES
     parameter: Type
     superclass: Eq['0]
     member less: ('0, '0) -> Bool
+  class Functor
+    parameter: Type -> Type
+    member fmap: ('0['0], ('0) -> '1) -> '0['1]
   impl index-counter: Index[Counter, Int]
     equation Output = Int
   impl index-list: Index[List['0], Int]
@@ -69,6 +76,7 @@ MODULE TYPES
   impl show-any-list: Show[List['0]]
     context: Show['0]
   impl less-color: Less[Color]
+  impl functor-result-ok: Functor[fn[#0 : Type] => Result[#0, String]]
 ```
 
 ### Checked Bodies
@@ -439,6 +447,68 @@ CHECKED BODY
   pat #0: String
   pat #1: data#0
   pat #2: Int
+```
+
+`member impl functor-result-ok::fmap`
+
+```
+CHECKED BODY
+  expr #0: Result['0, String]
+  expr #1: ('1) -> Result['1, String]
+  expr #2: ('0) -> '1
+  expr #3: '0
+  expr #4: '1
+  expr #5: Result['1, String]
+  expr #6: (String) -> Result['1, String]
+  expr #7: String
+  expr #8: Result['1, String]
+  expr #9: Result['1, String]
+  pat #0: Result['0, String]
+  pat #1: ('0) -> '1
+  pat #2: '0
+  pat #3: Result['0, String]
+  pat #4: String
+  pat #5: Result['0, String]
+```
+
+`fun fmap-over`
+
+```
+CHECKED BODY
+  expr #0: ('0['1], ('1) -> '2) -> '0['2]
+  expr #1: '0['1]
+  expr #2: ('1) -> '2
+  expr #3: '0['2]
+  pat #0: '0['1]
+  pat #1: ('1) -> '2
+```
+
+`fun fmap-result`
+
+```
+CHECKED BODY
+  expr #0: (Result[Int, String], (Int) -> Bool) -> Result[Bool, String]
+  expr #1: Result[Int, String]
+  expr #2: Int
+  expr #3: Int
+  expr #4: Bool
+  expr #5: (Int) -> Bool
+  expr #6: Result[Bool, String]
+  pat #0: Result[Int, String]
+  pat #1: Int
+```
+
+`fun fmap-result-identity`
+
+```
+CHECKED BODY
+  expr #0: (Result[Int, String], (Int) -> Int) -> Result[Int, String]
+  expr #1: Result[Int, String]
+  expr #2: Int
+  expr #3: (Int) -> Int
+  expr #4: Result[Int, String]
+  pat #0: Result[Int, String]
+  pat #1: Int
 ```
 
 `member impl level-eq::eq`

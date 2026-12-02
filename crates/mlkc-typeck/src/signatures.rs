@@ -100,7 +100,9 @@ pub fn resolve_module_types(
                             params.push(Ty::Error);
                         },
                         Some(ty) => {
-                            let (resolved, errors) = resolver.type_of(ty);
+                            // A parameter of a function may be higher-kinded, and a type that
+                            // applies it is checked against the kind the declaration wrote.
+                            let (resolved, errors) = resolver.type_of_in(ty, &parameter_kinds);
                             diagnostics.extend(elsewhere(errors, &place));
                             params.push(resolved);
                         },
@@ -138,7 +140,7 @@ pub fn resolve_module_types(
                         Ty::Error
                     },
                     Some(ty) => {
-                        let (resolved, errors) = resolver.type_of(ty);
+                        let (resolved, errors) = resolver.type_of_in(ty, &parameter_kinds);
                         diagnostics.extend(elsewhere(errors, &place));
                         resolved
                     },
@@ -258,7 +260,8 @@ pub fn resolve_module_types(
                         data.open,
                         data.type_pattern,
                         data.visibility.is_public(),
-                    ),
+                    )
+                    .with_parameter_kinds(parameter_kinds),
                 );
             },
             // A class is not a type: its surface is the parameter kinds a class application is
@@ -2131,15 +2134,31 @@ mod tests {
     }
 
     #[test]
-    fn an_application_of_the_wrong_arity_is_reported() {
-        let tree = module("data Pair[a, b] (fst: a, snd: b)\nfun f(x: Pair[Int]): Int = x\n");
+    fn a_partial_application_is_a_constructor_of_the_rest() {
+        let tree = module(
+            "data Pair[a, b] (fst: a, snd: b)\n\
+             data Wrap[f : Type -> Type] (value: f[Int])\n\
+             fun f(x: Wrap[Pair[Int]]): Int = 1\n",
+        );
+        let (resolution, deps) = world(&tree);
+        let (_, diagnostics) = resolve_module_types(&tree, &resolution, &deps);
+
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn an_application_of_too_many_arguments_is_reported() {
+        let tree = module(
+            "data Pair[a, b] (fst: a, snd: b)\n\
+             fun f(x: Pair[Int, Bool, Int]): Int = x\n",
+        );
         let (resolution, deps) = world(&tree);
         let (_, diagnostics) = resolve_module_types(&tree, &resolution, &deps);
 
         assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
         assert!(matches!(diagnostics[0].error(), TypeError::TypeArity {
             expected: 2,
-            found: 1,
+            found: 3,
             ..
         }));
     }

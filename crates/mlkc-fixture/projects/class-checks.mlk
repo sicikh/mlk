@@ -79,3 +79,90 @@ use project::shapes::Shape
 pub impl show-shape-rogue : Show[Shape] =
     fun show(x: Shape): String = "shape from rogue"
 end
+
+//- /functors.mlk
+
+// Splits are chosen at the end of the body by the impl tables ([ADR-0037] §7.3).
+//
+// [adr-0037]: ../../../../docs/adr/0037-goal-resolution-and-dictionaries.md
+pub class Functor[F : Type -> Type] =
+    fun fmap[a, b](values: F[a], f: a -> b): F[b]
+end
+
+pub data Result[ok, err] = Ok(ok) | Err(err)
+
+// Two impls serve two different splits of `Result`: one maps the second argument, the other
+// the first ([ADR-0037] §7.3).
+pub impl functor-result-ok : Functor[fn[t] => Result[t, String]] =
+    fun fmap[a, b](values: Result[a, String], f: a -> b): Result[b, String] =
+        match values with
+        | Result::Ok(ok) => Result::Ok(f(ok))
+        | Result::Err(err) => Result::Err(err)
+        end
+end
+
+pub impl functor-result-err : Functor[fn[t] => Result[Int, t]] =
+    fun fmap[a, b](values: Result[Int, a], f: a -> b): Result[Int, b] =
+        match values with
+        | Result::Ok(ok) => Result::Ok(ok)
+        | Result::Err(err) => Result::Err(f(err))
+        end
+end
+
+pub fun fmap-over[F : Type -> Type, a, b]{functor : Functor[F]}(
+    values: F[a], f: a -> b
+): F[b] = functor::fmap(values, f)
+
+// The identity function fixes neither argument of `Result`, both splits are consistent with
+// the body, and an impl serves each of them: nothing tells them apart ([ADR-0037] §7.3).
+pub fun fmap-ambiguous(value: Result[Int, String]): Result[Int, String] =
+    fmap-over(value, fn(x) => x)
+
+// A function over `Bool` agrees with no argument of `Result`: no split makes the application
+// the data type it has to be ([ADR-0037] §7.3).
+pub fun fmap-mismatch(value: Result[Int, String]): Result[Int, String] =
+    fmap-over(value, fn(x: Bool) => true)
+
+// No impl of `Folding` exists at all: the splits of the application are consistent and there
+// is nothing that serves any of them ([ADR-0037] §7.3).
+pub class Folding[F : Type -> Type] =
+    fun fold[a, b](values: F[a], f: a -> b): F[b]
+end
+
+pub fun fold-over[F : Type -> Type, a, b]{folding : Folding[F]}(
+    values: F[a], f: a -> b
+): F[b] = folding::fold(values, f)
+
+pub fun fold-unsatisfied(value: Result[Int, String]): Result[Int, String] =
+    fold-over(value, fn(x) => x)
+
+//- /strict.mlk
+
+// A class with associated types does not let its impls guide a split: the impl a split would
+// pick is what gives the projection its normal form ([ADR-0037] §7.3).
+//
+// [adr-0037]: ../../../../docs/adr/0037-goal-resolution-and-dictionaries.md
+pub class Container[F : Type -> Type] =
+    type Element
+    fun first[a](values: F[a]): Container::Element[F]
+end
+
+pub data Result[ok, err] = Ok(ok) | Err(err)
+
+pub impl container-result : Container[fn[t] => Result[t, String]] =
+    type Element = Int
+    fun first[a](values: Result[a, String]): Int = 0
+end
+
+pub fun first-over[F : Type -> Type, a]{container : Container[F]}(
+    values: F[a]
+): Unit =
+    if false then
+        let _ = container::first(values) in
+        first-over(values)
+
+// The `ok` impl serves the split the value allows, but the split is the caller's to name: the
+// impl that would serve it is the one the projection would reduce through ([ADR-0037] §7.3).
+pub fun first-result(value: Result[Int, String]): Bool =
+    let _ = first-over(value) in
+    true

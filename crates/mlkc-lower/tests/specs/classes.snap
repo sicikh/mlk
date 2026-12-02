@@ -231,6 +231,45 @@ ITEM TREE
     visibility: public
     param: String -> use String
     ret: String -> use String
+  class Functor  @2.42
+    visibility: public
+    parameter F: Type -> Type
+    member fmap:
+    parameter a: Type
+    parameter b: Type
+    param: F[a -> typevar member fmap#0[0]] -> typevar class Functor[0]
+    param: (a -> typevar member fmap#0[0]) -> b -> typevar member fmap#0[1]
+    ret: F[b -> typevar member fmap#0[1]] -> typevar class Functor[0]
+  data Result  @2.43
+    visibility: public
+    parameter ok: Type
+    parameter err: Type
+    constructor: Ok
+    field #0: ok -> typevar data Result[0]
+    constructor: Err
+    field #0: err -> typevar data Result[1]
+  impl functor-result-ok  @2.44
+    visibility: public
+    head: Functor[fn[t: Type] => Result[t -> bound #0, String -> use String] -> data Result] -> class Functor
+    member fmap:
+    parameter a: Type
+    parameter b: Type
+    param: Result[a -> typevar member fmap#0[0], String -> use String] -> data Result
+    param: (a -> typevar member fmap#0[0]) -> b -> typevar member fmap#0[1]
+    ret: Result[b -> typevar member fmap#0[1], String -> use String] -> data Result
+  fun fmap-over  @2.45
+    visibility: public
+    param: F[a -> typevar fun fmap-over[1]] -> typevar fun fmap-over[0]
+    param: (a -> typevar fun fmap-over[1]) -> b -> typevar fun fmap-over[2]
+    ret: F[b -> typevar fun fmap-over[2]] -> typevar fun fmap-over[0]
+  fun fmap-result  @2.46
+    visibility: public
+    param: Result[Int -> use Int, String -> use String] -> data Result
+    ret: Result[Bool -> use Bool, String -> use String] -> data Result
+  fun fmap-result-identity  @2.47
+    visibility: public
+    param: Result[Int -> use Int, String -> use String] -> data Result
+    ret: Result[Int -> use Int, String -> use String] -> data Result
   use Int  prelude
     path: std::prelude::Int
     visibility: private
@@ -921,6 +960,113 @@ paths
   path#1  read-index -> fun read-index
   path#2  Box -> local data#0
   path#3  value -> binding pat#0
+```
+
+`member impl functor-result-ok::fmap`
+
+```
+BODY member impl functor-result-ok::fmap in module #3
+
+root expr#9
+params
+  pat#0
+  pat#1
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  path path#2
+  expr#3  path path#3
+  expr#4  call expr#2 (expr#3)
+  expr#5  call expr#1 (expr#4)
+  expr#6  path path#4
+  expr#7  path path#5
+  expr#8  call expr#6 (expr#7)
+  expr#9  match expr#0 with | pat#3 => expr#5 | pat#5 => expr#8
+pats
+  pat#0  bind values
+  pat#1  bind f
+  pat#2  bind ok
+  pat#3  constructor path#1 (pat#2)
+  pat#4  bind err
+  pat#5  constructor path#4 (pat#4)
+paths
+  path#0  values -> binding pat#0
+  path#1  Result::Ok -> unresolved
+  path#2  f -> binding pat#1
+  path#3  ok -> binding pat#2
+  path#4  Result::Err -> unresolved
+  path#5  err -> binding pat#4
+```
+
+`fun fmap-over`
+
+```
+BODY fun fmap-over in module #3
+
+root expr#3
+params
+  pat#0
+  pat#1
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  path path#2
+  expr#3  call expr#0 (expr#1, expr#2)
+pats
+  pat#0  bind values
+  pat#1  bind f
+paths
+  path#0  functor::fmap -> unresolved
+  path#1  values -> binding pat#0
+  path#2  f -> binding pat#1
+```
+
+`fun fmap-result`
+
+```
+BODY fun fmap-result in module #3
+
+root expr#6
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  path path#2
+  expr#3  literal 0
+  expr#4  binary expr#2 > expr#3
+  expr#5  lambda (pat#1: Int -> use Int) -> expr#4 captures ()
+  expr#6  call expr#0 (expr#1, expr#5)
+pats
+  pat#0  bind value
+  pat#1  bind x
+paths
+  path#0  fmap-over -> fun fmap-over
+  path#1  value -> binding pat#0
+  path#2  x -> binding pat#1
+```
+
+`fun fmap-result-identity`
+
+```
+BODY fun fmap-result-identity in module #3
+
+root expr#4
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  path path#2
+  expr#3  lambda (pat#1) -> expr#2 captures ()
+  expr#4  call expr#0 (expr#1, expr#3)
+pats
+  pat#0  bind value
+  pat#1  bind x
+paths
+  path#0  fmap-over -> fun fmap-over
+  path#1  value -> binding pat#0
+  path#2  x -> binding pat#1
 ```
 
 `member impl level-eq::eq`

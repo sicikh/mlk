@@ -27,9 +27,9 @@ MODULE TYPES
   data Level = Low | High
   class Eq
     parameter: Type
-    member eq: ('0, '0) -> Bool
+    member eq: ('0, '0) -> Bool [default]
     member neq: ('0, '0) -> Bool [default]
-    required: eq
+    required: (eq | neq)
   class Index
     parameter: Type
     parameter: Type
@@ -53,6 +53,20 @@ MODULE TYPES
 ```
 
 ### Checked Bodies
+
+`member class Eq::eq`
+
+```
+CHECKED BODY
+  expr #0: ('0, '0) -> Bool
+  expr #1: '0
+  expr #2: '0
+  expr #3: Bool
+  expr #4: Bool
+  expr #5: Bool
+  pat #0: '0
+  pat #1: '0
+```
 
 `member class Eq::neq`
 

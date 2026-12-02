@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use mlkc_diagnostics::DiagKind;
 use mlkc_hir_def::BodyEntityLoc;
 use mlkc_hir_ty::CheckDeps;
 use mlkc_mir::Bodies;
@@ -92,10 +93,15 @@ impl Driver {
         let checked = self.checked_with(owner, &inputs)?;
 
         // A body whose check reported a mistake is not lowered ([ADR-0019]): there is no meaning
-        // to lower, and codegen never meets an expression whose meaning is a mistake.
+        // to lower, and codegen never meets an expression whose meaning is a mistake. A warning
+        // is not a mistake, and the body stands.
         //
         // [ADR-0019]: ../../docs/adr/0019-mir.md
-        if !checked.diagnostics.is_empty() {
+        if checked
+            .diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.error().level().is_error())
+        {
             return None;
         }
 

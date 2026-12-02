@@ -13,7 +13,7 @@ use mlkc_hir_def::{
     AliasLoc, ExprId, FunctionLoc, ItemLoc, Kind, Name, PatId, ResolveError,
     dump::TypePlace as DeclaredType,
 };
-use mlkc_hir_ty::{ClassApplication, Ty};
+use mlkc_hir_ty::{ClassApplication, RequiredType, Ty};
 use mlkc_span::Span;
 
 /// What a check could not do.
@@ -367,6 +367,31 @@ pub enum TypeError {
         /// The type the impl's equation gives.
         found: Ty,
     },
+    /// The `required` formula of a class names a member the class does not have ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    RequiredNotAMember {
+        /// The name the formula writes.
+        name: Name,
+    },
+    /// The `required` formula of a class names a method that has no body, and such a method is
+    /// always required ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    RedundantRequired {
+        /// The name the formula writes.
+        name: Name,
+    },
+    /// An impl provides too few members to satisfy the `required` formula of its class
+    /// ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    UnsatisfiedRequired {
+        /// The impl that does not satisfy the formula.
+        implementation: mlkc_hir_def::ImplLoc,
+        /// The formula the impl does not satisfy.
+        formula: RequiredType,
+    },
 }
 
 impl TypeError {
@@ -412,6 +437,15 @@ impl TypeError {
                 assoc,
             } => {
                 format!("`{implementation:?}` omits the equation of `{assoc:?}`")
+            },
+            Self::UnsatisfiedRequired {
+                implementation,
+                formula,
+            } => {
+                format!(
+                    "`{implementation:?}` does not satisfy the `required` formula `{formula}` of \
+                     its class"
+                )
             },
             Self::ImplMemberNotInClass {
                 implementation,
@@ -641,6 +675,15 @@ impl TypeError {
                      ascribes `{expected}`"
                 )
             },
+            Self::RequiredNotAMember { name } => {
+                format!("the required formula names `{name:?}`, and the class has no such member")
+            },
+            Self::RedundantRequired { name } => {
+                format!(
+                    "the required formula names `{name:?}`, and a method without a body is \
+                     required already"
+                )
+            },
         }
     }
 
@@ -761,6 +804,11 @@ impl TypeError {
             } => {
                 format!("expected `{expected}`, found `{found}`")
             },
+            Self::RequiredNotAMember { .. } => "the class has no such member".to_owned(),
+            Self::RedundantRequired { .. } => "this method is required already".to_owned(),
+            Self::UnsatisfiedRequired { .. } => {
+                "no alternative of this formula is satisfied".to_owned()
+            },
         }
     }
 
@@ -832,6 +880,24 @@ impl TypeError {
                         .to_owned(),
                 ]
             },
+            Self::RequiredNotAMember { .. } => {
+                vec![
+                    "the required formula is a formula over the methods the class declares"
+                        .to_owned(),
+                ]
+            },
+            Self::RedundantRequired { .. } => {
+                vec![
+                    "naming it is redundant: a method without a body is always required".to_owned(),
+                ]
+            },
+            Self::UnsatisfiedRequired { .. } => {
+                vec![
+                    "a `required` formula is lexical: `(eq | neq)` demands at least one of \
+                     `eq`, `neq`, and `eq, neq` demands both"
+                        .to_owned(),
+                ]
+            },
             _ => Vec::new(),
         }
     }
@@ -848,7 +914,10 @@ fn count(count: usize, thing: &str) -> String {
 
 impl DiagKind for TypeError {
     fn level(&self) -> Level {
-        Level::Error
+        match self {
+            Self::RedundantRequired { .. } => Level::Warning,
+            _ => Level::Error,
+        }
     }
 
     /// Checking types is the stage after name resolution ([ADR-0005]).
@@ -908,6 +977,9 @@ impl DiagKind for TypeError {
             Self::AscriptionNotAProjection => "47",
             Self::AscribedGoalNotBound { .. } => "48",
             Self::AscribedEquationMismatch { .. } => "49",
+            Self::RequiredNotAMember { .. } => "50",
+            Self::RedundantRequired { .. } => "51",
+            Self::UnsatisfiedRequired { .. } => "52",
         }
     }
 }

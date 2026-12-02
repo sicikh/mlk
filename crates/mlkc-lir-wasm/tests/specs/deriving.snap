@@ -4,6 +4,33 @@ expression: snapshot
 ---
 ## `project::main`
 
+`member class Eq::eq`
+
+Eq::eq:
+```
+lir (entry b0) ret (ref i31)
+  params: v0: (ref #6), v1: eqref, v2: eqref, v3: eqref
+  locals: 4: (ref #6)
+  b0:
+    v4 = ref.cast (ref #19) v1
+    v5 = array.get #19.1 v4
+    v6(local 4) = ref.cast (ref #6) v5
+    v7 = struct.get #6.0 v6
+    v8 = call-ref #5 v7(v6, v1, v2, v3)
+    v9 = i32.const 0
+    v10 = i31.get_s v8
+    v11 = i32.eq v10, v9
+    v12 = ref.i31 v11
+    return v12
+```
+
+Structure:
+
+```
+  leaf b0
+  return v12
+```
+
 `member class Eq::neq`
 
 Eq::neq:
@@ -133,12 +160,12 @@ lir (entry b0) ret (ref i31)
     v3 = i32.const 0
     v4 = ref.i31 v3
     v5 = struct.new #10(v4)
-    v6 = ref.func $6
+    v6 = ref.func $7
     v7 = struct.new #6(v6)
-    v8 = ref.func $1
+    v8 = ref.func $2
     v9 = struct.new #6(v8)
     v10 = array.new #19(v7, v9)
-    v11 = call $2(v10, v2, v5)
+    v11 = call $3(v10, v2, v5)
     v12(local 0) = call $0(v11)
     v13 = i32.const 0
     v14 = ref.i31 v13
@@ -146,12 +173,12 @@ lir (entry b0) ret (ref i31)
     v16 = i32.const 1
     v17 = ref.i31 v16
     v18 = struct.new #11(v17)
-    v19 = ref.func $6
+    v19 = ref.func $7
     v20 = struct.new #6(v19)
-    v21 = ref.func $1
+    v21 = ref.func $2
     v22 = struct.new #6(v21)
     v23 = array.new #19(v20, v22)
-    v24 = call $2(v23, v15, v18)
+    v24 = call $3(v23, v15, v18)
     v25(local 1) = call $0(v24)
     v26 = i32.const 0
     v27 = ref.i31 v26
@@ -165,12 +192,12 @@ lir (entry b0) ret (ref i31)
     v35 = i32.const 1
     v36 = ref.i31 v35
     v37 = struct.new #14(v36, v34)
-    v38 = ref.func $8
+    v38 = ref.func $9
     v39 = struct.new #6(v38)
-    v40 = ref.func $1
+    v40 = ref.func $2
     v41 = struct.new #6(v40)
     v42 = array.new #19(v39, v41)
-    v43 = call $2(v42, v31, v37)
+    v43 = call $3(v42, v31, v37)
     v44(local 2) = call $0(v43)
     v45 = i32.const 0
     v46 = ref.i31 v45
@@ -178,16 +205,16 @@ lir (entry b0) ret (ref i31)
     v48 = i32.const 1
     v49 = ref.i31 v48
     v50 = struct.new #11(v49)
-    v51 = ref.func $6
+    v51 = ref.func $7
     v52 = struct.new #6(v51)
-    v53 = ref.func $1
+    v53 = ref.func $2
     v54 = struct.new #6(v53)
     v55 = array.new #19(v52, v54)
-    v56 = ref.func $7
+    v56 = ref.func $8
     v57 = struct.new #8(v56)
     v58 = array.new #20(v55, v57)
-    v59 = call $3(v58, v47, v50)
-    v60 = call $4(v59)
+    v59 = call $4(v58, v47, v50)
+    v60 = call $5(v59)
     v61(local 3) = call $0(v60)
     v62 = i32.const 1
     v63 = ref.i31 v62
@@ -195,16 +222,16 @@ lir (entry b0) ret (ref i31)
     v65 = i32.const 0
     v66 = ref.i31 v65
     v67 = struct.new #10(v66)
-    v68 = ref.func $6
+    v68 = ref.func $7
     v69 = struct.new #6(v68)
-    v70 = ref.func $1
+    v70 = ref.func $2
     v71 = struct.new #6(v70)
     v72 = array.new #19(v69, v71)
-    v73 = ref.func $7
+    v73 = ref.func $8
     v74 = struct.new #8(v73)
     v75 = array.new #20(v72, v74)
-    v76 = call $3(v75, v64, v67)
-    v77 = call $4(v76)
+    v76 = call $4(v75, v64, v67)
+    v77 = call $5(v76)
     v78(local 4) = call $0(v77)
     v79 = i32.const 0
     v80 = ref.i31 v79
@@ -215,16 +242,16 @@ lir (entry b0) ret (ref i31)
     v85 = i32.const 1
     v86 = ref.i31 v85
     v87 = struct.new #14(v86, v84)
-    v88 = ref.func $8
+    v88 = ref.func $9
     v89 = struct.new #6(v88)
-    v90 = ref.func $1
+    v90 = ref.func $2
     v91 = struct.new #6(v90)
     v92 = array.new #19(v89, v91)
-    v93 = ref.func $9
+    v93 = ref.func $10
     v94 = struct.new #8(v93)
     v95 = array.new #20(v92, v94)
-    v96 = call $3(v95, v81, v87)
-    v97 = call $4(v96)
+    v96 = call $4(v95, v81, v87)
+    v97 = call $5(v96)
     v98(local 5) = call $0(v97)
     v99 = i32.const 0
     v100 = ref.i31 v99
@@ -241,16 +268,16 @@ lir (entry b0) ret (ref i31)
     v111 = i32.const 1
     v112 = ref.i31 v111
     v113 = struct.new #14(v112, v110)
-    v114 = ref.func $8
+    v114 = ref.func $9
     v115 = struct.new #6(v114)
-    v116 = ref.func $1
+    v116 = ref.func $2
     v117 = struct.new #6(v116)
     v118 = array.new #19(v115, v117)
-    v119 = ref.func $9
+    v119 = ref.func $10
     v120 = struct.new #8(v119)
     v121 = array.new #20(v118, v120)
-    v122 = call $3(v121, v104, v113)
-    v123 = call $4(v122)
+    v122 = call $4(v121, v104, v113)
+    v123 = call $5(v122)
     v124 = call $0(v123)
     return v124
 ```

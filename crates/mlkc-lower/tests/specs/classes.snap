@@ -21,7 +21,7 @@ ITEM TREE
     param: a -> typevar class Eq[0]
     param: a -> typevar class Eq[0]
     ret: Bool -> use Bool
-    required: eq
+    required: (eq | neq)
   class Index  @2.1
     visibility: public
     parameter Collection: Type
@@ -193,6 +193,31 @@ ITEM TREE
 ```
 
 ### Bodies
+
+`member class Eq::eq`
+
+```
+BODY member class Eq::eq in module #3
+
+root expr#5
+params
+  pat#0
+  pat#1
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  path path#2
+  expr#3  call expr#0 (expr#1, expr#2)
+  expr#4  literal false
+  expr#5  binary expr#3 == expr#4
+pats
+  pat#0  bind x
+  pat#1  bind y
+paths
+  path#0  neq -> unresolved
+  path#1  x -> binding pat#0
+  path#2  y -> binding pat#1
+```
 
 `member class Eq::neq`
 

@@ -12,7 +12,8 @@
 
 use mlkc_hir_def::{
     AdtLoc, AssocLoc, ClassLoc, EntityData, EntityLoc, FunctionLoc, ImplLoc, ItemLoc, ItemTree,
-    Kind, MemberLoc, MemberOwner, Resolution, TypeParameterData, TypeRef, TypeVarId, TypeVarOwner,
+    Kind, MemberLoc, MemberOwner, Name, Resolution, TypeParameterData, TypeRef, TypeVarId,
+    TypeVarOwner,
     dump::TypePlace as DeclaredType,
     item_data::{ClassMember, ImplMember, RequiredFormulaData},
 };
@@ -355,6 +356,10 @@ pub fn resolve_module_types(
                 }
 
                 let required = data.required.as_ref().map(required_type);
+
+                if let Some(required) = &required {
+                    check_required(required, &methods, &place, &mut diagnostics);
+                }
 
                 types.insert_class(
                     entity.clone(),
@@ -732,6 +737,24 @@ fn check_impls(
             }
         }
 
+        // The per-member check above reports the members an impl must provide on its own. A
+        // disjunction is satisfied by any one of its alternatives, so the formula as a whole is
+        // checked once here: only then is an impl that provides too few of its alternatives
+        // reported, and only when no missing member already says so.
+        let provided = |name: &Name| methods.iter().any(|member| member.name == *name);
+
+        if !class.required_satisfied(&provided)
+            && let Some(formula) = class.required()
+        {
+            diagnostics.push(TypeDiag::new(
+                TypeError::UnsatisfiedRequired {
+                    implementation: implementation.clone(),
+                    formula: formula.clone(),
+                },
+                place.clone(),
+            ));
+        }
+
         for equation in &equations {
             let assoc = class
                 .associates()
@@ -961,6 +984,43 @@ fn member_type(
     };
 
     (Ty::function(params, ret), diagnostics)
+}
+
+/// Checks the names a `required` formula writes ([ADR-0036]).
+///
+/// A name is a member of the class, and a member with a body is what the formula may require:
+/// a method without a body is required already, and naming it is redundant.
+///
+/// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+fn check_required(
+    formula: &RequiredType,
+    methods: &[ClassMethodType],
+    place: &TypePlace,
+    diagnostics: &mut Vec<TypeDiag>,
+) {
+    match formula {
+        RequiredType::Name(name) => {
+            match methods.iter().find(|method| method.member().name == *name) {
+                None => {
+                    diagnostics.push(TypeDiag::new(
+                        TypeError::RequiredNotAMember { name: name.clone() },
+                        place.clone(),
+                    ))
+                },
+                Some(method) if !method.has_default() => {
+                    diagnostics.push(TypeDiag::new(
+                        TypeError::RedundantRequired { name: name.clone() },
+                        place.clone(),
+                    ))
+                },
+                Some(_) => {},
+            }
+        },
+        RequiredType::And(left, right) | RequiredType::Or(left, right) => {
+            check_required(left, methods, place, diagnostics);
+            check_required(right, methods, place, diagnostics);
+        },
+    }
 }
 
 /// The `required` formula of a class, as the surface holds it.
@@ -1355,6 +1415,35 @@ mod tests {
     }
 
     #[test]
+    fn a_required_formula_names_the_members_of_the_class() {
+        let tree = module(
+            "pub class Eq[a] =\n    required eq\n    fun eq(x: a, y: a): Bool\n    fun neq(x: a, y: a): Bool = eq(x, y) == false\nend\n",
+        );
+        let (resolution, deps) = world(&tree);
+        let (_, diagnostics) = resolve_module_types(&tree, &resolution, &deps);
+
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert!(matches!(
+            diagnostics[0].error(),
+            TypeError::RedundantRequired { .. }
+        ));
+    }
+
+    #[test]
+    fn a_required_formula_naming_no_member_is_reported() {
+        let tree =
+            module("pub class Eq[a] =\n    required missing\n    fun eq(x: a, y: a): Bool\nend\n");
+        let (resolution, deps) = world(&tree);
+        let (_, diagnostics) = resolve_module_types(&tree, &resolution, &deps);
+
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert!(matches!(
+            diagnostics[0].error(),
+            TypeError::RequiredNotAMember { .. }
+        ));
+    }
+
+    #[test]
     fn a_generic_member_is_compared_by_the_positions_of_its_parameters() {
         let tree = module(
             "pub class Pair[a] =\n    fun map[b](x: a, f: b): b\nend\n\n\
@@ -1435,6 +1524,41 @@ mod tests {
             }),
             "{diagnostics:?}",
         );
+    }
+
+    #[test]
+    fn an_impl_satisfies_one_alternative_of_the_required_formula() {
+        let tree = module(
+            "pub class Eq[a] =\n    required (eq | neq)\n    \
+             fun eq(x: a, y: a): Bool = neq(x, y) == false\n    \
+             fun neq(x: a, y: a): Bool = eq(x, y) == false\nend\n\n\
+             pub data Color = Red | Green | Blue\n\n\
+             pub impl color-eq : Eq[Color] =\n    \
+             fun eq(x: Color, y: Color): Bool = true\nend\n",
+        );
+        let (resolution, deps) = world(&tree);
+        let (_, diagnostics) = resolve_module_types(&tree, &resolution, &deps);
+
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn an_impl_that_satisfies_no_alternative_is_reported() {
+        let tree = module(
+            "pub class Eq[a] =\n    required (eq | neq)\n    \
+             fun eq(x: a, y: a): Bool = neq(x, y) == false\n    \
+             fun neq(x: a, y: a): Bool = eq(x, y) == false\nend\n\n\
+             pub data Color = Red | Green | Blue\n\n\
+             pub impl empty : Eq[Color] =\nend\n",
+        );
+        let (resolution, deps) = world(&tree);
+        let (_, diagnostics) = resolve_module_types(&tree, &resolution, &deps);
+
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert!(matches!(
+            diagnostics[0].error(),
+            TypeError::UnsatisfiedRequired { .. }
+        ));
     }
 
     #[test]

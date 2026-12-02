@@ -6,6 +6,37 @@ expression: snapshot
 
 ### MIR
 
+`member class Eq::eq`
+
+CFG form:
+
+```
+fun eq (entry b0)
+  params: v0: dict Eq['0], v1: '0, v2: '0
+  b0:
+    l0 = use v0
+    l1(x) = use v1
+    l2(y) = use v2
+    l5 = use l1
+    l6 = use l2
+    l4 = call Eq#1.l0(l0, l5, l6)
+    l7 = const false
+    l3 = prim bool-eq(l4, l7)
+    return l3
+```
+
+SSA form:
+
+```
+fun eq (entry b0)
+  params: v0: dict Eq['0], v1: '0, v2: '0
+  b0:
+    v3 = call Eq#1.v0(v0, v1, v2)
+    v4 = const false
+    v5 = prim bool-eq(v3, v4)
+    return v5
+```
+
 `member class Eq::neq`
 
 CFG form:

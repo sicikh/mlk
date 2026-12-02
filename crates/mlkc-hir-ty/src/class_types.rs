@@ -285,13 +285,15 @@ impl std::fmt::Display for RequiredType {
 }
 
 impl RequiredType {
-    /// Whether the formula names `member`.
-    pub fn names(&self, member: &MemberLoc) -> bool {
+    /// Whether every impl that satisfies the formula provides `member` on its own.
+    ///
+    /// `Name` requires that name, `And` requires what either side requires, and `Or` requires
+    /// only what both sides require: an impl may satisfy one alternative instead of another.
+    pub fn requires(&self, member: &MemberLoc) -> bool {
         match self {
             Self::Name(named) => named == &member.name,
-            Self::And(left, right) | Self::Or(left, right) => {
-                left.names(member) || right.names(member)
-            },
+            Self::And(left, right) => left.requires(member) || right.requires(member),
+            Self::Or(left, right) => left.requires(member) && right.requires(member),
         }
     }
 }
@@ -406,8 +408,8 @@ impl ClassType {
         }
     }
 
-    /// Whether an impl of the class must provide `member`: it has no default, or the formula
-    /// names it.
+    /// Whether an impl of the class must provide `member` on its own: it has no default, or every
+    /// impl that satisfies the `required` formula provides it.
     pub fn is_required(&self, member: &MemberLoc) -> bool {
         let Some(method) = self.methods.iter().find(|method| method.member() == member) else {
             return false;
@@ -417,7 +419,46 @@ impl ClassType {
             || self
                 .required
                 .as_ref()
-                .is_some_and(|formula| formula.names(member))
+                .is_some_and(|formula| formula.requires(member))
+    }
+
+    /// Whether an impl that provides `provided` satisfies the class's `required` formula.
+    ///
+    /// The formula is over the defaulted members ([ADR-0036]): a method without a body is
+    /// required whatever the formula says, so it counts as provided here, and the check at the
+    /// impl reports it on its own. A name the class does not declare, or declares without
+    /// a body, is a mistake of the formula, which the class's own check reports: it is not
+    /// a demand on the impl.
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    pub fn required_satisfied(&self, provided: &impl Fn(&Name) -> bool) -> bool {
+        let Some(formula) = &self.required else {
+            return true;
+        };
+
+        self.formula_satisfied(formula, provided)
+    }
+
+    /// The formula read with `provided` and the members without a default.
+    fn formula_satisfied(&self, formula: &RequiredType, provided: &impl Fn(&Name) -> bool) -> bool {
+        match formula {
+            RequiredType::Name(name) => {
+                match self
+                    .methods
+                    .iter()
+                    .find(|method| method.member().name == *name)
+                {
+                    None => true,
+                    Some(method) => !method.has_default() || provided(name),
+                }
+            },
+            RequiredType::And(left, right) => {
+                self.formula_satisfied(left, provided) && self.formula_satisfied(right, provided)
+            },
+            RequiredType::Or(left, right) => {
+                self.formula_satisfied(left, provided) || self.formula_satisfied(right, provided)
+            },
+        }
     }
 }
 

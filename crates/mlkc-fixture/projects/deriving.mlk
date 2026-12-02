@@ -7,8 +7,8 @@
 pub data Ordering = Less | Equal | Greater
 
 pub class Eq[a] =
-    required eq
-    fun eq(x: a, y: a): Bool
+    required (eq | neq)
+    fun eq(x: a, y: a): Bool = neq(x, y) == false
     fun neq(x: a, y: a): Bool = eq(x, y) == false
 end
 

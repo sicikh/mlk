@@ -321,13 +321,26 @@ impl Engine {
         self.substitute(ty, params, &fresh)
     }
 
+    /// Replaces the listed parameters with the types a use applies them to.
+    ///
+    /// A parameter without an argument is the error type: a use of a data type whose arguments
+    /// do not line up with its parameters is broken input, and it must not make the check panic.
+    pub(crate) fn substitute_params(
+        &self,
+        ty: &InferTy,
+        params: &[TypeVarId],
+        with: &[InferTy],
+    ) -> InferTy {
+        self.substitute(ty, params, with)
+    }
+
     /// What [`Engine::instantiate`] walks with: the fresh variable of every parameter, in the
     /// order of the parameters.
     fn substitute(&self, ty: &InferTy, params: &[TypeVarId], fresh: &[InferTy]) -> InferTy {
         match self.repr(ty) {
             InferTy::Param(var) => {
                 match params.iter().position(|param| *param == var) {
-                    Some(index) => fresh[index].clone(),
+                    Some(index) => fresh.get(index).cloned().unwrap_or(InferTy::Error),
                     None => InferTy::Param(var),
                 }
             },

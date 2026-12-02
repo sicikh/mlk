@@ -369,7 +369,9 @@ impl<'a> Builder<'a> {
             .position_of(from)
             .expect("the source of an edge to be reachable");
 
-        if self.joins[to] || to <= position {
+        // The joins are by the block's place in its arena, and the position is where the block
+        // stands in the reverse postorder: they are two numbers, and a branch reads the first.
+        if self.joins[target.index()] || to <= position {
             let depth = self.resolve(target);
 
             self.params(target, args, span);

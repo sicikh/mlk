@@ -1,0 +1,69 @@
+---
+source: crates/mlkc-resolve/tests/project_spec.rs
+expression: snapshot
+---
+## `project::main`
+
+### Resolution
+
+```
+SCOPE
+  Shape
+    ty: data Shape in module #3 (public)
+  area
+    value: fun area in module #3 (public)
+  Animal
+    ty: data Animal in module #3 (public)
+  named
+    value: fun named in module #3 (public)
+  years
+    value: fun years in module #3 (public)
+  Flag
+    ty: data Flag in module #3 (public)
+  toggle
+    value: fun toggle in module #3 (public)
+  Point
+    ty: data Point in module #3 (public)
+  sum
+    value: fun sum in module #3 (public)
+  diagonal
+    value: fun diagonal in module #3 (public)
+  Wrapper
+    ty: data Wrapper in module #3 (public)
+  wrap
+    value: fun wrap in module #3 (public)
+  unwrap
+    value: fun unwrap in module #3 (public)
+  Marker
+    ty: data Marker in module #3 (public)
+  mark
+    value: fun mark in module #3 (public)
+  Signal
+    ty: data Signal in module #3 (public)
+  high
+    value: fun high in module #3 (public)
+  secret
+    value: fun secret in module #3 (public)
+  level
+    value: fun level in module #3 (public)
+  Email
+    ty: data Email in module #3 (public)
+  make
+    value: fun make in module #3 (public)
+  address
+    value: fun address in module #3 (public)
+  unwrap_email
+    value: fun unwrap_email in module #3 (public)
+  Int
+    ty: data Int in module #0 (private)
+  Unit
+    ty: data Unit in module #0 (private)
+  String
+    ty: data String in module #0 (private)
+  Bool
+    ty: data Bool in module #0 (private)
+  print-int
+    value: fun print-int in module #2 (private)
+  print-bool
+    value: fun print-bool in module #2 (private)
+```

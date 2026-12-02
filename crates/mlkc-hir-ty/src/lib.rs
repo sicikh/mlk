@@ -30,6 +30,7 @@
 
 pub mod builtins;
 pub mod checked;
+pub mod data_types;
 pub mod deps;
 pub mod dump;
 pub mod module_types;
@@ -38,6 +39,7 @@ pub mod ty;
 pub use crate::{
     builtins::Builtins,
     checked::CheckedBody,
+    data_types::{ConstructorType, DataTypes, FieldType},
     deps::CheckDeps,
     module_types::ModuleTypes,
     ty::{INT_MAX, INT_MIN, Ty},

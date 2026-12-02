@@ -15,6 +15,7 @@
 //! [adr-0020]: ../../docs/adr/0020-wasm-backend.md
 //! [adr-0022]: ../../docs/adr/0022-wasm-lir.md
 
+use mlkc_hir_def::{AdtLoc, EntityLoc};
 use mlkc_hir_ty::Ty as CheckedTy;
 use mlkc_lir_wasm::{
     Block, BlockId, BlockTarget as LirTarget, BodyBuilder, Inst, Op, RefTy, Terminator, Ty,
@@ -29,6 +30,7 @@ use mlkc_span::Span;
 
 use crate::{
     emit::FunctionCtx,
+    module::DataShape,
     refine::{self, AbiType, Refinements},
 };
 
@@ -242,6 +244,22 @@ impl<'a> Selector<'a> {
             Rvalue::Call { callee, args } => self.call(callee, args, stmt.span),
             Rvalue::Closure { lambda, captures } => self.closure(*lambda, captures, stmt.span),
             Rvalue::Capture { index } => self.capture(*index, abi, stmt.span),
+            Rvalue::Data {
+                data,
+                constructor,
+                fields,
+            } => self.data_new(data, *constructor, fields, stmt.span),
+            Rvalue::Field {
+                data,
+                constructor,
+                field,
+                value,
+            } => self.field_value(data, *constructor, *field, value, stmt.span),
+            Rvalue::IsConstructor {
+                data,
+                constructor,
+                value,
+            } => self.is_constructor(data, *constructor, value, stmt.span),
         };
         let selected = self.coerce(selected, abi, stmt.span);
 
@@ -318,6 +336,215 @@ impl<'a> Selector<'a> {
                 )
             },
         }
+    }
+
+    /// Selects the construction of a data value ([ADR-0040]).
+    ///
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    fn data_new(
+        &mut self,
+        data: &EntityLoc<AdtLoc>,
+        constructor: u32,
+        fields: &[Operand],
+        span: Span,
+    ) -> ValueId {
+        let plan = self
+            .ctx
+            .layout
+            .data(data)
+            .cloned()
+            .unwrap_or_else(|| panic!("a data type the module's code uses to be planned"));
+        let value = &plan.constructors()[constructor as usize];
+
+        match plan.shape() {
+            DataShape::Empty => panic!("a value of a data type with no constructors"),
+            DataShape::Erased => {
+                let [field] = fields else {
+                    panic!("an erased data value to be built from one field");
+                };
+
+                self.operand_into(field, value.fields()[0], span)
+            },
+            DataShape::Singleton => self.boxed(0, span),
+            DataShape::Struct { ty } => {
+                let stored = fields
+                    .iter()
+                    .zip(value.fields())
+                    .map(|(field, abi)| self.operand_into(field, *abi, span))
+                    .collect();
+
+                self.inst(
+                    Op::StructNew {
+                        ty: *ty,
+                        fields: stored,
+                    },
+                    Ty::Ref(RefTy::Type(*ty)),
+                    span,
+                )
+            },
+            DataShape::Tagged { .. } => {
+                let ty = value
+                    .ty()
+                    .unwrap_or_else(|| panic!("a tagged constructor to have a type"));
+                let mut stored = Vec::with_capacity(1 + fields.len());
+
+                // The tag is an immediate like every other small number: the record holds a
+                // reference, which is what the field of a struct is.
+                stored.push(self.boxed(value.tag() as i32, span));
+
+                for (field, abi) in fields.iter().zip(value.fields()) {
+                    stored.push(self.operand_into(field, *abi, span));
+                }
+
+                self.inst(
+                    Op::StructNew { ty, fields: stored },
+                    Ty::Ref(RefTy::Type(ty)),
+                    span,
+                )
+            },
+        }
+    }
+
+    /// Selects the projection of one field of a data value ([ADR-0040]).
+    ///
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    fn field_value(
+        &mut self,
+        data: &EntityLoc<AdtLoc>,
+        constructor: Option<u32>,
+        field: u32,
+        value: &Operand,
+        span: Span,
+    ) -> ValueId {
+        let plan = self
+            .ctx
+            .layout
+            .data(data)
+            .cloned()
+            .unwrap_or_else(|| panic!("a data type the module's code uses to be planned"));
+
+        match plan.shape() {
+            DataShape::Empty | DataShape::Singleton => {
+                panic!("a field of a data type that has no fields")
+            },
+            // The one field of an erased type is the value itself.
+            DataShape::Erased => self.operand_word(value, span),
+            DataShape::Struct { ty } => {
+                let value = self.data_ref(value, *ty, span);
+                let abi = plan.constructors()[0].fields()[field as usize];
+
+                self.inst(
+                    Op::StructGet {
+                        ty: *ty,
+                        field,
+                        value,
+                    },
+                    ty_of(abi),
+                    span,
+                )
+            },
+            DataShape::Tagged { base } => {
+                match constructor {
+                    // A header field stands at the same place in every representation, and the
+                    // base type is what carries it.
+                    None => {
+                        let value = self.data_ref(value, *base, span);
+                        let abi = plan.header()[field as usize];
+
+                        self.inst(
+                            Op::StructGet {
+                                ty: *base,
+                                field: field + 1,
+                                value,
+                            },
+                            ty_of(abi),
+                            span,
+                        )
+                    },
+                    Some(constructor) => {
+                        let value_of = &plan.constructors()[constructor as usize];
+                        let ty = value_of
+                            .ty()
+                            .unwrap_or_else(|| panic!("a tagged constructor to have a type"));
+                        let value = self.data_ref(value, ty, span);
+                        let abi = value_of.fields()[field as usize];
+
+                        self.inst(
+                            Op::StructGet {
+                                ty,
+                                field: field + 1,
+                                value,
+                            },
+                            ty_of(abi),
+                            span,
+                        )
+                    },
+                }
+            },
+        }
+    }
+
+    /// Selects the test of a constructor's tag ([ADR-0040]).
+    ///
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    fn is_constructor(
+        &mut self,
+        data: &EntityLoc<AdtLoc>,
+        constructor: u32,
+        value: &Operand,
+        span: Span,
+    ) -> ValueId {
+        let plan = self
+            .ctx
+            .layout
+            .data(data)
+            .cloned()
+            .unwrap_or_else(|| panic!("a data type the module's code uses to be planned"));
+
+        match plan.shape() {
+            DataShape::Empty => panic!("a test of a data type with no constructors"),
+            DataShape::Erased | DataShape::Singleton | DataShape::Struct { .. } => {
+                self.inst(Op::I32Const(1), Ty::I32, span)
+            },
+            DataShape::Tagged { base } => {
+                let value = self.data_ref(value, *base, span);
+                let tag = self.inst(
+                    Op::StructGet {
+                        ty: *base,
+                        field: 0,
+                        value,
+                    },
+                    Ty::I31,
+                    span,
+                );
+                let tag = self.inst(Op::I31GetS(tag), Ty::I32, span);
+                let wanted = self.inst(
+                    Op::I32Const(plan.constructors()[constructor as usize].tag() as i32),
+                    Ty::I32,
+                    span,
+                );
+
+                self.inst(Op::I32Eq(tag, wanted), Ty::I32, span)
+            },
+        }
+    }
+
+    /// A data value as a reference to one of its concrete types, casting a word where nothing
+    /// more is known.
+    fn data_ref(&mut self, operand: &Operand, ty: u32, span: Span) -> ValueId {
+        let value = self.operand_word(operand, span);
+
+        if let Ty::Ref(RefTy::Type(index)) = self.builder.value_data(value).ty
+            && self.ctx.layout.data_upcasts(index, ty)
+        {
+            return value;
+        }
+
+        self.inst(
+            Op::RefCast(RefTy::Type(ty), value),
+            Ty::Ref(RefTy::Type(ty)),
+            span,
+        )
     }
 
     /// Selects a capture: one field of the environment the lambda was entered with.

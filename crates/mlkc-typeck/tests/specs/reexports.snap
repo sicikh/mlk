@@ -20,6 +20,7 @@ No bodies.
 
 ```
 MODULE TYPES
+  data Point
 ```
 
 ### Checked Bodies

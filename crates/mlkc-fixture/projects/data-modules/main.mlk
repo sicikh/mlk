@@ -1,0 +1,44 @@
+// A module that uses the data types of another: it builds a public constructor, matches a
+// closed type, matches an open type with a wildcard, and reads and matches the type pattern of
+// a private constructor it cannot name ([ADR-0035], [ADR-0040]).
+
+use project::shapes::Email
+use project::shapes::Shape
+use project::shapes::Signal
+use project::shapes::area
+use project::shapes::email_value
+use project::shapes::level
+use project::shapes::make_email
+
+pub fun circle_area(radius: Int): Int =
+    area(Shape::Circle(radius))
+
+pub fun rect_area(width: Int, height: Int): Int =
+    area(Shape::Rect(width, height))
+
+pub fun name(shape: Shape): Int =
+    match shape with
+    | Shape::Circle(radius) => radius
+    | Shape::Rect(width, height) => width + height
+    end
+
+pub fun signal_level(high: Bool): Int =
+    let signal = if high then Signal::High else Signal::Low in
+    level(signal)
+
+pub fun quiet(signal: Signal): Bool =
+    match signal with
+    | Signal::High => false
+    | Signal::Low => true
+    | _ => false
+    end
+
+pub fun email(value: String): String =
+    let made = make_email(value) in
+    email_value(made)
+
+pub fun email_by_pattern(value: String): String =
+    let made = make_email(value) in
+    match made with
+    | Email(text) => text
+    end

@@ -1646,6 +1646,9 @@ fn stmt_kind(stmt: &Stmt) -> &'static str {
         Rvalue::Closure { .. } => "closure",
         Rvalue::Capture { .. } => "capture",
         Rvalue::Prim { .. } => "prim",
+        Rvalue::Data { .. } => "data",
+        Rvalue::Field { .. } => "field",
+        Rvalue::IsConstructor { .. } => "is-constructor",
     }
 }
 

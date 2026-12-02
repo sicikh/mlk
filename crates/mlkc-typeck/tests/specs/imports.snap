@@ -38,6 +38,7 @@ CHECKED BODY
 ```
 MODULE TYPES
   fun origin: () -> Point
+  data Point
 ```
 
 ### Checked Bodies
@@ -57,6 +58,7 @@ CHECKED BODY
 ```
 MODULE TYPES
   fun make: () -> Point
+  data Point
 ```
 
 ### Checked Bodies

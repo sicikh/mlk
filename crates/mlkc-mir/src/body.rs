@@ -9,7 +9,7 @@
 
 use std::sync::Arc;
 
-use mlkc_hir_def::{BodyEntityLoc, LocalFunctionId, ModuleId, Name};
+use mlkc_hir_def::{AdtLoc, BodyEntityLoc, EntityLoc, LocalFunctionId, ModuleId, Name};
 use mlkc_hir_ty::Ty;
 use mlkc_intern::Interned;
 use mlkc_la_arena::{Arena, Idx};
@@ -434,6 +434,46 @@ pub enum Rvalue {
         op: PrimOp,
         /// The operands, in the order the operator takes them.
         args: Vec<Operand>,
+    },
+    /// A data value: a constructor of a data type, and its full fields in field order
+    /// ([ADR-0040]).
+    ///
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    Data {
+        /// The data type the value belongs to.
+        data: EntityLoc<AdtLoc>,
+        /// The constructor, by its place in the declaration.
+        constructor: u32,
+        /// The full fields, in declaration order: the header fields, then the constructor's own.
+        fields: Vec<Operand>,
+    },
+    /// One field of a data value, by its place in the full field list ([ADR-0040]).
+    ///
+    /// A constructor names the representation the field is read from. No constructor names a
+    /// header field, which every constructor's representation carries at the same place, so
+    /// the read is direct on the type itself.
+    ///
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    Field {
+        /// The data type the value belongs to.
+        data: EntityLoc<AdtLoc>,
+        /// The constructor the value was built with, where the reader knows it.
+        constructor: Option<u32>,
+        /// The place of the field in the full field list of the constructor.
+        field: u32,
+        /// The data value.
+        value: Operand,
+    },
+    /// Whether a data value was built with one constructor ([ADR-0040]).
+    ///
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    IsConstructor {
+        /// The data type the value belongs to.
+        data: EntityLoc<AdtLoc>,
+        /// The constructor the value is tested against.
+        constructor: u32,
+        /// The data value.
+        value: Operand,
     },
 }
 

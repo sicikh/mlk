@@ -1,0 +1,214 @@
+---
+source: crates/mlkc-typeck/tests/project_spec.rs
+expression: snapshot
+---
+## `project::main`
+
+### Type Surface
+
+```
+MODULE TYPES
+  fun area: (Shape) -> Int
+  fun named: (Animal) -> String
+  fun years: (Animal) -> Int
+  fun toggle: (Flag) -> Flag
+  fun sum: (Point) -> Int
+  fun diagonal: () -> Int
+  fun wrap: (Int) -> Wrapper
+  fun unwrap: (Wrapper) -> Int
+  fun mark: () -> Marker
+  fun high: () -> Signal
+  fun secret: (Int) -> Signal
+  fun level: (Signal) -> Int
+  fun make: (String) -> Email
+  fun address: (Email) -> String
+  fun unwrap_email: (Email) -> String
+  data Shape = Circle(radius: Int) | Rect(width: Int, height: Int)
+  data Animal(name: String) = Dog(age: Int) | Cat(lives: Int)
+  data Flag = On | Off
+  data Point = Point(x: Int, y: Int)
+  data Wrapper = Wrapper(value: Int)
+  data Marker = Marker
+  data Signal = High | Low | Secret(level: Int)
+  data Email(value: String) = MkEmail
+```
+
+### Checked Bodies
+
+`fun area`
+
+```
+CHECKED BODY
+  expr #0: Shape
+  expr #1: Int
+  expr #2: Int
+  expr #3: Int
+  expr #4: Int
+  expr #5: Int
+  expr #6: Int
+  expr #7: Int
+  expr #8: Int
+  expr #9: Int
+  pat #0: Shape
+  pat #1: Int
+  pat #2: Shape
+  pat #3: Int
+  pat #4: Int
+  pat #5: Shape
+```
+
+`fun named`
+
+```
+CHECKED BODY
+  expr #0: Animal
+  expr #1: String
+  pat #0: Animal
+```
+
+`fun years`
+
+```
+CHECKED BODY
+  expr #0: Animal
+  expr #1: Int
+  expr #2: Int
+  expr #3: Int
+  pat #0: Animal
+  pat #1: String
+  pat #2: Int
+  pat #3: Animal
+  pat #4: String
+  pat #5: Int
+  pat #6: Animal
+```
+
+`fun toggle`
+
+```
+CHECKED BODY
+  expr #0: Flag
+  expr #1: Flag
+  expr #2: Flag
+  expr #3: Flag
+  pat #0: Flag
+  pat #1: Flag
+  pat #2: Flag
+```
+
+`fun sum`
+
+```
+CHECKED BODY
+  expr #0: Point
+  expr #1: Int
+  expr #2: Point
+  expr #3: Int
+  expr #4: Int
+  pat #0: Point
+```
+
+`fun diagonal`
+
+```
+CHECKED BODY
+  expr #0: (Int, Int) -> Point
+  expr #1: Int
+  expr #2: Int
+  expr #3: Point
+  expr #4: (Point) -> Int
+  expr #5: Point
+  expr #6: Int
+  expr #7: Int
+  pat #0: Point
+```
+
+`fun wrap`
+
+```
+CHECKED BODY
+  expr #0: (Int) -> Wrapper
+  expr #1: Int
+  expr #2: Wrapper
+  pat #0: Int
+```
+
+`fun unwrap`
+
+```
+CHECKED BODY
+  expr #0: Wrapper
+  expr #1: Int
+  pat #0: Wrapper
+```
+
+`fun mark`
+
+```
+CHECKED BODY
+  expr #0: Marker
+```
+
+`fun high`
+
+```
+CHECKED BODY
+  expr #0: Signal
+```
+
+`fun secret`
+
+```
+CHECKED BODY
+  expr #0: (Int) -> Signal
+  expr #1: Int
+  expr #2: Signal
+  pat #0: Int
+```
+
+`fun level`
+
+```
+CHECKED BODY
+  expr #0: Signal
+  expr #1: Int
+  expr #2: Int
+  expr #3: Int
+  expr #4: Int
+  pat #0: Signal
+  pat #1: Signal
+  pat #2: Signal
+  pat #3: Int
+  pat #4: Signal
+```
+
+`fun make`
+
+```
+CHECKED BODY
+  expr #0: (String) -> Email
+  expr #1: String
+  expr #2: Email
+  pat #0: String
+```
+
+`fun address`
+
+```
+CHECKED BODY
+  expr #0: Email
+  expr #1: String
+  pat #0: Email
+```
+
+`fun unwrap_email`
+
+```
+CHECKED BODY
+  expr #0: Email
+  expr #1: String
+  expr #2: String
+  pat #0: Email
+  pat #1: String
+  pat #2: Email
+```

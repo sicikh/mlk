@@ -306,6 +306,41 @@ impl<'a> Ssa<'a> {
                     args: args.iter().map(|arg| self.operand(arg, at)).collect(),
                 }
             },
+            Rvalue::Data {
+                data,
+                constructor,
+                fields,
+            } => {
+                Rvalue::Data {
+                    data: data.clone(),
+                    constructor: *constructor,
+                    fields: fields.iter().map(|field| self.operand(field, at)).collect(),
+                }
+            },
+            Rvalue::Field {
+                data,
+                constructor,
+                field,
+                value,
+            } => {
+                Rvalue::Field {
+                    data: data.clone(),
+                    constructor: *constructor,
+                    field: *field,
+                    value: self.operand(value, at),
+                }
+            },
+            Rvalue::IsConstructor {
+                data,
+                constructor,
+                value,
+            } => {
+                Rvalue::IsConstructor {
+                    data: data.clone(),
+                    constructor: *constructor,
+                    value: self.operand(value, at),
+                }
+            },
         }
     }
 
@@ -673,6 +708,44 @@ fn remap_rvalue(rvalue: Rvalue, map: &impl Fn(ValueId) -> ValueId) -> Rvalue {
                     .into_iter()
                     .map(|operand| remap_operand(operand, map))
                     .collect(),
+            }
+        },
+        Rvalue::Data {
+            data,
+            constructor,
+            fields,
+        } => {
+            Rvalue::Data {
+                data,
+                constructor,
+                fields: fields
+                    .into_iter()
+                    .map(|field| remap_operand(field, map))
+                    .collect(),
+            }
+        },
+        Rvalue::Field {
+            data,
+            constructor,
+            field,
+            value,
+        } => {
+            Rvalue::Field {
+                data,
+                constructor,
+                field,
+                value: remap_operand(value, map),
+            }
+        },
+        Rvalue::IsConstructor {
+            data,
+            constructor,
+            value,
+        } => {
+            Rvalue::IsConstructor {
+                data,
+                constructor,
+                value: remap_operand(value, map),
             }
         },
     }

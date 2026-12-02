@@ -17,11 +17,12 @@
 //! [ADR-0017]: ../../docs/adr/0017-resolved-types.md
 
 use mlkc_hir_def::{
-    BinaryOp, Body, BodyEntityLoc, EntityLoc, Expr, ExprId, IfArm, ItemKind, ItemLoc, ItemLocLike,
-    ItemTree, LambdaParam, Literal, LocalDefId, LocalFunctionId, MatchArm, Name, Namespace, Pat,
-    PatId, PathAnchor, PathId, Resolution, TypeRef, UnaryOp,
+    AdtLoc, BinaryOp, Body, BodyEntityLoc, ConstructorLoc, EntityLoc, Expr, ExprId, IfArm,
+    ItemKind, ItemLoc, ItemLocLike, ItemTree, LambdaParam, Literal, LocalDefId, LocalFunctionId,
+    MatchArm, Name, Pat, PatArg, PatId, PathAnchor, PathId, PatternMember, Resolution, SelectorLoc,
+    TypeRef, UnaryOp, ValueMember,
 };
-use mlkc_hir_ty::{CheckDeps, CheckedBody, INT_MAX, INT_MIN, Ty};
+use mlkc_hir_ty::{CheckDeps, CheckedBody, DataTypes, INT_MAX, INT_MIN, Ty};
 use mlkc_stdx::FxIndexMap;
 use rustc_hash::FxHashMap;
 
@@ -51,12 +52,14 @@ pub fn check_body(
         owner,
         tree,
         body,
-        resolver: PathResolver::new(module, resolution, deps),
+        resolver: PathResolver::new(module, tree, resolution, deps),
         deps,
         bindings: FxHashMap::default(),
         local_types: FxIndexMap::default(),
         expr_types: FxIndexMap::default(),
         pat_types: FxIndexMap::default(),
+        value_members: FxIndexMap::default(),
+        pattern_members: FxIndexMap::default(),
         diagnostics: Vec::new(),
     };
     checker.run();
@@ -114,6 +117,10 @@ struct Checker<'a> {
     expr_types: FxIndexMap<ExprId, InferTy>,
     /// The type of every pattern checked so far.
     pat_types: FxIndexMap<PatId, InferTy>,
+    /// What every path expression that names a constructor or a selector denotes.
+    value_members: FxIndexMap<ExprId, ValueMember>,
+    /// What every pattern path that names a constructor or a type pattern denotes.
+    pattern_members: FxIndexMap<PatId, PatternMember>,
     /// What the check found, in the order of the body.
     diagnostics: Vec<TypeDiag>,
 }
@@ -148,7 +155,7 @@ impl Checker<'_> {
                         ty,
                         params: Vec::new(),
                     };
-                    self.bind_pat(*pat, &scheme);
+                    self.bind_irrefutable(*pat, &scheme);
                 }
 
                 (self.body.root(), InferTy::of(&ret))
@@ -177,11 +184,7 @@ impl Checker<'_> {
             Expr::Literal(literal) => self.literal(expr, &literal),
             Expr::Path(path) => self.value_path(expr, path, Position::Value),
             Expr::Call { callee, args } => self.call(callee, &args),
-            Expr::Field { field, .. } => {
-                // The names inside a value are not a thing the language has yet.
-                self.report(TypeError::NestedName { name: field }, expr);
-                InferTy::Error
-            },
+            Expr::Field { receiver, field } => self.field(expr, receiver, &field),
             Expr::Binary { lhs, op, rhs } => self.binary(expr, lhs, op, rhs),
             Expr::Unary { op, operand } => self.unary(op, operand),
             Expr::Let {
@@ -220,7 +223,7 @@ impl Checker<'_> {
             self.engine.leave();
 
             let scheme = self.engine.generalize(&init_ty);
-            self.bind_pat(pat, &scheme);
+            self.bind_irrefutable(pat, &scheme);
             self.check(body, expected);
             self.record_expr(expr, expected.clone());
 
@@ -305,6 +308,67 @@ impl Checker<'_> {
         }
     }
 
+    /// The type of a field read: the type of the total label, with the data's parameters
+    /// replaced by the arguments of the receiver's type ([ADR-0035]).
+    ///
+    /// A label that is not total, a value that is not a data type, and a value whose type the
+    /// check does not know are what a field read cannot be, and each is reported where it is
+    /// written.
+    ///
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+    fn field(&mut self, expr: ExprId, receiver: ExprId, field: &Name) -> InferTy {
+        let receiver_ty = self.infer(receiver);
+        let represented = self.engine.repr(&receiver_ty);
+
+        let InferTy::Adt { adt, args } = represented else {
+            match represented {
+                InferTy::Error => return InferTy::Error,
+                other => {
+                    let ty = self.engine.zonk(&other);
+                    self.report(
+                        TypeError::NoField {
+                            ty,
+                            field: field.clone(),
+                        },
+                        expr,
+                    );
+
+                    return InferTy::Error;
+                },
+            }
+        };
+        let Some(shape) = self.data(&adt) else {
+            return InferTy::Error;
+        };
+        let Some(field_ty) = shape.total_label(field).cloned() else {
+            self.report(
+                TypeError::NoField {
+                    ty: Ty::Adt {
+                        adt,
+                        args: args.iter().map(|arg| self.engine.zonk(arg)).collect(),
+                    },
+                    field: field.clone(),
+                },
+                expr,
+            );
+
+            return InferTy::Error;
+        };
+        let params: Vec<mlkc_hir_def::TypeVarId> = shape
+            .parameters()
+            .iter()
+            .filter_map(|param| {
+                match param {
+                    Ty::Param(var) => Some(var.clone()),
+                    _ => None,
+                }
+            })
+            .collect();
+
+        self.engine
+            .substitute_params(&InferTy::of(&field_ty), &params, &args)
+    }
+
     /// The type of a literal: an integer is `Int`, a truth value is `Bool`, and a string is
     /// `String`.
     ///
@@ -336,12 +400,10 @@ impl Checker<'_> {
     /// The value is inferred once, and every pattern is bound against its type: an arm binds
     /// its names for its own body and no other. The bodies are checked against one type, which
     /// is what the place expects where the match is checked and a fresh variable where it is
-    /// inferred.
+    /// inferred. The arms are then checked for coverage, which is the usefulness analysis of
+    /// [ADR-0035] restricted to the constructors the check knows.
     ///
-    /// A literal pattern is the only refutable pattern the check reads today, and a binding or
-    /// a wildcard is what covers the rest of the values: a match on `Int` or `String` needs one,
-    /// and a match on `Bool` needs both truth values or one. Constructor patterns are
-    /// a later stage, and a match that writes one is reported rather than read.
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
     fn match_expr(
         &mut self,
         expr: ExprId,
@@ -355,79 +417,267 @@ impl Checker<'_> {
             params: Vec::new(),
         };
         let result = expected.cloned().unwrap_or_else(|| self.engine.fresh_var());
-        let mut catch_all = false;
-        let mut truth_values = [false; 2];
 
         for arm in arms {
             self.bind_pat(arm.pat, &scheme);
             self.check(arm.body, &result);
-
-            match self.body[arm.pat].clone() {
-                Pat::Wildcard | Pat::Bind(_) => catch_all = true,
-                Pat::Literal(Literal::Bool(value)) => {
-                    truth_values[usize::from(value)] = true;
-                },
-                _ => {},
-            }
         }
 
-        self.exhaustive_match(expr, &scrutinee_ty, catch_all, truth_values);
+        let scrutinee = self.engine.zonk(&scrutinee_ty);
+        let matrix: Vec<Vec<Option<PatId>>> = arms.iter().map(|arm| vec![Some(arm.pat)]).collect();
+
+        // A value whose type is a mistake is what another error reported; a coverage report on
+        // top of it would say nothing a reader can act on.
+        if !scrutinee.is_error() && !self.covers(&matrix, &[scrutinee]) {
+            self.report(TypeError::NonExhaustiveMatch, expr);
+        }
 
         result
     }
 
-    /// Reports a match whose arms leave values of the type uncovered.
+    /// Whether the patterns of `matrix` cover every value of the types of `tys`.
     ///
-    /// What the check can see today is the builtin types: `Bool` is covered by its two truth
-    /// values or by an arm that binds or ignores the value, and `Int` and `String` need the
-    /// arm. A data type the check does not read the constructors of is not reported here: the
-    /// usefulness analysis of [ADR-0035] is the stage that covers it, and a false report now
-    /// would be worse than a missing one.
+    /// This is the usefulness analysis of [ADR-0035] for the pattern language the check reads:
+    /// a wildcard column covers whatever the type is, a closed data type is covered when every
+    /// constructor is, and an open data type, `Int`, and `String` need a wildcard because the
+    /// values they can hold are more than the check enumerates. `Bool` is enumerated, and
+    /// a constructor's fields are checked position by position.
     ///
     /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
-    fn exhaustive_match(
-        &mut self,
-        expr: ExprId,
-        scrutinee_ty: &InferTy,
-        catch_all: bool,
-        truth_values: [bool; 2],
-    ) {
-        if catch_all {
-            return;
+    fn covers(&mut self, matrix: &[Vec<Option<PatId>>], tys: &[Ty]) -> bool {
+        if tys.is_empty() {
+            return true;
         }
 
-        let scrutinee = self.engine.zonk(scrutinee_ty);
-        let Ty::Adt { adt, args } = &scrutinee else {
-            return;
-        };
+        // A row covers every value of the first column when its head is a wildcard, a binding,
+        // or --- a column a constructor's fields were expanded into --- no pattern at all.
+        let defaults: Vec<Vec<Option<PatId>>> = matrix
+            .iter()
+            .filter(|row| {
+                match row.first() {
+                    None | Some(None) => true,
+                    Some(Some(pat)) => self.is_irrefutable_head(*pat),
+                }
+            })
+            .map(|row| row[1..].to_vec())
+            .collect();
 
-        if !args.is_empty() {
-            return;
-        }
+        let ty = &tys[0];
 
-        let builtins = self.deps.builtins();
-        let exhaustive = if adt == builtins.boolean() {
-            truth_values[0] && truth_values[1]
-        } else if adt == builtins.int() || adt == builtins.string() || adt == builtins.unit() {
-            false
-        } else {
-            return;
-        };
+        match ty {
+            // The type of a mistake is what another report covers; the rest of the row still
+            // has to cover what it can.
+            Ty::Error => true,
+            // A function and a type parameter have no constructors to enumerate.
+            Ty::Fn { .. } | Ty::Param(_) => {
+                !defaults.is_empty() && self.covers(&defaults, &tys[1..])
+            },
+            Ty::Adt { adt, args } => {
+                let builtins = self.deps.builtins();
 
-        if !exhaustive {
-            self.report(TypeError::NonExhaustiveMatch, expr);
+                if adt == builtins.boolean() {
+                    for value in [false, true] {
+                        let specialized = self.specialize_literal(matrix, value);
+
+                        if !self.covers(&specialized, &tys[1..]) {
+                            return false;
+                        }
+                    }
+
+                    return true;
+                }
+
+                if adt == builtins.unit() || adt == builtins.int() || adt == builtins.string() {
+                    return !defaults.is_empty() && self.covers(&defaults, &tys[1..]);
+                }
+
+                let Some(shape) = self.data(adt) else {
+                    return !defaults.is_empty() && self.covers(&defaults, &tys[1..]);
+                };
+
+                // Openness is a fact about what the module shows, and inside the module that
+                // declares the type every constructor is visible: a match over all of them is
+                // exhaustive there.
+                if shape.is_open() && shape.adt().module != self.owner.module() {
+                    return !defaults.is_empty() && self.covers(&defaults, &tys[1..]);
+                }
+
+                for constructor in 0..shape.constructors().len() {
+                    let mut fields: Vec<Ty> = shape
+                        .full_fields(constructor)
+                        .map(|field| substitute_params(&field.ty, shape.parameters(), args))
+                        .collect();
+                    fields.extend_from_slice(&tys[1..]);
+
+                    let specialized = self.specialize_constructor(
+                        matrix,
+                        adt,
+                        constructor,
+                        shape.constructors()[constructor].fields.len() + shape.header().len(),
+                    );
+
+                    if !self.covers(&specialized, &fields) {
+                        return false;
+                    }
+                }
+
+                true
+            },
         }
     }
 
+    /// Whether a pattern at the head of a row matches every value of its column.
+    fn is_irrefutable_head(&self, pat: PatId) -> bool {
+        matches!(self.body[pat], Pat::Wildcard | Pat::Bind(_))
+    }
+
+    /// The rows of `matrix` that survive a `Bool` literal of `value`.
+    fn specialize_literal(
+        &self,
+        matrix: &[Vec<Option<PatId>>],
+        value: bool,
+    ) -> Vec<Vec<Option<PatId>>> {
+        matrix
+            .iter()
+            .filter(|row| {
+                match row.first() {
+                    None | Some(None) => true,
+                    Some(Some(pat)) => {
+                        match &self.body[*pat] {
+                            Pat::Wildcard | Pat::Bind(_) => true,
+                            Pat::Literal(Literal::Bool(found)) => *found == value,
+                            _ => false,
+                        }
+                    },
+                }
+            })
+            .map(|row| row[1..].to_vec())
+            .collect()
+    }
+
+    /// The rows of `matrix` that survive one constructor, with its fields as the columns.
+    fn specialize_constructor(
+        &self,
+        matrix: &[Vec<Option<PatId>>],
+        adt: &EntityLoc<AdtLoc>,
+        constructor: usize,
+        field_count: usize,
+    ) -> Vec<Vec<Option<PatId>>> {
+        let mut specialized = Vec::new();
+
+        for row in matrix {
+            let fields: Vec<Option<PatId>> = match row.first() {
+                None | Some(None) => vec![None; field_count],
+                Some(Some(pat)) => {
+                    match &self.body[*pat] {
+                        Pat::Wildcard | Pat::Bind(_) => vec![None; field_count],
+                        Pat::Path(_) => {
+                            match self.pattern_constructor(*pat) {
+                                Some((data, found)) if &data == adt && found == constructor => {
+                                    vec![None; field_count]
+                                },
+                                _ => continue,
+                            }
+                        },
+                        Pat::Constructor { args, .. } => {
+                            match self.pattern_constructor(*pat) {
+                                Some((data, found)) if &data == adt && found == constructor => {
+                                    self.pattern_fields(*pat, args, constructor, field_count)
+                                },
+                                _ => continue,
+                            }
+                        },
+                        _ => continue,
+                    }
+                },
+            };
+
+            let mut specialized_row = fields;
+            specialized_row.extend_from_slice(&row[1..]);
+            specialized.push(specialized_row);
+        }
+
+        specialized
+    }
+
+    /// The patterns of the fields of a constructor pattern, by full field position.
+    fn pattern_fields(
+        &self,
+        pat: PatId,
+        args: &[PatArg],
+        _constructor: usize,
+        field_count: usize,
+    ) -> Vec<Option<PatId>> {
+        let mut fields = vec![None; field_count];
+        let named = args.iter().any(|arg| matches!(arg, PatArg::Named { .. }));
+
+        if named {
+            let Some((data, constructor)) = self.pattern_constructor(pat) else {
+                return fields;
+            };
+            let Some(shape) = self.data(&data) else {
+                return fields;
+            };
+
+            for arg in args {
+                let PatArg::Named { name, pat } = arg else {
+                    continue;
+                };
+                let Some(field) = shape.field_index(constructor, name) else {
+                    continue;
+                };
+
+                fields[field] = Some(*pat);
+            }
+        } else {
+            for (field, arg) in args.iter().enumerate().take(field_count) {
+                fields[field] = Some(arg.pat());
+            }
+        }
+
+        fields
+    }
+
+    /// The data type and the constructor a pattern matches, where the check resolved it.
+    fn pattern_constructor(&self, pat: PatId) -> Option<(EntityLoc<AdtLoc>, usize)> {
+        let member = self.pattern_members.get(&pat)?;
+
+        match member {
+            PatternMember::Constructor(loc) => {
+                let shape = self.data(&loc.data)?;
+
+                shape
+                    .constructor_named(&loc.name)
+                    .map(|constructor| (loc.data.clone(), constructor))
+            },
+            PatternMember::TypePattern(loc) => {
+                let shape = self.data(&loc.data)?;
+
+                shape
+                    .type_pattern_constructor()
+                    .map(|constructor| (loc.data.clone(), constructor))
+            },
+        }
+    }
+
+    /// The resolved shape of a data type, where the check was given its module's surface.
+    fn data(&self, adt: &EntityLoc<AdtLoc>) -> Option<DataTypes> {
+        self.deps.types(adt.module)?.data(adt).cloned()
+    }
+
     /// The type of a path written where a value belongs.
+    ///
+    /// A bare name is a binding of the body, a function declared inside one, an entity of the
+    /// module, or a constructor; a name after a data type is a constructor, a selector, or a
+    /// mistake. What the path denotes is the resolver's to find, and this reads the answer
+    /// ([ADR-0035], [ADR-0038]).
+    ///
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
     fn value_path(&mut self, expr: ExprId, path: PathId, position: Position) -> InferTy {
         let path = self.body[path].clone();
 
-        // A path applied to arguments is a path of a value the language cannot have yet, and a
-        // mistake inside one of them is reported as the mistake it is.
-        let (_, mut errors) = self.resolver.arguments_of(&path);
-
-        let ty = match path.anchor.clone() {
+        match path.anchor.clone() {
             PathAnchor::Binding(pat) => {
                 match self.bindings.get(&pat) {
                     Some(scheme) => {
@@ -445,7 +695,7 @@ impl Checker<'_> {
             // [ADR-0018]: ../../docs/adr/0018-values-as-words.md
             PathAnchor::Local(local) => {
                 if position == Position::Value {
-                    errors.push(TypeError::NotAValue { name: path.name() });
+                    self.report(TypeError::NotAValue { name: path.name() }, expr);
 
                     InferTy::Error
                 } else {
@@ -459,52 +709,118 @@ impl Checker<'_> {
             },
             // A type variable is a type, and a value belongs here.
             PathAnchor::TypeVar(_) => {
-                errors.push(TypeError::NotAValue {
-                    name: path.root.name().cloned().unwrap_or_else(Name::missing),
-                });
+                self.report(
+                    TypeError::NotAValue {
+                        name: path.root.name().cloned().unwrap_or_else(Name::missing),
+                    },
+                    expr,
+                );
+
                 InferTy::Error
             },
-            // A name the lowering could not resolve: a data type of the module written where a
-            // value belongs, or a name that is not there at all, which the lowering reported.
-            PathAnchor::Unresolved => {
-                if let Some(name) = path.root.name()
-                    && self
-                        .tree
-                        .scope()
-                        .get(name)
-                        .is_some_and(|entry| entry.ty.is_some() && entry.value.is_none())
-                {
-                    errors.push(TypeError::NotAValue { name: name.clone() });
+            PathAnchor::Unresolved
+            | PathAnchor::Item(_)
+            | PathAnchor::Use(_)
+            | PathAnchor::Project(_) => {
+                let (member, mut errors) = self.resolver.value_member(&path);
+
+                for error in errors.drain(..) {
+                    self.report(error, expr);
                 }
 
-                InferTy::Error
-            },
-            PathAnchor::Item(_) | PathAnchor::Use(_) | PathAnchor::Project(_) => {
-                let (entity, mut found) = self.resolver.entity_of(&path, Namespace::Value);
-                errors.append(&mut found);
+                match member {
+                    Some(ValueMember::Entity(entity)) => {
+                        // The name of a function is what a call calls, and not a value the
+                        // language has: a lambda is how a value of a function is written.
+                        if position == Position::Value && entity.item.kind() == ItemKind::Function {
+                            self.report(TypeError::NotAValue { name: path.name() }, expr);
 
-                match entity {
-                    // The name of a function is what a call calls, and not a value the language
-                    // has: a lambda is how a value of a function is written.
-                    Some(entity)
-                        if position == Position::Value
-                            && entity.item.kind() == ItemKind::Function =>
-                    {
-                        errors.push(TypeError::NotAValue { name: path.name() });
-
-                        InferTy::Error
+                            InferTy::Error
+                        } else {
+                            self.entity_value(&entity)
+                        }
                     },
-                    Some(entity) => self.entity_value(&entity),
+                    Some(ValueMember::Constructor(loc)) => {
+                        self.value_members
+                            .insert(expr, ValueMember::Constructor(loc.clone()));
+
+                        // A constructor with no fields is a value of the data type. One with
+                        // fields is a function of them; passing it on as a value is not lowered
+                        // yet, and is reported rather than accepted.
+                        if position == Position::Value {
+                            if self.constructor_arity(&loc) == Some(0) {
+                                let constructor_ty = self.constructor_value(&loc);
+
+                                match self.engine.repr(&constructor_ty) {
+                                    InferTy::Fn { ret, .. } => *ret,
+                                    _ => InferTy::Error,
+                                }
+                            } else {
+                                self.report(TypeError::NotAValue { name: path.name() }, expr);
+
+                                InferTy::Error
+                            }
+                        } else {
+                            self.constructor_value(&loc)
+                        }
+                    },
+                    Some(ValueMember::Selector(loc)) => {
+                        self.value_members
+                            .insert(expr, ValueMember::Selector(loc.clone()));
+
+                        if position == Position::Value {
+                            self.report(TypeError::NotAValue { name: path.name() }, expr);
+
+                            InferTy::Error
+                        } else {
+                            self.selector_value(&loc)
+                        }
+                    },
                     None => InferTy::Error,
                 }
             },
-        };
-
-        for error in errors {
-            self.report(error, expr);
         }
+    }
 
-        ty
+    /// How many full fields a constructor takes, where the surface holds it.
+    fn constructor_arity(&self, loc: &ConstructorLoc) -> Option<usize> {
+        let shape = self.data(&loc.data)?;
+        let constructor = shape.constructor_named(&loc.name)?;
+
+        Some(shape.full_field_count(constructor))
+    }
+
+    /// The type of a constructor: its full fields, then the data type.
+    fn constructor_value(&mut self, loc: &ConstructorLoc) -> InferTy {
+        let Some(shape) = self.data(&loc.data) else {
+            return InferTy::Error;
+        };
+        let Some(constructor) = shape.constructor_named(&loc.name) else {
+            return InferTy::Error;
+        };
+        let ty = shape.constructor_type(constructor);
+        let ty = InferTy::of(&ty);
+
+        self.engine
+            .instantiate_owned(&ty, &EntityLoc::from(loc.data.clone()))
+    }
+
+    /// The type of a selector: the data type, then the field of the total label.
+    fn selector_value(&mut self, loc: &SelectorLoc) -> InferTy {
+        let Some(shape) = self.data(&loc.data) else {
+            return InferTy::Error;
+        };
+        let Some(field) = shape.total_label(&loc.label).cloned() else {
+            return InferTy::Error;
+        };
+        let data = Ty::Adt {
+            adt: loc.data.clone(),
+            args: shape.parameters().to_vec(),
+        };
+        let ty = InferTy::of(&Ty::function(vec![data], field));
+
+        self.engine
+            .instantiate_owned(&ty, &EntityLoc::from(loc.data.clone()))
     }
 
     /// The type of the entity a path denotes, with the parameters of the entity replaced by
@@ -728,7 +1044,7 @@ impl Checker<'_> {
         self.engine.leave();
 
         let scheme = self.engine.generalize(&init_ty);
-        self.bind_pat(pat, &scheme);
+        self.bind_irrefutable(pat, &scheme);
 
         self.infer(body)
     }
@@ -753,7 +1069,7 @@ impl Checker<'_> {
         for param in params {
             let ty = self.parameter_type(param);
 
-            self.bind_pat(param.pat, &Scheme {
+            self.bind_irrefutable(param.pat, &Scheme {
                 ty: ty.clone(),
                 params: Vec::new(),
             });
@@ -806,7 +1122,7 @@ impl Checker<'_> {
 
         for function in declared {
             for (pat, ty) in function.params {
-                self.bind_pat(pat, &Scheme {
+                self.bind_irrefutable(pat, &Scheme {
                     ty,
                     params: Vec::new(),
                 });
@@ -980,14 +1296,232 @@ impl Checker<'_> {
 
                 self.record_pat(pat, scheme.ty.clone());
             },
-            // A path and a constructor pattern are what the usefulness analysis of [ADR-0035]
-            // reads, and the check does not hold it yet.
+            // A path is a nullary constructor or a nullary type pattern, and a constructor
+            // pattern destructures a value of a data type ([ADR-0035]).
             //
             // [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
-            Pat::Path(_) | Pat::Constructor { .. } => {
-                self.report_at(TypeError::PatternNotChecked, TypePlace::Pat(pat));
-                self.record_pat(pat, InferTy::Error);
+            Pat::Path(path) => self.bind_constructor_pat(pat, path, &[], scheme),
+            Pat::Constructor { path, args } => {
+                self.bind_constructor_pat(pat, path, &args, scheme);
             },
+        }
+    }
+
+    /// Binds a pattern to a type, and reports one that does not match every value.
+    ///
+    /// A `let` and a parameter take irrefutable patterns only: a literal and a constructor of
+    /// a type with more than one value are what the arms of a `match` are for ([ADR-0035]).
+    ///
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+    fn bind_irrefutable(&mut self, pat: PatId, scheme: &Scheme) {
+        self.bind_pat(pat, scheme);
+
+        if !self.irrefutable(pat) {
+            self.report_at(TypeError::RefutablePattern, TypePlace::Pat(pat));
+        }
+    }
+
+    /// Whether a pattern matches every value of the type it was bound to.
+    fn irrefutable(&self, pat: PatId) -> bool {
+        match &self.body[pat] {
+            Pat::Missing | Pat::Wildcard | Pat::Bind(_) => true,
+            Pat::Literal(_) => false,
+            Pat::Path(_) => {
+                self.pattern_constructor(pat)
+                    .is_some_and(|(data, constructor)| {
+                        self.data(&data).is_some_and(|shape| {
+                            shape.is_single_constructor_closed()
+                                && shape.full_field_count(constructor) == 0
+                        })
+                    })
+            },
+            Pat::Constructor { args, .. } => {
+                let Some((data, constructor)) = self.pattern_constructor(pat) else {
+                    return true;
+                };
+                let Some(shape) = self.data(&data) else {
+                    return true;
+                };
+
+                shape.is_single_constructor_closed()
+                    && shape.full_field_count(constructor) == args.len()
+                    && args.iter().all(|arg| self.irrefutable(arg.pat()))
+            },
+        }
+    }
+
+    /// Binds a constructor pattern, or a type pattern, to the type it is matched against.
+    ///
+    /// The constructor is a function of its full fields, and the pattern supplies one
+    /// subpattern per full field, positionally or by label ([ADR-0035]). The data's parameters
+    /// are instantiated afresh, and the type the constructor gives back is unified with the
+    /// type of the value.
+    ///
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+    fn bind_constructor_pat(&mut self, pat: PatId, path: PathId, args: &[PatArg], scheme: &Scheme) {
+        let path = self.body[path].clone();
+        let (member, errors) = self.resolver.pattern_member(&path);
+
+        for error in errors {
+            self.report_at(error, TypePlace::Pat(pat));
+        }
+
+        let Some(member) = member else {
+            self.bind_constructor_children(args, &[]);
+            self.record_pat(pat, InferTy::Error);
+
+            return;
+        };
+
+        self.pattern_members.insert(pat, member.clone());
+
+        let (data, constructor) = match &member {
+            PatternMember::Constructor(loc) => {
+                let Some(shape) = self.data(&loc.data) else {
+                    self.bind_constructor_children(args, &[]);
+                    self.record_pat(pat, InferTy::Error);
+
+                    return;
+                };
+                let Some(constructor) = shape.constructor_named(&loc.name) else {
+                    self.bind_constructor_children(args, &[]);
+                    self.record_pat(pat, InferTy::Error);
+
+                    return;
+                };
+
+                (loc.data.clone(), constructor)
+            },
+            PatternMember::TypePattern(loc) => {
+                let Some(shape) = self.data(&loc.data) else {
+                    self.bind_constructor_children(args, &[]);
+                    self.record_pat(pat, InferTy::Error);
+
+                    return;
+                };
+                let Some(constructor) = shape.type_pattern_constructor() else {
+                    self.bind_constructor_children(args, &[]);
+                    self.record_pat(pat, InferTy::Error);
+
+                    return;
+                };
+
+                (loc.data.clone(), constructor)
+            },
+        };
+
+        let Some(shape) = self.data(&data) else {
+            self.bind_constructor_children(args, &[]);
+            self.record_pat(pat, InferTy::Error);
+
+            return;
+        };
+
+        let constructor_ty = InferTy::of(&shape.constructor_type(constructor));
+        let constructor_ty = self
+            .engine
+            .instantiate_owned(&constructor_ty, &EntityLoc::from(data.clone()));
+        let (params, ret) = match self.engine.repr(&constructor_ty) {
+            InferTy::Fn { params, ret } => (params, *ret),
+            _ => (Vec::new(), InferTy::Error),
+        };
+
+        if let Err(error) = self.engine.unify(&scheme.ty, &ret) {
+            self.report_unify_at(error, TypePlace::Pat(pat));
+        }
+
+        let field_count = params.len();
+        let mut fields: Vec<Option<PatId>> = vec![None; field_count];
+        let named = args.iter().any(|arg| matches!(arg, PatArg::Named { .. }));
+        let positional = args.iter().any(|arg| matches!(arg, PatArg::Positional(_)));
+
+        if named && positional {
+            self.report_at(TypeError::MixedArguments, TypePlace::Pat(pat));
+            self.bind_constructor_children(args, &params);
+            self.record_pat(pat, scheme.ty.clone());
+
+            return;
+        }
+
+        if named {
+            for arg in args {
+                let PatArg::Named { name, pat: sub } = arg else {
+                    continue;
+                };
+
+                match shape.field_index(constructor, name) {
+                    Some(field) if fields[field].is_none() => fields[field] = Some(*sub),
+                    Some(_) => {
+                        self.report_at(
+                            TypeError::DuplicateField { name: name.clone() },
+                            TypePlace::Pat(*sub),
+                        );
+                    },
+                    None => {
+                        self.report_at(
+                            TypeError::NoField {
+                                ty: Ty::Adt {
+                                    adt: data.clone(),
+                                    args: shape.parameters().to_vec(),
+                                },
+                                field: name.clone(),
+                            },
+                            TypePlace::Pat(*sub),
+                        );
+                    },
+                }
+            }
+
+            if let Some(field) = fields.iter().position(Option::is_none) {
+                let name = shape
+                    .field_at(constructor, field)
+                    .and_then(|field| field.label.clone())
+                    .unwrap_or_else(Name::missing);
+
+                self.report_at(TypeError::MissingField { name }, TypePlace::Pat(pat));
+            }
+        } else {
+            if args.len() != field_count {
+                self.report_at(
+                    TypeError::ArgumentCount {
+                        expected: field_count,
+                        found: args.len(),
+                    },
+                    TypePlace::Pat(pat),
+                );
+            }
+
+            for (field, arg) in args.iter().enumerate().take(field_count) {
+                fields[field] = Some(arg.pat());
+            }
+        }
+
+        for (field, sub) in fields.iter().enumerate() {
+            let Some(sub) = sub else {
+                continue;
+            };
+
+            let ty = params.get(field).cloned().unwrap_or(InferTy::Error);
+
+            self.bind_pat(*sub, &Scheme {
+                ty,
+                params: Vec::new(),
+            });
+        }
+
+        self.record_pat(pat, scheme.ty.clone());
+    }
+
+    /// Binds every subpattern of a constructor pattern to the error type: the constructor the
+    /// pattern names could not be read, and what it binds still has to be known to the body.
+    fn bind_constructor_children(&mut self, args: &[PatArg], params: &[InferTy]) {
+        for (index, arg) in args.iter().enumerate() {
+            let ty = params.get(index).cloned().unwrap_or(InferTy::Error);
+
+            self.bind_pat(arg.pat(), &Scheme {
+                ty,
+                params: Vec::new(),
+            });
         }
     }
 
@@ -1028,14 +1562,19 @@ impl Checker<'_> {
 
     /// Reports what unification failed at, with the types as a reader reads them.
     fn report_unify(&mut self, error: UnifyError, expr: ExprId) {
+        self.report_unify_at(error, TypePlace::Expr(expr));
+    }
+
+    /// Reports what unification failed at, at the place that wrote what failed.
+    fn report_unify_at(&mut self, error: UnifyError, place: TypePlace) {
         match error {
             UnifyError::Mismatch { expected, found } => {
                 let expected = self.engine.zonk(&expected);
                 let found = self.engine.zonk(&found);
 
-                self.report(TypeError::TypeMismatch { expected, found }, expr);
+                self.report_at(TypeError::TypeMismatch { expected, found }, place);
             },
-            UnifyError::Recursive => self.report(TypeError::RecursiveType, expr),
+            UnifyError::Recursive => self.report_at(TypeError::RecursiveType, place),
         }
     }
 
@@ -1056,7 +1595,46 @@ impl Checker<'_> {
             checked.set_local_type(local, self.engine.zonk(&ty));
         }
 
+        for (expr, member) in self.value_members {
+            checked.set_value_member(expr, member);
+        }
+
+        for (pat, member) in self.pattern_members {
+            checked.set_pattern_member(pat, member);
+        }
+
         (checked, self.diagnostics)
+    }
+}
+
+/// Replaces the parameters of a data type in a resolved field type with the arguments of a use.
+fn substitute_params(ty: &Ty, params: &[Ty], args: &[Ty]) -> Ty {
+    match ty {
+        Ty::Param(_) => {
+            match params.iter().position(|param| param == ty) {
+                Some(index) => args.get(index).cloned().unwrap_or_else(|| ty.clone()),
+                None => ty.clone(),
+            }
+        },
+        Ty::Adt { adt, args: fields } => {
+            Ty::Adt {
+                adt: adt.clone(),
+                args: fields
+                    .iter()
+                    .map(|field| substitute_params(field, params, args))
+                    .collect(),
+            }
+        },
+        Ty::Fn { params: inner, ret } => {
+            Ty::Fn {
+                params: inner
+                    .iter()
+                    .map(|param| substitute_params(param, params, args))
+                    .collect(),
+                ret: Box::new(substitute_params(ret, params, args)),
+            }
+        },
+        Ty::Error => Ty::Error,
     }
 }
 

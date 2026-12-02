@@ -1,0 +1,60 @@
+// What the representation of a data type computes, across two modules: a public constructor
+// built by the client, a closed type matched by the client, and an open type whose private
+// alternative the declaring module constructs and matches ([ADR-0035], [ADR-0040]).
+
+//- /main.mlk
+use project::shapes::Shape
+use project::shapes::Signal
+use project::shapes::area
+use project::shapes::level
+use project::shapes::quiet
+use project::shapes::secret_level
+
+fun name(shape: Shape): Int =
+    match shape with
+    | Shape::Circle(radius) => radius
+    | Shape::Rect(width, height) => width + height
+    end
+
+#[entry]
+pub fun main(): Unit =
+    let circle = area(Shape::Circle(3)) in
+    let shown_circle = print-int(circle) in
+    let rect = area(Shape::Rect(3, 4)) in
+    let shown_rect = print-int(rect) in
+    let shape_name = name(Shape::Rect(3, 4)) in
+    let shown_name = print-int(shape_name) in
+    let signal = if true then Signal::High else Signal::Low in
+    let shown_quiet = print-bool(quiet(signal)) in
+    let shown_level = print-int(level(signal)) in
+    let shown_secret = print-int(secret_level(42)) in
+    print-int(1)
+
+//- /shapes.mlk
+pub data Shape = Circle(radius: Int) | Rect(width: Int, height: Int)
+
+pub data Signal = High | Low | private Secret(level: Int)
+
+pub fun area(shape: Shape): Int =
+    match shape with
+    | Shape::Circle(radius) => radius * radius * 3
+    | Shape::Rect(width, height) => width * height
+    end
+
+pub fun level(signal: Signal): Int =
+    match signal with
+    | Signal::High => 0
+    | Signal::Low => 1
+    | Signal::Secret(level) => level
+    end
+
+pub fun secret_level(value: Int): Int =
+    level(Signal::Secret(value))
+
+
+pub fun quiet(signal: Signal): Bool =
+    match signal with
+    | Signal::High => false
+    | Signal::Low => true
+    | Signal::Secret(_) => false
+    end

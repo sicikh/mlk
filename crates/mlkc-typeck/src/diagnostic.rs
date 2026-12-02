@@ -125,19 +125,40 @@ pub enum TypeError {
         /// Which parameter is not written, or `None` for the result.
         parameter: Option<usize>,
     },
-    /// A pattern is written that the check does not read yet: a path or a constructor.
-    ///
-    /// A literal, a binding, and a wildcard are what the check reads today; a pattern that
-    /// destructures a value is a later stage.
-    PatternNotChecked,
     /// The arms of a match do not cover every value of the type that is matched.
     ///
     /// A match on `Int` or `String` needs an arm that binds or ignores the value; a match on
-    /// `Bool` needs both truth values, or such an arm. The full usefulness analysis with
-    /// a witness is [ADR-0035]; this is the part of it that the check can see today.
+    /// `Bool` needs both truth values, or such an arm, and a match on a data type needs every
+    /// constructor of a closed type, or the wildcard an open type requires ([ADR-0035]).
     ///
     /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
     NonExhaustiveMatch,
+    /// A value has no field or total label of the name written.
+    NoField {
+        /// The type of the value the field is read from.
+        ty: Ty,
+        /// The name written.
+        field: Name,
+    },
+    /// A pattern, or a call, supplies one field of a constructor twice.
+    DuplicateField {
+        /// The label written twice.
+        name: Name,
+    },
+    /// A pattern supplies no subpattern for a field of the constructor it matches.
+    MissingField {
+        /// The label of the field, where it has one.
+        name: Name,
+    },
+    /// A pattern or a call mixes positional and named arguments.
+    MixedArguments,
+    /// A `let` or a parameter is bound to a pattern that does not match every value.
+    ///
+    /// Only a wildcard, a binding, and a constructor pattern of a closed single-constructor
+    /// type are irrefutable ([ADR-0035]).
+    ///
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+    RefutablePattern,
 }
 
 impl TypeError {
@@ -217,9 +238,21 @@ impl TypeError {
                  the type of its result",
                 )
             },
-            Self::PatternNotChecked => "the check does not read this pattern yet".to_owned(),
             Self::NonExhaustiveMatch => {
                 "the arms of this match do not cover every value".to_owned()
+            },
+            Self::NoField { ty, field } => {
+                format!("`{ty}` has no field or total label `{field:?}`")
+            },
+            Self::DuplicateField { name } => {
+                format!("the field `{name:?}` is supplied twice")
+            },
+            Self::MissingField { name } => {
+                format!("the field `{name:?}` is not supplied")
+            },
+            Self::MixedArguments => "this pattern mixes positional and named arguments".to_owned(),
+            Self::RefutablePattern => {
+                "this pattern does not match every value of its type".to_owned()
             },
         }
     }
@@ -270,8 +303,12 @@ impl TypeError {
             } => "the type of this result is not written".to_owned(),
             Self::Unresolved { .. }
             | Self::MissingSignature
-            | Self::PatternNotChecked
-            | Self::NonExhaustiveMatch => String::new(),
+            | Self::NonExhaustiveMatch
+            | Self::MixedArguments
+            | Self::RefutablePattern => String::new(),
+            Self::NoField { field, .. } => format!("no field `{field:?}`"),
+            Self::DuplicateField { .. } => "this field is supplied twice".to_owned(),
+            Self::MissingField { .. } => "this field is not supplied".to_owned(),
         }
     }
 
@@ -345,8 +382,12 @@ impl DiagKind for TypeError {
             Self::IntOutOfRange { .. } => "13",
             Self::NoEquality { .. } => "14",
             Self::LocalFunctionMissingType { .. } => "15",
-            Self::PatternNotChecked => "16",
             Self::NonExhaustiveMatch => "17",
+            Self::NoField { .. } => "18",
+            Self::DuplicateField { .. } => "19",
+            Self::MissingField { .. } => "20",
+            Self::MixedArguments => "21",
+            Self::RefutablePattern => "22",
         }
     }
 }

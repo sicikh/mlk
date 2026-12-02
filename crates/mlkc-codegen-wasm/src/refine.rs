@@ -23,6 +23,7 @@
 //!
 //! [adr-0018]: ../../docs/adr/0018-values-as-words.md
 
+use mlkc_hir_def::{AdtLoc, EntityLoc};
 use mlkc_hir_ty::{Builtins, Ty};
 use mlkc_mir::{
     BlockTarget, Callee, CodeRef, Const, Operand, PrimOp, Rvalue, StmtKind, Terminator, ValueId,
@@ -48,6 +49,10 @@ pub enum Refinement {
     ///
     /// [adr-0026]: ../../docs/adr/0026-closure-representation.md
     Closure(FnShape),
+    /// A data value of a data type ([ADR-0040][adr-0040]).
+    ///
+    /// [adr-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    Data(EntityLoc<AdtLoc>),
     /// A word, and nothing more than that: an `eqref`.
     Word,
 }
@@ -80,6 +85,7 @@ impl Refinement {
             (Self::Closure(this), Self::Closure(other)) if this == other => {
                 Self::Closure(this.clone())
             },
+            (Self::Data(this), Self::Data(other)) if this == other => Self::Data(this.clone()),
             (this, other) if this == other => this.clone(),
             _ => Self::Word,
         }
@@ -134,7 +140,7 @@ pub(crate) fn of_ty(ty: &Ty, builtins: &Builtins) -> Refinement {
     } else if adt == builtins.unit() {
         Refinement::Unit
     } else {
-        Refinement::Word
+        Refinement::Data(adt.clone())
     }
 }
 
@@ -297,6 +303,9 @@ fn rvalue_refinement(
                 .map_or(Refinement::Word, Refinement::Closure)
         },
         Rvalue::Capture { .. } => of_ty(place_ty, layout.builtins()),
+        Rvalue::Data { data, .. } => Refinement::Data(data.clone()),
+        Rvalue::Field { .. } => of_ty(place_ty, layout.builtins()),
+        Rvalue::IsConstructor { .. } => Refinement::Bool,
     }
 }
 

@@ -9,6 +9,7 @@ expression: snapshot
 ```
 MODULE TYPES
   fun mine: (Other) -> Mine
+  data Mine
 ```
 
 ### Checked Bodies
@@ -30,6 +31,7 @@ CHECKED BODY
 ```
 MODULE TYPES
   fun other: (Mine) -> Other
+  data Other
 ```
 
 ### Checked Bodies

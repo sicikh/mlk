@@ -45,6 +45,7 @@ CHECKED BODY
 ```
 MODULE TYPES
   fun hidden: () -> Int
+  data Point
 ```
 
 ### Checked Bodies

@@ -10,7 +10,7 @@ use std::fmt::Write as _;
 
 use mlkc_hir_def::ItemLocLike;
 
-use crate::{checked::CheckedBody, module_types::ModuleTypes, ty::Ty};
+use crate::{checked::CheckedBody, data_types::DataTypes, module_types::ModuleTypes, ty::Ty};
 
 /// The surface of a module, as text, one entity per line: `fun double: (Int) -> Int`.
 pub fn module_types(types: &ModuleTypes) -> String {
@@ -31,8 +31,73 @@ pub fn module_types(types: &ModuleTypes) -> String {
         let _ = write!(out, ": {ty}");
     }
 
+    for (_, data) in types.datas() {
+        let _ = write!(out, "\n  data {}", data_text(data));
+    }
+
     out.push('\n');
     out
+}
+
+/// A data type as a reader of a dump reads it: its name, its header, and its constructors.
+fn data_text(data: &DataTypes) -> String {
+    let mut out = String::new();
+    let adt = data.adt();
+
+    match adt.item.name() {
+        Some(name) => out.push_str(name.as_str()),
+        None => {
+            let _ = write!(out, "{:?}", adt.item);
+        },
+    }
+
+    if !data.header().is_empty() {
+        out.push('(');
+
+        for (index, field) in data.header().iter().enumerate() {
+            if index > 0 {
+                out.push_str(", ");
+            }
+
+            let _ = write!(out, "{}: {}", field_text(field), field.ty);
+        }
+
+        out.push(')');
+    }
+
+    if data.constructors().is_empty() {
+        return out;
+    }
+
+    out.push_str(" =");
+
+    for (index, constructor) in data.constructors().iter().enumerate() {
+        if index > 0 {
+            out.push_str(" |");
+        }
+
+        let _ = write!(out, " {}", constructor.name);
+
+        let fields: Vec<String> = data.constructors()[index]
+            .fields
+            .iter()
+            .map(|field| format!("{}: {}", field_text(field), field.ty))
+            .collect();
+
+        if !fields.is_empty() {
+            let _ = write!(out, "({})", fields.join(", "));
+        }
+    }
+
+    out
+}
+
+/// A field of a data type: its label, or a placeholder where it is positional.
+fn field_text(field: &crate::data_types::FieldType) -> String {
+    field
+        .label
+        .as_ref()
+        .map_or_else(|| "_".to_owned(), ToString::to_string)
 }
 
 /// The types of one checked body, as text, in the order of the positions of the body.

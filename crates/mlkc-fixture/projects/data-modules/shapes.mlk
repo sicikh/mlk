@@ -1,0 +1,31 @@
+// The module that declares the data types: a closed type whose constructors carry fields, an
+// open type with a private alternative, and a single private constructor covered by a type
+// pattern ([ADR-0035], [ADR-0040]).
+
+pub data Shape = Circle(radius: Int) | Rect(width: Int, height: Int)
+
+pub data Signal = High | Low | private Secret(level: Int)
+
+pub data Email(value: String) = private MkEmail
+
+pub fun area(shape: Shape): Int =
+    match shape with
+    | Shape::Circle(radius) => radius * radius * 3
+    | Shape::Rect(width, height) => width * height
+    end
+
+pub fun level(signal: Signal): Int =
+    match signal with
+    | Signal::High => 0
+    | Signal::Low => 1
+    | Signal::Secret(level) => level
+    end
+
+pub fun secret_level(value: Int): Int =
+    level(Signal::Secret(value))
+
+pub fun make_email(value: String): Email =
+    MkEmail(value)
+
+pub fun email_value(email: Email): String =
+    email.value

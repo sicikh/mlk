@@ -83,6 +83,18 @@ project_specs! {
     // The names the language reads --- a prime, and the letters of another alphabet --- through
     // every module of a project the driver reports nothing about.
     names: "names",
+
+    // What a data type is worth: a constructor builds a value, a pattern takes one apart, and
+    // a total label reads a field of every constructor, through every shape of the
+    // representation ([ADR-0040]).
+    //
+    // [adr-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    data: "data",
+
+    // A module that uses the data types of another: a public constructor, a closed type matched
+    // across modules, an open type that needs a wildcard, and the type pattern of a private
+    // constructor the client cannot name.
+    data_modules: "data-modules",
 }
 
 /// A project of the corpus without a test is a snapshot nobody looks at.

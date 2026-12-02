@@ -363,6 +363,8 @@ struct MirSlot {
     closure: Closure,
     /// The data types of the language the lowering was given.
     builtins: Builtins,
+    /// The type surfaces the lowering read, the shapes of the data types among them.
+    types: BTreeMap<ModuleId, Arc<ModuleTypes>>,
     /// The check the lowering read.
     checked: Checked,
     /// The value, retained so that the driver can hand it out and compare it later.

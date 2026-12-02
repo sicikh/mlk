@@ -90,6 +90,13 @@ project_specs! {
     // What the names of the language lower to: a declaration, a parameter, and a reference of
     // each kind, with a prime and the letters of another alphabet written as they are.
     names: "names",
+
+    // What a data type is worth: the constructors a body builds, the patterns it matches, and
+    // the fields it reads, lowered into the MIR operations of [ADR-0040].
+    //
+    // [adr-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    data: "data",
+    data_modules: "data-modules",
 }
 
 /// A project of the corpus without a test is a snapshot nobody looks at.

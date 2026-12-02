@@ -20,9 +20,9 @@ use std::{
 
 use mlkc_codegen_wasm::{FnSignature, ModuleFunction, ModuleImport, ModuleMir};
 use mlkc_hir_def::{
-    BodyLoc, EntityData, EntityLoc, FunctionLoc, ItemLoc, ItemLocLike, ModuleId, Name,
+    AdtLoc, BodyLoc, EntityData, EntityLoc, FunctionLoc, ItemLoc, ItemLocLike, ModuleId, Name,
 };
-use mlkc_hir_ty::Ty;
+use mlkc_hir_ty::{DataTypes, Ty};
 use mlkc_mir::{Callee, FunctionLoc as MirFunctionLoc, Rvalue, StmtKind};
 
 use super::{Driver, Lowered, ModuleMirSlot, Pass, Unit, entries_are_the_same};
@@ -133,6 +133,25 @@ impl Driver {
                 }
             })
             .collect();
+        // The data types the code of the module names: the constructors it builds, the patterns
+        // it matches, and the fields it reads. Their shapes are what the back end plans the
+        // representation from, and a shape of another module is read through that module's
+        // surface ([ADR-0040]).
+        //
+        // [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+        let mut datas: BTreeMap<EntityLoc<AdtLoc>, DataTypes> = BTreeMap::new();
+
+        for data in datas_of(&functions) {
+            if datas.contains_key(&data) {
+                continue;
+            }
+
+            let types = self.module_types(data.module)?;
+            let shape = types.data(&data)?.clone();
+
+            datas.insert(data, shape);
+        }
+
         let mut imports = Vec::new();
         let mut callees = BTreeMap::new();
 
@@ -182,6 +201,7 @@ impl Driver {
                         .zip(&bodies)
                         .all(|(held, current)| Arc::ptr_eq(held, current))
                     && entries_are_the_same(&slot.callees, &callees)
+                    && slot.value.datas == datas
             })
             .map(|slot| Arc::clone(&slot.value));
         let unit = Unit::Module(module);
@@ -214,6 +234,7 @@ impl Driver {
                     builtins,
                     imports,
                     functions,
+                    datas,
                 }
             },
         );
@@ -245,6 +266,30 @@ impl Driver {
 
         Some(value)
     }
+}
+
+/// The data types the code of a module names.
+fn datas_of(functions: &[ModuleFunction]) -> BTreeSet<EntityLoc<AdtLoc>> {
+    let mut datas = BTreeSet::new();
+
+    for function in functions {
+        for (_, block) in function.body.code().blocks.iter() {
+            for stmt in &block.stmts {
+                let StmtKind::Assign { rvalue, .. } = &stmt.kind;
+
+                match rvalue {
+                    Rvalue::Data { data, .. }
+                    | Rvalue::Field { data, .. }
+                    | Rvalue::IsConstructor { data, .. } => {
+                        datas.insert(data.clone());
+                    },
+                    _ => {},
+                }
+            }
+        }
+    }
+
+    datas
 }
 
 /// The entities a call of a module names, whichever function of it wrote the call.

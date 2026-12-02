@@ -295,24 +295,24 @@ fun choose (entry b0)
     l0(value) = use v0
     l2 = use l0
     l3 = prim int-eq(l2, 0)
-    branch l3 -> b1, b2
+    branch l3 -> b2, b3
   b1:
-    l5 = const 1
-    l1 = use l5
-    goto b5
+    return l1
   b2:
-    l4 = prim int-eq(l2, 1)
-    branch l4 -> b3, b4
+    l4 = const 1
+    l1 = use l4
+    goto b1
   b3:
+    l5 = prim int-eq(l2, 1)
+    branch l5 -> b4, b5
+  b4:
     l6 = const 2
     l1 = use l6
-    goto b5
-  b4:
+    goto b1
+  b5:
     l7 = const 3
     l1 = use l7
-    goto b5
-  b5:
-    return l1
+    goto b1
 ```
 
 SSA form:
@@ -322,21 +322,21 @@ fun choose (entry b0)
   params: v0: Int
   b0:
     v1 = prim int-eq(v0, 0)
-    branch v1 -> b1, b2
-  b1:
-    v5 = const 1
-    goto b5(v5)
-  b2:
-    v2 = prim int-eq(v0, 1)
-    branch v2 -> b3, b4
-  b3:
-    v4 = const 2
-    goto b5(v4)
-  b4:
-    v3 = const 3
-    goto b5(v3)
-  b5(v6):
+    branch v1 -> b2, b3
+  b1(v6):
     return v6
+  b2:
+    v5 = const 1
+    goto b1(v5)
+  b3:
+    v2 = prim int-eq(v0, 1)
+    branch v2 -> b4, b5
+  b4:
+    v4 = const 2
+    goto b1(v4)
+  b5:
+    v3 = const 3
+    goto b1(v3)
 ```
 
 `fun choose_bool`
@@ -350,22 +350,22 @@ fun choose_bool (entry b0)
     l0(flag) = use v0
     l2 = use l0
     l3 = prim bool-eq(l2, true)
-    branch l3 -> b1, b2
+    branch l3 -> b3, b4
   b1:
-    l5 = const 1
-    l1 = use l5
-    goto b5
+    return l1
   b2:
-    l4 = prim bool-eq(l2, false)
-    branch l4 -> b3, b4
+    unreachable
   b3:
+    l4 = const 1
+    l1 = use l4
+    goto b1
+  b4:
+    l5 = prim bool-eq(l2, false)
+    branch l5 -> b5, b2
+  b5:
     l6 = const 2
     l1 = use l6
-    goto b5
-  b4:
-    unreachable
-  b5:
-    return l1
+    goto b1
 ```
 
 SSA form:
@@ -375,20 +375,20 @@ fun choose_bool (entry b0)
   params: v0: Bool
   b0:
     v1 = prim bool-eq(v0, true)
-    branch v1 -> b1, b2
-  b1:
-    v4 = const 1
-    goto b5(v4)
-  b2:
-    v2 = prim bool-eq(v0, false)
-    branch v2 -> b3, b4
-  b3:
-    v3 = const 2
-    goto b5(v3)
-  b4:
-    unreachable
-  b5(v5):
+    branch v1 -> b3, b4
+  b1(v5):
     return v5
+  b2:
+    unreachable
+  b3:
+    v4 = const 1
+    goto b1(v4)
+  b4:
+    v2 = prim bool-eq(v0, false)
+    branch v2 -> b5, b2
+  b5:
+    v3 = const 2
+    goto b1(v3)
 ```
 
 `fun echo`
@@ -401,13 +401,11 @@ fun echo (entry b0)
   b0:
     l0(value) = use v0
     l2 = use l0
-    goto b1
-  b1:
     l3(bound) = use l2
     l4 = use l3
     l1 = use l4
-    goto b2
-  b2:
+    goto b1
+  b1:
     return l1
 ```
 
@@ -419,7 +417,5 @@ fun echo (entry b0)
   b0:
     goto b1
   b1:
-    goto b2
-  b2:
     return v0
 ```

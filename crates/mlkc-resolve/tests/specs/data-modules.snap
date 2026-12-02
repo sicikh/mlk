@@ -1,0 +1,87 @@
+---
+source: crates/mlkc-resolve/tests/project_spec.rs
+expression: snapshot
+---
+## `project::main`
+
+### Resolution
+
+```
+SCOPE
+  Email
+    ty: data Email in module #4 (private)
+  Shape
+    ty: data Shape in module #4 (private)
+  Signal
+    ty: data Signal in module #4 (private)
+  area
+    value: fun area in module #4 (private)
+  email_value
+    value: fun email_value in module #4 (private)
+  level
+    value: fun level in module #4 (private)
+  make_email
+    value: fun make_email in module #4 (private)
+  circle_area
+    value: fun circle_area in module #3 (public)
+  rect_area
+    value: fun rect_area in module #3 (public)
+  name
+    value: fun name in module #3 (public)
+  signal_level
+    value: fun signal_level in module #3 (public)
+  quiet
+    value: fun quiet in module #3 (public)
+  email
+    value: fun email in module #3 (public)
+  email_by_pattern
+    value: fun email_by_pattern in module #3 (public)
+  Int
+    ty: data Int in module #0 (private)
+  Unit
+    ty: data Unit in module #0 (private)
+  String
+    ty: data String in module #0 (private)
+  Bool
+    ty: data Bool in module #0 (private)
+  print-int
+    value: fun print-int in module #2 (private)
+  print-bool
+    value: fun print-bool in module #2 (private)
+```
+
+## `project::shapes`
+
+### Resolution
+
+```
+SCOPE
+  Shape
+    ty: data Shape in module #4 (public)
+  Signal
+    ty: data Signal in module #4 (public)
+  Email
+    ty: data Email in module #4 (public)
+  area
+    value: fun area in module #4 (public)
+  level
+    value: fun level in module #4 (public)
+  secret_level
+    value: fun secret_level in module #4 (public)
+  make_email
+    value: fun make_email in module #4 (public)
+  email_value
+    value: fun email_value in module #4 (public)
+  Int
+    ty: data Int in module #0 (private)
+  Unit
+    ty: data Unit in module #0 (private)
+  String
+    ty: data String in module #0 (private)
+  Bool
+    ty: data Bool in module #0 (private)
+  print-int
+    value: fun print-int in module #2 (private)
+  print-bool
+    value: fun print-bool in module #2 (private)
+```

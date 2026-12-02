@@ -367,6 +367,33 @@ pub enum OwnFieldLoc {
     Positional(u32),
 }
 
+/// What a path written where a value belongs denotes.
+///
+/// A value path names an entity of a module, a constructor of a data type, or a selector of
+/// a total label; what it denotes is decided once, by the check, and read by the lowering
+/// ([ADR-0035], [ADR-0038]).
+///
+/// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+/// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ValueMember {
+    /// A function or a constant of a module.
+    Entity(EntityLoc),
+    /// A constructor of a data type.
+    Constructor(ConstructorLoc),
+    /// A selector of a total label of a data type.
+    Selector(SelectorLoc),
+}
+
+/// What a path written where a pattern belongs denotes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PatternMember {
+    /// A constructor of a data type.
+    Constructor(ConstructorLoc),
+    /// The generated type pattern of a data type.
+    TypePattern(TypePatternLoc),
+}
+
 /// The id of a function declared inside one body.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct LocalFunctionId(pub(crate) Idx<LocalFunctionData>);

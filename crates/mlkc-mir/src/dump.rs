@@ -156,6 +156,48 @@ fn rvalue_text(rvalue: &Rvalue) -> String {
         Rvalue::Prim { op, args } => {
             format!("prim {}({})", op.as_str(), arguments_text(args))
         },
+        Rvalue::Data {
+            data,
+            constructor,
+            fields,
+        } => {
+            format!(
+                "data {}::#{} ({})",
+                data.item
+                    .name()
+                    .map_or_else(|| format!("{:?}", data.item), ToString::to_string),
+                constructor,
+                arguments_text(fields),
+            )
+        },
+        Rvalue::Field {
+            data,
+            constructor,
+            field,
+            value,
+        } => {
+            format!(
+                "field {}::{}.#{field} ({})",
+                data.item
+                    .name()
+                    .map_or_else(|| format!("{:?}", data.item), ToString::to_string),
+                constructor.map_or_else(|| "header".to_owned(), |index| index.to_string()),
+                operand_text(value),
+            )
+        },
+        Rvalue::IsConstructor {
+            data,
+            constructor,
+            value,
+        } => {
+            format!(
+                "is-constructor {}::#{constructor} ({})",
+                data.item
+                    .name()
+                    .map_or_else(|| format!("{:?}", data.item), ToString::to_string),
+                operand_text(value),
+            )
+        },
     }
 }
 

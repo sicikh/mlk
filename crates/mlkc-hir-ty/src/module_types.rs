@@ -1,9 +1,9 @@
 //! The type surface of a module: the types of its entities, as the modules that read it see them.
 
-use mlkc_hir_def::{EntityLoc, ItemLocLike};
+use mlkc_hir_def::{AdtLoc, EntityLoc, ItemLocLike};
 use mlkc_stdx::FxIndexMap;
 
-use crate::ty::Ty;
+use crate::{data_types::DataTypes, ty::Ty};
 
 /// The types of a module's entities.
 ///
@@ -18,6 +18,8 @@ use crate::ty::Ty;
 pub struct ModuleTypes {
     /// The type of every entity that has one, in the order the module declares them.
     types: FxIndexMap<EntityLoc, Ty>,
+    /// The shape of every data type that has one, in the order the module declares them.
+    datas: FxIndexMap<EntityLoc<AdtLoc>, DataTypes>,
 }
 
 impl ModuleTypes {
@@ -36,9 +38,24 @@ impl ModuleTypes {
         self.types.get(entity)
     }
 
+    /// Records the shape of a data type, replacing what it had.
+    pub fn insert_data(&mut self, data: EntityLoc<AdtLoc>, shape: DataTypes) -> Option<DataTypes> {
+        self.datas.insert(data, shape)
+    }
+
+    /// The shape of a data type, if the surface holds one.
+    pub fn data(&self, data: &EntityLoc<AdtLoc>) -> Option<&DataTypes> {
+        self.datas.get(data)
+    }
+
     /// The types of the surface, in the order the module declares them.
     pub fn iter(&self) -> impl ExactSizeIterator<Item = (&EntityLoc, &Ty)> {
         self.types.iter()
+    }
+
+    /// The shapes of the data types of the surface, in the order the module declares them.
+    pub fn datas(&self) -> impl ExactSizeIterator<Item = (&EntityLoc<AdtLoc>, &DataTypes)> {
+        self.datas.iter()
     }
 
     /// How many entities of the module have a type.

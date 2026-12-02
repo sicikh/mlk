@@ -1,0 +1,85 @@
+// What a data type is worth: a constructor builds a value, a pattern takes one apart, and
+// a total label reads a field of every constructor. The shapes are the ones the representation
+// tells apart ([ADR-0040]): a tagged type with nullary constructors, a tagged type whose
+// constructors carry fields, an untagged struct of one constructor, an erased one-field type,
+// a singleton, and a private constructor with a type pattern.
+//
+// [adr-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+
+//- /main.mlk
+pub data Shape = Circle(radius: Int) | Rect(width: Int, height: Int)
+
+pub fun area(shape: Shape): Int =
+    match shape with
+    | Shape::Circle(radius) => radius * radius * 3
+    | Shape::Rect(width, height) => width * height
+    end
+
+pub data Animal(name: String) = Dog(age: Int) | Cat(lives: Int)
+
+pub fun named(animal: Animal): String =
+    animal.name
+
+pub fun years(animal: Animal): Int =
+    match animal with
+    | Animal::Dog(_, age) => age
+    | Animal::Cat(_, lives) => lives
+    end
+
+pub data Flag = On | Off
+
+pub fun toggle(flag: Flag): Flag =
+    match flag with
+    | Flag::On => Flag::Off
+    | Flag::Off => Flag::On
+    end
+
+pub data Point(x: Int, y: Int)
+
+pub fun sum(point: Point): Int =
+    point.x + point.y
+
+pub fun diagonal(): Int =
+    let point = Point(3, 4) in
+    sum(point)
+
+pub data Wrapper(value: Int)
+
+pub fun wrap(value: Int): Wrapper =
+    Wrapper(value)
+
+pub fun unwrap(wrapper: Wrapper): Int =
+    wrapper.value
+
+pub data Marker = Marker
+
+pub fun mark(): Marker =
+    Marker
+
+pub data Signal = High | Low | private Secret(level: Int)
+
+pub fun high(): Signal =
+    Signal::High
+
+pub fun secret(level: Int): Signal =
+    Signal::Secret(level)
+
+pub fun level(signal: Signal): Int =
+    match signal with
+    | Signal::High => 0
+    | Signal::Low => 1
+    | Signal::Secret(level) => level
+    end
+
+pub data Email(value: String) = private MkEmail
+
+pub fun make(value: String): Email =
+    MkEmail(value)
+
+pub fun address(email: Email): String =
+    email.value
+
+pub fun unwrap_email(email: Email): String =
+    match email with
+    | Email(value) => value
+    end

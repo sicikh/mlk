@@ -720,6 +720,8 @@ fn rvalue_operands(rvalue: &Rvalue) -> Vec<&Operand> {
         Rvalue::Closure { captures, .. } => captures.iter().collect(),
         Rvalue::Capture { .. } => Vec::new(),
         Rvalue::Prim { args, .. } => args.iter().collect(),
+        Rvalue::Data { fields, .. } => fields.iter().collect(),
+        Rvalue::Field { value, .. } | Rvalue::IsConstructor { value, .. } => vec![value],
     }
 }
 

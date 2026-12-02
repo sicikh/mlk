@@ -89,6 +89,13 @@ project_specs! {
     // A call of a function whose name holds a prime and the letters of another alphabet: a call
     // of MIR like any other.
     names: "names",
+
+    // What a data value, a pattern, and a field read lower to: the operations of [ADR-0040],
+    // in both forms of the MIR.
+    //
+    // [adr-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    data: "data",
+    data_modules: "data-modules",
 }
 
 /// A project of the corpus without a test is a snapshot nobody looks at.

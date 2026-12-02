@@ -9,6 +9,7 @@
 
 use std::sync::Arc;
 
+use mlkc_hir_def::{AdtLoc, EntityLoc};
 use mlkc_mir::FunctionLoc;
 
 /// One word.
@@ -29,6 +30,27 @@ pub enum Value {
     ///
     /// [adr-0026]: ../../docs/adr/0026-closure-representation.md
     Closure(Arc<Closure>),
+    /// A data value: the constructor it was built with and its full fields
+    /// ([ADR-0040][adr-0040]).
+    ///
+    /// The interpreter holds the constructor and the fields and not the representation the
+    /// back end chooses, which is why a tag test is a comparison here.
+    ///
+    /// [adr-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    Data(Arc<DataValue>),
+}
+
+/// A data value as the interpreter holds it ([ADR-0040][adr-0040]).
+///
+/// [adr-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DataValue {
+    /// The data type the value belongs to.
+    pub data: EntityLoc<AdtLoc>,
+    /// The constructor, by its place in the declaration.
+    pub constructor: u32,
+    /// The full fields, in declaration order.
+    pub fields: Vec<Value>,
 }
 
 /// The code of a lambda and the words it captured, which is what a closure is ([ADR-0026]).
@@ -56,8 +78,9 @@ impl Value {
             Self::Int(value) => Some(*value),
             Self::Bool(value) => Some(i32::from(*value)),
             Self::Unit => Some(0),
-            // A closure is a reference: it is not an immediate, whatever it captured.
-            Self::Closure(_) => None,
+            // A closure and a data value are references: they are not immediates, whatever they
+            // carry.
+            Self::Closure(_) | Self::Data(_) => None,
         }
     }
 

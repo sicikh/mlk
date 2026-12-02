@@ -1,0 +1,444 @@
+---
+source: crates/mlkc-lower/tests/project_spec.rs
+expression: snapshot
+---
+## `project::main`
+
+### Item Tree
+
+```
+MODULE #3 project::main
+
+ITEM TREE
+  data Shape  @2.0
+    visibility: public
+    constructor: Circle
+    field radius: Int -> use Int
+    constructor: Rect
+    field width: Int -> use Int
+    field height: Int -> use Int
+  fun area  @2.1
+    visibility: public
+    param: Shape -> data Shape
+    ret: Int -> use Int
+  data Animal  @2.2
+    visibility: public
+    header name: String -> use String
+    constructor: Dog
+    field age: Int -> use Int
+    constructor: Cat
+    field lives: Int -> use Int
+  fun named  @2.3
+    visibility: public
+    param: Animal -> data Animal
+    ret: String -> use String
+  fun years  @2.4
+    visibility: public
+    param: Animal -> data Animal
+    ret: Int -> use Int
+  data Flag  @2.5
+    visibility: public
+    constructor: On
+    constructor: Off
+  fun toggle  @2.6
+    visibility: public
+    param: Flag -> data Flag
+    ret: Flag -> data Flag
+  data Point  @2.7
+    visibility: public
+    constructor: Point (primary)
+    field x: Int -> use Int
+    field y: Int -> use Int
+  fun sum  @2.8
+    visibility: public
+    param: Point -> data Point
+    ret: Int -> use Int
+  fun diagonal  @2.9
+    visibility: public
+    ret: Int -> use Int
+  data Wrapper  @2.10
+    visibility: public
+    constructor: Wrapper (primary)
+    field value: Int -> use Int
+  fun wrap  @2.11
+    visibility: public
+    param: Int -> use Int
+    ret: Wrapper -> data Wrapper
+  fun unwrap  @2.12
+    visibility: public
+    param: Wrapper -> data Wrapper
+    ret: Int -> use Int
+  data Marker  @2.13
+    visibility: public
+    constructor: Marker (primary)
+  fun mark  @2.14
+    visibility: public
+    ret: Marker -> data Marker
+  data Signal  @2.15
+    visibility: public
+    constructor: High
+    constructor: Low
+    constructor: Secret (private)
+    field level: Int -> use Int
+    open
+  fun high  @2.16
+    visibility: public
+    ret: Signal -> data Signal
+  fun secret  @2.17
+    visibility: public
+    param: Int -> use Int
+    ret: Signal -> data Signal
+  fun level  @2.18
+    visibility: public
+    param: Signal -> data Signal
+    ret: Int -> use Int
+  data Email  @2.19
+    visibility: public
+    header value: String -> use String
+    constructor: MkEmail (private)
+    type-pattern
+  fun make  @2.20
+    visibility: public
+    param: String -> use String
+    ret: Email -> data Email
+  fun address  @2.21
+    visibility: public
+    param: Email -> data Email
+    ret: String -> use String
+  fun unwrap_email  @2.22
+    visibility: public
+    param: Email -> data Email
+    ret: String -> use String
+  use Int  prelude
+    path: std::prelude::Int
+    visibility: private
+  use Unit  prelude
+    path: std::prelude::Unit
+    visibility: private
+  use String  prelude
+    path: std::prelude::String
+    visibility: private
+  use Bool  prelude
+    path: std::prelude::Bool
+    visibility: private
+  use print-int  prelude
+    path: std::prelude::print-int
+    visibility: private
+  use print-bool  prelude
+    path: std::prelude::print-bool
+    visibility: private
+```
+
+### Bodies
+
+`fun area`
+
+```
+BODY fun area in module #3
+
+root expr#9
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#2
+  expr#2  path path#2
+  expr#3  binary expr#1 * expr#2
+  expr#4  literal 3
+  expr#5  binary expr#3 * expr#4
+  expr#6  path path#4
+  expr#7  path path#5
+  expr#8  binary expr#6 * expr#7
+  expr#9  match expr#0 with | pat#2 => expr#5 | pat#5 => expr#8
+pats
+  pat#0  bind shape
+  pat#1  bind radius
+  pat#2  constructor path#1 (pat#1)
+  pat#3  bind width
+  pat#4  bind height
+  pat#5  constructor path#3 (pat#3, pat#4)
+paths
+  path#0  shape -> binding pat#0
+  path#1  Shape::Circle -> unresolved
+  path#2  radius -> binding pat#1
+  path#3  Shape::Rect -> unresolved
+  path#4  width -> binding pat#3
+  path#5  height -> binding pat#4
+```
+
+`fun named`
+
+```
+BODY fun named in module #3
+
+root expr#1
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  field expr#0 name
+pats
+  pat#0  bind animal
+paths
+  path#0  animal -> binding pat#0
+```
+
+`fun years`
+
+```
+BODY fun years in module #3
+
+root expr#3
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#2
+  expr#2  path path#4
+  expr#3  match expr#0 with | pat#3 => expr#1 | pat#6 => expr#2
+pats
+  pat#0  bind animal
+  pat#1  _
+  pat#2  bind age
+  pat#3  constructor path#1 (pat#1, pat#2)
+  pat#4  _
+  pat#5  bind lives
+  pat#6  constructor path#3 (pat#4, pat#5)
+paths
+  path#0  animal -> binding pat#0
+  path#1  Animal::Dog -> unresolved
+  path#2  age -> binding pat#2
+  path#3  Animal::Cat -> unresolved
+  path#4  lives -> binding pat#5
+```
+
+`fun toggle`
+
+```
+BODY fun toggle in module #3
+
+root expr#3
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#2
+  expr#2  path path#1
+  expr#3  match expr#0 with | pat#1 => expr#1 | pat#2 => expr#2
+pats
+  pat#0  bind flag
+  pat#1  path path#1
+  pat#2  path path#2
+paths
+  path#0  flag -> binding pat#0
+  path#1  Flag::On -> unresolved
+  path#2  Flag::Off -> unresolved
+```
+
+`fun sum`
+
+```
+BODY fun sum in module #3
+
+root expr#4
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  field expr#0 x
+  expr#2  path path#0
+  expr#3  field expr#2 y
+  expr#4  binary expr#1 + expr#3
+pats
+  pat#0  bind point
+paths
+  path#0  point -> binding pat#0
+```
+
+`fun diagonal`
+
+```
+BODY fun diagonal in module #3
+
+root expr#7
+exprs
+  expr#0  path path#0
+  expr#1  literal 3
+  expr#2  literal 4
+  expr#3  call expr#0 (expr#1, expr#2)
+  expr#4  path path#1
+  expr#5  path path#2
+  expr#6  call expr#4 (expr#5)
+  expr#7  let pat#0 = expr#3 in expr#6
+pats
+  pat#0  bind point
+paths
+  path#0  Point -> unresolved
+  path#1  sum -> fun sum
+  path#2  point -> binding pat#0
+```
+
+`fun wrap`
+
+```
+BODY fun wrap in module #3
+
+root expr#2
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  call expr#0 (expr#1)
+pats
+  pat#0  bind value
+paths
+  path#0  Wrapper -> unresolved
+  path#1  value -> binding pat#0
+```
+
+`fun unwrap`
+
+```
+BODY fun unwrap in module #3
+
+root expr#1
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  field expr#0 value
+pats
+  pat#0  bind wrapper
+paths
+  path#0  wrapper -> binding pat#0
+```
+
+`fun mark`
+
+```
+BODY fun mark in module #3
+
+root expr#0
+exprs
+  expr#0  path path#0
+paths
+  path#0  Marker -> unresolved
+```
+
+`fun high`
+
+```
+BODY fun high in module #3
+
+root expr#0
+exprs
+  expr#0  path path#0
+paths
+  path#0  Signal::High -> unresolved
+```
+
+`fun secret`
+
+```
+BODY fun secret in module #3
+
+root expr#2
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  call expr#0 (expr#1)
+pats
+  pat#0  bind level
+paths
+  path#0  Signal::Secret -> unresolved
+  path#1  level -> binding pat#0
+```
+
+`fun level`
+
+```
+BODY fun level in module #3
+
+root expr#4
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  literal 0
+  expr#2  literal 1
+  expr#3  path path#4
+  expr#4  match expr#0 with | pat#1 => expr#1 | pat#2 => expr#2 | pat#4 => expr#3
+pats
+  pat#0  bind signal
+  pat#1  path path#1
+  pat#2  path path#2
+  pat#3  bind level
+  pat#4  constructor path#3 (pat#3)
+paths
+  path#0  signal -> binding pat#0
+  path#1  Signal::High -> unresolved
+  path#2  Signal::Low -> unresolved
+  path#3  Signal::Secret -> unresolved
+  path#4  level -> binding pat#3
+```
+
+`fun make`
+
+```
+BODY fun make in module #3
+
+root expr#2
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  call expr#0 (expr#1)
+pats
+  pat#0  bind value
+paths
+  path#0  MkEmail -> unresolved
+  path#1  value -> binding pat#0
+```
+
+`fun address`
+
+```
+BODY fun address in module #3
+
+root expr#1
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  field expr#0 value
+pats
+  pat#0  bind email
+paths
+  path#0  email -> binding pat#0
+```
+
+`fun unwrap_email`
+
+```
+BODY fun unwrap_email in module #3
+
+root expr#2
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#2
+  expr#2  match expr#0 with | pat#2 => expr#1
+pats
+  pat#0  bind email
+  pat#1  bind value
+  pat#2  constructor path#1 (pat#1)
+paths
+  path#0  email -> binding pat#0
+  path#1  Email -> unresolved
+  path#2  value -> binding pat#1
+```

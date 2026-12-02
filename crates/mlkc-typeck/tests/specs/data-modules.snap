@@ -1,0 +1,214 @@
+---
+source: crates/mlkc-typeck/tests/project_spec.rs
+expression: snapshot
+---
+## `project::main`
+
+### Type Surface
+
+```
+MODULE TYPES
+  fun circle_area: (Int) -> Int
+  fun rect_area: (Int, Int) -> Int
+  fun name: (Shape) -> Int
+  fun signal_level: (Bool) -> Int
+  fun quiet: (Signal) -> Bool
+  fun email: (String) -> String
+  fun email_by_pattern: (String) -> String
+```
+
+### Checked Bodies
+
+`fun circle_area`
+
+```
+CHECKED BODY
+  expr #0: (Shape) -> Int
+  expr #1: (Int) -> Shape
+  expr #2: Int
+  expr #3: Shape
+  expr #4: Int
+  pat #0: Int
+```
+
+`fun rect_area`
+
+```
+CHECKED BODY
+  expr #0: (Shape) -> Int
+  expr #1: (Int, Int) -> Shape
+  expr #2: Int
+  expr #3: Int
+  expr #4: Shape
+  expr #5: Int
+  pat #0: Int
+  pat #1: Int
+```
+
+`fun name`
+
+```
+CHECKED BODY
+  expr #0: Shape
+  expr #1: Int
+  expr #2: Int
+  expr #3: Int
+  expr #4: Int
+  expr #5: Int
+  pat #0: Shape
+  pat #1: Int
+  pat #2: Shape
+  pat #3: Int
+  pat #4: Int
+  pat #5: Shape
+```
+
+`fun signal_level`
+
+```
+CHECKED BODY
+  expr #0: Bool
+  expr #1: Signal
+  expr #2: Signal
+  expr #3: Signal
+  expr #4: (Signal) -> Int
+  expr #5: Signal
+  expr #6: Int
+  expr #7: Int
+  pat #0: Bool
+  pat #1: Signal
+```
+
+`fun quiet`
+
+```
+CHECKED BODY
+  expr #0: Signal
+  expr #1: Bool
+  expr #2: Bool
+  expr #3: Bool
+  expr #4: Bool
+  pat #0: Signal
+  pat #1: Signal
+  pat #2: Signal
+  pat #3: Signal
+```
+
+`fun email`
+
+```
+CHECKED BODY
+  expr #0: (String) -> Email
+  expr #1: String
+  expr #2: Email
+  expr #3: (Email) -> String
+  expr #4: Email
+  expr #5: String
+  expr #6: String
+  pat #0: String
+  pat #1: Email
+```
+
+`fun email_by_pattern`
+
+```
+CHECKED BODY
+  expr #0: (String) -> Email
+  expr #1: String
+  expr #2: Email
+  expr #3: Email
+  expr #4: String
+  expr #5: String
+  expr #6: String
+  pat #0: String
+  pat #1: Email
+  pat #2: String
+  pat #3: Email
+```
+
+## `project::shapes`
+
+### Type Surface
+
+```
+MODULE TYPES
+  fun area: (Shape) -> Int
+  fun level: (Signal) -> Int
+  fun secret_level: (Int) -> Int
+  fun make_email: (String) -> Email
+  fun email_value: (Email) -> String
+  data Shape = Circle(radius: Int) | Rect(width: Int, height: Int)
+  data Signal = High | Low | Secret(level: Int)
+  data Email(value: String) = MkEmail
+```
+
+### Checked Bodies
+
+`fun area`
+
+```
+CHECKED BODY
+  expr #0: Shape
+  expr #1: Int
+  expr #2: Int
+  expr #3: Int
+  expr #4: Int
+  expr #5: Int
+  expr #6: Int
+  expr #7: Int
+  expr #8: Int
+  expr #9: Int
+  pat #0: Shape
+  pat #1: Int
+  pat #2: Shape
+  pat #3: Int
+  pat #4: Int
+  pat #5: Shape
+```
+
+`fun level`
+
+```
+CHECKED BODY
+  expr #0: Signal
+  expr #1: Int
+  expr #2: Int
+  expr #3: Int
+  expr #4: Int
+  pat #0: Signal
+  pat #1: Signal
+  pat #2: Signal
+  pat #3: Int
+  pat #4: Signal
+```
+
+`fun secret_level`
+
+```
+CHECKED BODY
+  expr #0: (Signal) -> Int
+  expr #1: (Int) -> Signal
+  expr #2: Int
+  expr #3: Signal
+  expr #4: Int
+  pat #0: Int
+```
+
+`fun make_email`
+
+```
+CHECKED BODY
+  expr #0: (String) -> Email
+  expr #1: String
+  expr #2: Email
+  pat #0: String
+```
+
+`fun email_value`
+
+```
+CHECKED BODY
+  expr #0: Email
+  expr #1: String
+  pat #0: Email
+```

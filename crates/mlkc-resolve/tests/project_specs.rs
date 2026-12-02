@@ -89,6 +89,13 @@ project_specs! {
     // A module and a function named with the letters of another alphabet, which a path of the
     // project reaches.
     names: "names",
+
+    // A constructor, a selector, and a type pattern resolved in a body: names written after
+    // a data type, which the resolution walks as members of it ([ADR-0038]).
+    //
+    // [adr-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    data: "data",
+    data_modules: "data-modules",
 }
 
 /// A project of the corpus without a test is a snapshot nobody looks at.

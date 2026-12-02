@@ -17,7 +17,7 @@ use mlkc_mir::{
 };
 use mlkc_span::Span;
 
-use crate::{Closure, Extern, Program, Value};
+use crate::{Closure, DataValue, Extern, Program, Value};
 
 /// The functions of the program that are not written in it.
 ///
@@ -358,6 +358,65 @@ impl<'a> Interpreter<'a> {
                 );
 
                 frame.captures[index].clone()
+            },
+            // A data value is the constructor it was built with and its full fields
+            // ([ADR-0040][adr-0040]); the representation is the back end's business.
+            //
+            // [adr-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+            Rvalue::Data {
+                data,
+                constructor,
+                fields,
+            } => {
+                let fields = self.operands(frame, fields, stmt.span)?;
+
+                Value::Data(Arc::new(DataValue {
+                    data: data.clone(),
+                    constructor: *constructor,
+                    fields,
+                }))
+            },
+            Rvalue::Field {
+                data,
+                constructor,
+                field,
+                value,
+            } => {
+                let value = self.operand(frame, value, stmt.span)?;
+                let Value::Data(value) = value else {
+                    panic!("a field read of a value that is not a data value");
+                };
+
+                assert!(
+                    &value.data == data,
+                    "a field read of a value of another data type",
+                );
+
+                if let Some(wanted) = constructor {
+                    assert!(
+                        value.constructor == *wanted,
+                        "a field read of a constructor the value was not built with",
+                    );
+                }
+
+                value.fields[*field as usize].clone()
+            },
+            Rvalue::IsConstructor {
+                data,
+                constructor,
+                value,
+            } => {
+                let value = self.operand(frame, value, stmt.span)?;
+                let Value::Data(value) = value else {
+                    panic!("a tag test of a value that is not a data value");
+                };
+
+                assert!(
+                    &value.data == data,
+                    "a tag test of a value of another data type",
+                );
+
+                Value::Bool(value.constructor == *constructor)
             },
         };
 

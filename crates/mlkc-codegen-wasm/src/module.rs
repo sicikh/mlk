@@ -17,10 +17,14 @@
 //! [adr-0020]: ../../docs/adr/0020-wasm-backend.md
 //! [adr-0021]: ../../docs/adr/0021-translation-units.md
 
-use std::{borrow::Cow, collections::BTreeMap, sync::Arc};
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
-use mlkc_hir_def::{BodyLoc, EntityLoc, FunctionLoc, Name};
-use mlkc_hir_ty::{Builtins, Ty};
+use mlkc_hir_def::{AdtLoc, BodyLoc, EntityLoc, FunctionLoc, Name};
+use mlkc_hir_ty::{Builtins, DataTypes, Ty};
 use mlkc_lir_wasm::Body as LirBody;
 use mlkc_mir::{Body as MirBody, CodeRef, FunctionLoc as MirFunctionLoc, Rvalue, StmtKind};
 use wasm_encoder::{
@@ -116,6 +120,167 @@ impl ClosurePlan {
     /// Whether the lambda captured something, and so has an environment of its own.
     pub fn captures(&self) -> bool {
         !self.captures.is_empty()
+    }
+}
+
+/// How one data type is represented ([ADR-0040][adr-0040]).
+///
+/// [adr-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DataPlan {
+    /// The shape of the representation.
+    kind: DataShape,
+    /// The ABI of the header fields, in declaration order.
+    header: Vec<AbiType>,
+    /// The constructors, in declaration order.
+    constructors: Vec<ConstructorPlan>,
+}
+
+/// The representation of a data type ([ADR-0040][adr-0040]).
+///
+/// [adr-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DataShape {
+    /// No value exists.
+    Empty,
+    /// A closed single-constructor type whose one field is the value.
+    Erased,
+    /// A closed single-constructor type with no fields: a singleton word.
+    Singleton,
+    /// A closed single-constructor type with several fields: an untagged struct.
+    Struct {
+        /// The type of the struct in the type section.
+        ty: u32,
+    },
+    /// A tagged type: a base type with the tag and the header fields, and one struct per
+    /// constructor.
+    Tagged {
+        /// The type of the base in the type section.
+        base: u32,
+    },
+}
+
+/// How one constructor of a data type is represented ([ADR-0040][adr-0040]).
+///
+/// [adr-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConstructorPlan {
+    /// The representation tag.
+    tag: u32,
+    /// The struct type of the constructor, where it has one.
+    ty: Option<u32>,
+    /// The ABI of the full fields, in declaration order.
+    fields: Vec<AbiType>,
+}
+
+impl ConstructorPlan {
+    /// The representation tag.
+    pub fn tag(&self) -> u32 {
+        self.tag
+    }
+
+    /// The struct type of the constructor, where it has one.
+    pub fn ty(&self) -> Option<u32> {
+        self.ty
+    }
+
+    /// The ABI of the full fields, in declaration order.
+    pub fn fields(&self) -> &[AbiType] {
+        &self.fields
+    }
+}
+
+impl DataPlan {
+    /// Plans the representation of one data type.
+    ///
+    /// The type indices are allocated in the order the plan is made: a single untagged struct
+    /// takes one index, and a tagged type takes a recursion group of a base and one type per
+    /// constructor. An erased type, a singleton, and an empty type take none.
+    fn of(shape: &DataTypes, builtins: &Builtins, next: &mut u32) -> Self {
+        let header: Vec<AbiType> = shape
+            .header()
+            .iter()
+            .map(|field| refine::of_ty(&field.ty, builtins).abi())
+            .collect();
+        let mut constructors: Vec<ConstructorPlan> = (0..shape.constructors().len())
+            .map(|constructor| {
+                ConstructorPlan {
+                    tag: shape.tag(constructor),
+                    ty: None,
+                    fields: shape
+                        .full_fields(constructor)
+                        .map(|field| refine::of_ty(&field.ty, builtins).abi())
+                        .collect(),
+                }
+            })
+            .collect();
+
+        if constructors.is_empty() {
+            return Self {
+                kind: DataShape::Empty,
+                header,
+                constructors,
+            };
+        }
+
+        if shape.is_single_constructor_closed() {
+            return match constructors[0].fields.len() {
+                0 => {
+                    Self {
+                        kind: DataShape::Singleton,
+                        header,
+                        constructors,
+                    }
+                },
+                1 => {
+                    Self {
+                        kind: DataShape::Erased,
+                        header,
+                        constructors,
+                    }
+                },
+                _ => {
+                    let ty = *next;
+                    *next += 1;
+                    constructors[0].ty = Some(ty);
+
+                    Self {
+                        kind: DataShape::Struct { ty },
+                        header,
+                        constructors,
+                    }
+                },
+            };
+        }
+
+        let base = *next;
+        *next += 1;
+
+        for constructor in &mut constructors {
+            constructor.ty = Some(*next);
+            *next += 1;
+        }
+
+        Self {
+            kind: DataShape::Tagged { base },
+            header,
+            constructors,
+        }
+    }
+
+    /// The shape of the representation.
+    pub fn shape(&self) -> &DataShape {
+        &self.kind
+    }
+
+    /// The ABI of the header fields, in declaration order.
+    pub fn header(&self) -> &[AbiType] {
+        &self.header
+    }
+
+    /// The constructors, in declaration order.
+    pub fn constructors(&self) -> &[ConstructorPlan] {
+        &self.constructors
     }
 }
 
@@ -225,6 +390,13 @@ pub struct ModuleMir {
     /// Every function the module declares, flat: the bodies of its entities, the functions they
     /// declare in a `local`, and the lambdas they write, in the order the module numbers them.
     pub functions: Vec<ModuleFunction>,
+    /// The shapes of the data types the module's code uses, by the data type.
+    ///
+    /// A data type is here when a constructor, a pattern, or a field read names it; the shape
+    /// is what tells the back end how a value of it is represented ([ADR-0040]).
+    ///
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    pub datas: BTreeMap<EntityLoc<AdtLoc>, DataTypes>,
 }
 
 /// How the functions of a module are numbered in the WASM module it becomes ([ADR-0026]).
@@ -260,6 +432,8 @@ pub struct ModuleLayout {
     /// The environment groups of the type section, in index order; the group of `envs[i]` is at
     /// `env_base() + i`.
     envs: Vec<(FnShape, Vec<AbiType>)>,
+    /// The data types the module's code uses, in the order of their entities.
+    datas: BTreeMap<EntityLoc<AdtLoc>, DataPlan>,
 }
 
 impl ModuleLayout {
@@ -343,6 +517,29 @@ impl ModuleLayout {
     /// The environments whose groups the type section declares, in index order.
     pub fn env_groups(&self) -> &[(FnShape, Vec<AbiType>)] {
         &self.envs
+    }
+
+    /// The representation of a data type the module's code uses.
+    pub fn data(&self, data: &EntityLoc<AdtLoc>) -> Option<&DataPlan> {
+        self.datas.get(data)
+    }
+
+    /// The data types the type section declares, in index order.
+    pub fn data_plans(&self) -> impl ExactSizeIterator<Item = (&EntityLoc<AdtLoc>, &DataPlan)> {
+        self.datas.iter()
+    }
+
+    /// Whether a concrete type of the module is the type `to` or one of its constructor types:
+    /// what a value of the type is read as without a cast.
+    pub fn data_upcasts(&self, from: u32, to: u32) -> bool {
+        if from == to {
+            return true;
+        }
+
+        self.datas.values().any(|plan| {
+            matches!(plan.kind, DataShape::Tagged { base } if base == to)
+                && plan.constructors.iter().any(|ctor| ctor.ty == Some(from))
+        })
     }
 
     /// The index the shape groups begin at.
@@ -445,6 +642,23 @@ pub fn layout(module: &ModuleMir) -> ModuleLayout {
     let env_base = shape_base + 2 * shapes.len() as u32;
     let mut closures = BTreeMap::new();
 
+    // The data types the code uses come after the closure family in the type section, in the
+    // order of their entities: the order is a function of the module alone, and two compilations
+    // of a module assign the same indices ([ADR-0008], [ADR-0040]).
+    //
+    // [ADR-0008]: ../../docs/adr/0008-compiler-driver.md
+    // [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    let mut next = env_base + envs.len() as u32;
+    let mut datas = BTreeMap::new();
+
+    for data in data_types_of(module) {
+        let Some(shape) = module.datas.get(&data) else {
+            continue;
+        };
+
+        datas.insert(data, DataPlan::of(shape, &builtins, &mut next));
+    }
+
     for (function, closure) in pending {
         let types = ClosureTypes {
             fn_type: shape_base + 2 * closure.at as u32,
@@ -468,7 +682,37 @@ pub fn layout(module: &ModuleMir) -> ModuleLayout {
         plain,
         shapes,
         envs,
+        datas,
     }
+}
+
+/// The data types the code of a module names.
+///
+/// A constructor, a pattern, and a field read name a data type; the set is in the order of the
+/// entities, which is the order their types take in the type section ([ADR-0040]).
+///
+/// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+fn data_types_of(module: &ModuleMir) -> BTreeSet<EntityLoc<AdtLoc>> {
+    let mut named = BTreeSet::new();
+
+    for function in &module.functions {
+        for (_, block) in function.body.code().blocks.iter() {
+            for stmt in &block.stmts {
+                let StmtKind::Assign { rvalue, .. } = &stmt.kind;
+
+                match rvalue {
+                    Rvalue::Data { data, .. }
+                    | Rvalue::Field { data, .. }
+                    | Rvalue::IsConstructor { data, .. } => {
+                        named.insert(data.clone());
+                    },
+                    _ => {},
+                }
+            }
+        }
+    }
+
+    named
 }
 
 /// A lambda the layout has to number, before the type indices are known.
@@ -858,6 +1102,73 @@ pub fn assemble_module(
         });
     }
 
+    // The data types of the module ([ADR-0040]). An untagged struct is one type. A tagged type
+    // is a recursion group: a base type carrying the tag and the header fields, which every
+    // constructor type extends with its own fields, so a header field is readable from the base
+    // whatever the value's constructor is.
+    //
+    // [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    for (_, plan) in layout.data_plans() {
+        match plan.shape() {
+            DataShape::Empty | DataShape::Erased | DataShape::Singleton => {},
+            DataShape::Struct { .. } => {
+                let fields = plan.constructors()[0]
+                    .fields()
+                    .iter()
+                    .map(|abi| field_type(*abi))
+                    .collect();
+
+                types.ty().subtype(&SubType {
+                    is_final: true,
+                    supertype_idxs: Vec::new(),
+                    composite_type: CompositeType {
+                        inner: CompositeInnerType::Struct(StructType { fields }),
+                        shared: false,
+                        descriptor: None,
+                        describes: None,
+                    },
+                });
+            },
+            DataShape::Tagged { base } => {
+                let base_fields = std::iter::once(field_type(AbiType::Immediate))
+                    .chain(plan.header().iter().map(|abi| field_type(*abi)))
+                    .collect();
+                let base_type = SubType {
+                    is_final: false,
+                    supertype_idxs: Vec::new(),
+                    composite_type: CompositeType {
+                        inner: CompositeInnerType::Struct(StructType {
+                            fields: base_fields,
+                        }),
+                        shared: false,
+                        descriptor: None,
+                        describes: None,
+                    },
+                };
+                let mut group = vec![base_type];
+
+                for constructor in plan.constructors() {
+                    let fields = std::iter::once(field_type(AbiType::Immediate))
+                        .chain(constructor.fields().iter().map(|abi| field_type(*abi)))
+                        .collect();
+
+                    group.push(SubType {
+                        is_final: true,
+                        supertype_idxs: vec![*base],
+                        composite_type: CompositeType {
+                            inner: CompositeInnerType::Struct(StructType { fields }),
+                            shared: false,
+                            descriptor: None,
+                            describes: None,
+                        },
+                    });
+                }
+
+                types.ty().rec(group);
+            },
+        }
+    }
+
     let mut import_section = ImportSection::new();
     let mut import_table = Vec::with_capacity(module.imports.len());
 
@@ -1032,6 +1343,14 @@ pub fn assemble_module(
         },
         Vec::new(),
     )
+}
+
+/// A field of a struct, from what it crosses the ABI as.
+fn field_type(abi: AbiType) -> FieldType {
+    FieldType {
+        element_type: StorageType::Val(abi.val_type()),
+        mutable: false,
+    }
 }
 
 /// A non-nullable reference to a concrete type of the module.

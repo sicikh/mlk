@@ -57,6 +57,13 @@ wasm_specs! {
     // What the names of the language compile to: a name with a prime and a name of another
     // alphabet, written into the name section and printed back by the printer of the format.
     names: "names",
+
+    // What the representation of a data type compiles to: the recursion groups of a tagged type,
+    // the untagged struct of a single-constructor type, and the erased one-field wrapper
+    // ([ADR-0040]).
+    //
+    // [adr-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    data: "data",
 }
 
 /// Runs the fixture `fixture`, and checks it against its snapshot.

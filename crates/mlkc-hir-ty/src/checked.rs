@@ -1,6 +1,6 @@
 //! The types of one checked body.
 
-use mlkc_hir_def::{ExprId, LocalDefId, PatId};
+use mlkc_hir_def::{ExprId, LocalDefId, PatId, PatternMember, ValueMember};
 use rustc_hash::FxHashMap;
 
 use crate::ty::Ty;
@@ -20,6 +20,10 @@ pub struct CheckedBody {
     pat_types: FxHashMap<PatId, Ty>,
     /// The type of every entity declared inside the body.
     local_types: FxHashMap<LocalDefId, Ty>,
+    /// What every path expression that names a constructor or a selector denotes.
+    value_members: FxHashMap<ExprId, ValueMember>,
+    /// What every pattern path that names a constructor or a type pattern denotes.
+    pattern_members: FxHashMap<PatId, PatternMember>,
 }
 
 impl CheckedBody {
@@ -41,6 +45,30 @@ impl CheckedBody {
     /// Records the type of an entity declared inside the body.
     pub fn set_local_type(&mut self, local: LocalDefId, ty: Ty) -> Option<Ty> {
         self.local_types.insert(local, ty)
+    }
+
+    /// Records what a path expression denotes, where it names a constructor or a selector.
+    pub fn set_value_member(&mut self, expr: ExprId, member: ValueMember) -> Option<ValueMember> {
+        self.value_members.insert(expr, member)
+    }
+
+    /// What a path expression denotes, where it names a constructor or a selector.
+    pub fn value_member(&self, expr: ExprId) -> Option<&ValueMember> {
+        self.value_members.get(&expr)
+    }
+
+    /// Records what a pattern path denotes, where it names a constructor or a type pattern.
+    pub fn set_pattern_member(
+        &mut self,
+        pat: PatId,
+        member: PatternMember,
+    ) -> Option<PatternMember> {
+        self.pattern_members.insert(pat, member)
+    }
+
+    /// What a pattern path denotes, where it names a constructor or a type pattern.
+    pub fn pattern_member(&self, pat: PatId) -> Option<&PatternMember> {
+        self.pattern_members.get(&pat)
     }
 
     /// The type of an expression, if the check recorded one.

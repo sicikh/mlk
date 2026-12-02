@@ -11,10 +11,10 @@
 //! [ADR-0017]: ../../docs/adr/0017-resolved-types.md
 
 use mlkc_hir_def::{
-    EntityData, EntityLoc, FunctionLoc, ItemTree, Resolution, TypeRef,
-    dump::TypePlace as DeclaredType,
+    AdtLoc, EntityData, EntityLoc, FunctionLoc, ItemTree, Resolution, TypeRef, TypeVarId,
+    TypeVarOwner, dump::TypePlace as DeclaredType,
 };
-use mlkc_hir_ty::{CheckDeps, ModuleTypes, Ty};
+use mlkc_hir_ty::{CheckDeps, ConstructorType, DataTypes, FieldType, ModuleTypes, Ty};
 
 use crate::{
     diagnostic::{TypeDiag, TypeError, TypePlace},
@@ -44,7 +44,7 @@ pub fn resolve_module_types(
 ) -> (ModuleTypes, Vec<TypeDiag>) {
     let mut types = ModuleTypes::new();
     let mut diagnostics = Vec::new();
-    let mut resolver = PathResolver::new(tree.module(), resolution, deps);
+    let mut resolver = PathResolver::new(tree.module(), tree, resolution, deps);
 
     for (item, _) in tree.entities() {
         match tree.entity_data(item.clone()) {
@@ -139,6 +139,79 @@ pub fn resolve_module_types(
                     Ty::function(params, ret),
                 );
             },
+            // A data type is not an entity with a type of its own: what a reader of it needs is
+            // the shape of its constructors, its fields, and its labels ([ADR-0035], [ADR-0038]).
+            //
+            // [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+            // [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+            Some(EntityData::Adt(data)) => {
+                let Ok(adt) = AdtLoc::try_from(item.clone()) else {
+                    continue;
+                };
+                let entity = EntityLoc {
+                    module: tree.module(),
+                    item: adt,
+                };
+                let place = TypePlace::Entity(item.clone());
+                let owner = EntityLoc::from(entity.clone());
+                let parameters: Vec<Ty> = data
+                    .parameters
+                    .iter()
+                    .enumerate()
+                    .map(|(index, _)| {
+                        Ty::Param(TypeVarId {
+                            owner: TypeVarOwner::Entity(owner.clone()),
+                            index: index as u32,
+                        })
+                    })
+                    .collect();
+
+                let mut header = Vec::with_capacity(data.fields.len());
+
+                for field in &data.fields {
+                    let (ty, errors) = resolver.type_of(&field.ty);
+                    diagnostics.extend(elsewhere(errors, &place));
+                    header.push(FieldType {
+                        label: field.label.clone(),
+                        ty,
+                    });
+                }
+
+                let mut constructors = Vec::with_capacity(data.constructors.len());
+
+                for constructor in &data.constructors {
+                    let mut fields = Vec::with_capacity(constructor.fields.len());
+
+                    for field in &constructor.fields {
+                        let (ty, errors) = resolver.type_of(&field.ty);
+                        diagnostics.extend(elsewhere(errors, &place));
+                        fields.push(FieldType {
+                            label: field.label.clone(),
+                            ty,
+                        });
+                    }
+
+                    constructors.push(ConstructorType {
+                        name: constructor.name.clone(),
+                        visibility: constructor.visibility,
+                        fields,
+                        primary: constructor.primary,
+                    });
+                }
+
+                types.insert_data(
+                    entity.clone(),
+                    DataTypes::new(
+                        entity,
+                        parameters,
+                        header,
+                        constructors,
+                        data.open,
+                        data.type_pattern,
+                        data.visibility.is_public(),
+                    ),
+                );
+            },
             // The language writes no constant yet; a type it writes resolves like any other.
             Some(EntityData::Const(data)) => {
                 let place = TypePlace::Entity(item.clone());
@@ -156,8 +229,7 @@ pub fn resolve_module_types(
                     ty,
                 );
             },
-            // A data type writes no type of its own yet, and an import stands for the entity
-            // its path names.
+            // An import stands for the entity its path names.
             _ => {},
         }
     }

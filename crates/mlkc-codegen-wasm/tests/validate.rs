@@ -10,7 +10,7 @@ use mlkc_codegen_wasm::CodegenDiag;
 
 #[test]
 fn the_fixtures_validate() {
-    for name in ["arithmetic", "branching", "recursion"] {
+    for name in ["arithmetic", "branching", "recursion", "data"] {
         let compiled = harness::fixture(name);
 
         assert!(

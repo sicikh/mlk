@@ -33,5 +33,5 @@ mod value;
 pub use crate::{
     eval::{Host, Trap, run},
     program::{Extern, Program},
-    value::{Closure, Value},
+    value::{Closure, DataValue, Value},
 };

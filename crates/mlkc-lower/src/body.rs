@@ -264,7 +264,10 @@ impl BodyLowering<'_> {
     ///
     /// [adr-0004]: ../../docs/adr/0004-module-system.md
     fn report_unresolved(&mut self, path: &PathSyntax, name: &Name) {
-        if self.declares(name) || path::names_a_name(self.tree, name) {
+        if self.declares(name)
+            || self.tree.has_constructor(name)
+            || path::names_a_name(self.tree, name)
+        {
             return;
         }
 

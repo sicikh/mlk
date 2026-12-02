@@ -116,8 +116,8 @@ pub use crate::{
     id::{
         AdtLoc, BodyEntityLoc, BodyLoc, ConstLoc, ConstructorLoc, EntityLoc, FieldLoc, FunctionLoc,
         ImplLoc, ItemKind, ItemLoc, ItemLocData, ItemLocLike, LocalConstId, LocalDefId,
-        LocalFunctionId, ModuleDefId, ModuleDefWithBodyId, ModuleId, OwnFieldLoc, SelectorLoc,
-        TypePatternLoc, UseLoc, WrongKind,
+        LocalFunctionId, ModuleDefId, ModuleDefWithBodyId, ModuleId, OwnFieldLoc, PatternMember,
+        SelectorLoc, TypePatternLoc, UseLoc, ValueMember, WrongKind,
     },
     interface::{Export, Interface},
     item_data::{

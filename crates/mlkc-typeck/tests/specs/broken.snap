@@ -46,6 +46,8 @@ CHECKED BODY
 
 ```
 MODULE TYPES
+  data Hidden
+  data Point
 ```
 
 ### Checked Bodies

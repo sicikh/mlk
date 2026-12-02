@@ -34,11 +34,12 @@ use std::sync::Arc;
 
 use mlkc_diagnostics::ice;
 use mlkc_hir_def::{
-    AdtLoc, BinaryOp, Body, BodyEntityLoc, BodyLoc, BodySourceMap, EntityLoc, Expr, ExprId,
-    ItemLocLike, ItemTree, LambdaParam, Literal, LocalDefId, ModuleId, Name, Namespace, Pat, PatId,
-    PathAnchor, PathData, Resolution, UnaryOp, Walk,
+    AdtLoc, BinaryOp, Body, BodyEntityLoc, BodyLoc, BodySourceMap, ConstructorLoc, EntityLoc, Expr,
+    ExprId, ItemLocLike, ItemTree, LambdaParam, Literal, LocalDefId, ModuleId, Name, Namespace,
+    Pat, PatArg, PatId, PathAnchor, PathData, PatternMember, Resolution, SelectorLoc, UnaryOp,
+    ValueMember, Walk,
 };
-use mlkc_hir_ty::{CheckDeps, CheckedBody, INT_MAX, INT_MIN, Ty};
+use mlkc_hir_ty::{CheckDeps, CheckedBody, DataTypes, INT_MAX, INT_MIN, Ty};
 use mlkc_la_arena::ArenaMap;
 use mlkc_mir::{
     Block, BlockId, BlockTarget, Bodies, Body as MirBody, BodyBuilder, Callee, CaptureData, Const,
@@ -366,6 +367,46 @@ impl Lowerer<'_, '_> {
             return slot;
         }
 
+        // A field read may need a selector: a label every constructor declares is projected
+        // from whichever representation the value has, which is a choice of blocks.
+        if let Expr::Field { receiver, field } = &node {
+            self.field_expr(slot, *receiver, field, span);
+            self.slots.insert(expr, slot);
+
+            return slot;
+        }
+
+        // A call of a selector is a field read of its argument.
+        if let Expr::Call { callee, args } = &node
+            && let Some(ValueMember::Selector(loc)) = self.checked.value_member(*callee).cloned()
+        {
+            self.selector_expr(slot, &loc, args, span);
+            self.slots.insert(expr, slot);
+
+            return slot;
+        }
+
+        // A nullary constructor written where a value belongs is the value it makes.
+        if let Expr::Path(_) = &node
+            && let Some(ValueMember::Constructor(loc)) = self.checked.value_member(expr).cloned()
+            && let Some(shape) = self.data(&loc.data)
+            && let Some(constructor) = shape.constructor_named(&loc.name)
+            && shape.full_field_count(constructor) == 0
+        {
+            self.assign(
+                Place::Local(slot),
+                Rvalue::Data {
+                    data: loc.data.clone(),
+                    constructor: constructor as u32,
+                    fields: Vec::new(),
+                },
+                span,
+            );
+            self.slots.insert(expr, slot);
+
+            return slot;
+        }
+
         // A lambda lifts its code into the body's lambda arena and writes a closure in its
         // place: the closure is the value of the expression.
         if let Expr::Lambda { .. } = &node {
@@ -488,6 +529,12 @@ impl Lowerer<'_, '_> {
             Expr::Literal(Literal::Bool(value)) => Rvalue::Const(Const::Bool(*value)),
             Expr::Literal(Literal::Str(value)) => Rvalue::Const(Const::Str(value.clone())),
             Expr::Call { callee, args } => {
+                if let Some(ValueMember::Constructor(loc)) =
+                    self.checked.value_member(*callee).cloned()
+                {
+                    return self.constructor_call(&loc, args);
+                }
+
                 let mut lowered = Vec::with_capacity(args.len());
 
                 for arg in args {
@@ -501,10 +548,12 @@ impl Lowerer<'_, '_> {
                     args: lowered,
                 }
             },
+            // A field read is lowered by `Lowerer::field_expr`, which `Lowerer::expr` calls
+            // before this; one met here is a gap of that rule.
             Expr::Field { field, .. } => {
                 ice!(
-                    "the lowering met a read of the field `{field:?}`, and the language has no \
-                     fields"
+                    "the lowering met the field read `{field:?}` outside the rule that reads \
+                     one"
                 )
             },
             Expr::Binary { lhs, op, rhs } => self.binary(*lhs, *op, *rhs),
@@ -543,131 +592,542 @@ impl Lowerer<'_, '_> {
 
     /// Lowers a `match` into the blocks of it, writing `slot` in the body of every arm.
     ///
-    /// The value is evaluated once, in the block control is in, and the arms are tried in the
-    /// order they are written: an arm with a literal pattern compares the value with the
-    /// literal and branches to the body of the arm or to the test after it, and an arm that
-    /// binds or ignores the value is what the tests fall through to. Every body writes the slot
-    /// of the expression and goes to the block the arms meet in. A match whose arms all fail
-    /// has no value to give: typeck reports a match on a type whose values the arms leave
-    /// uncovered, and a match on an empty type is the eliminator that never runs.
+    /// The value is evaluated once, in the block control is in. Each arm is a chain of tests
+    /// that falls to the next arm where one fails and reaches the body of the arm where every
+    /// one holds; the body writes the slot and goes to the block the arms meet in. The chain is
+    /// the selector of [ADR-0040] as well: a constructor pattern tests the tag and projects the
+    /// fields its subpatterns read.
+    ///
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
     fn match_expr(&mut self, slot: LocalId, node: &Expr, span: Span) {
         let Expr::Match { scrutinee, arms } = node else {
             ice!("the lowering met an expression that is not a `match` in the rule of a `match`")
         };
 
         let scrutinee_slot = self.expr(*scrutinee);
-        let scrutinee_ty = self
+        let join = self.open();
+
+        // A match with no arms never gives a value back: the eliminator of an empty type.
+        if arms.is_empty() {
+            self.seal(Terminator::Unreachable { span });
+            self.current = join;
+
+            return;
+        }
+
+        // The last arm matching every value makes the block a failing arm would fall into
+        // unreachable, and it is not written at all.
+        let last_irrefutable = arms
+            .last()
+            .is_some_and(|arm| matches!(self.body[arm.pat], Pat::Wildcard | Pat::Bind(_)));
+        let fallback = if last_irrefutable { join } else { self.open() };
+
+        for (index, arm) in arms.iter().enumerate() {
+            let last = index + 1 == arms.len();
+            let irrefutable = matches!(self.body[arm.pat], Pat::Wildcard | Pat::Bind(_));
+            let body = if irrefutable {
+                self.current
+            } else {
+                self.open()
+            };
+            let failure = if last { fallback } else { self.open() };
+            let pat_span = self.span_pat(arm.pat);
+
+            if irrefutable {
+                // A pattern that matches every value needs no test, and the block control is
+                // already in is the body of the arm.
+                if let Pat::Bind(name) = self.body[arm.pat].clone() {
+                    let ty = self.checked.pat_type(arm.pat).cloned().unwrap_or(Ty::Error);
+                    let slot = self.slot(pat_span, Some(name), ty);
+
+                    self.assign(
+                        Place::Local(slot),
+                        Rvalue::Use(Operand::Local(scrutinee_slot)),
+                        pat_span,
+                    );
+                    self.pat_slots.insert(arm.pat, slot);
+                }
+            } else {
+                self.pattern(
+                    arm.pat,
+                    Operand::Local(scrutinee_slot),
+                    body,
+                    failure,
+                    pat_span,
+                );
+
+                self.current = body;
+            }
+
+            let body_span = self.span_expr(arm.body);
+            let value = self.expr(arm.body);
+
+            self.assign(
+                Place::Local(slot),
+                Rvalue::Use(Operand::Local(value)),
+                body_span,
+            );
+            self.seal(Terminator::Goto {
+                target: BlockTarget {
+                    block: join,
+                    args: Vec::new(),
+                },
+                span: body_span,
+            });
+
+            self.current = failure;
+        }
+
+        // The block no arm reaches: a match the check found exhaustive never gets here, and
+        // a match on an empty type is the eliminator that never runs. A last arm that matches
+        // every value needs no such block, and its "failure" is the block the arms meet in.
+        if !last_irrefutable {
+            self.current = fallback;
+            self.seal(Terminator::Unreachable { span });
+        }
+
+        self.current = join;
+    }
+
+    /// Lowers one pattern into a chain of tests from the current block.
+    ///
+    /// Every test branches to `failure` where it does not hold; the last one goes to `success`.
+    /// The bindings the pattern makes are slots of the block the test that binds them is in
+    /// ([`Lowerer::pattern`] is called before the body of the arm is walked).
+    fn pattern(
+        &mut self,
+        pat: PatId,
+        value: Operand,
+        success: BlockId,
+        failure: BlockId,
+        span: Span,
+    ) {
+        match self.body[pat].clone() {
+            Pat::Missing => {
+                ice!("the lowering met a pattern that is not there, and the body checks clean")
+            },
+            Pat::Wildcard => {
+                self.seal(Terminator::Goto {
+                    target: BlockTarget {
+                        block: success,
+                        args: Vec::new(),
+                    },
+                    span,
+                })
+            },
+            Pat::Bind(name) => {
+                let ty = self.checked.pat_type(pat).cloned().unwrap_or(Ty::Error);
+                let slot = self.slot(span, Some(name), ty);
+
+                self.assign(Place::Local(slot), Rvalue::Use(value), span);
+                self.pat_slots.insert(pat, slot);
+                self.seal(Terminator::Goto {
+                    target: BlockTarget {
+                        block: success,
+                        args: Vec::new(),
+                    },
+                    span,
+                });
+            },
+            Pat::Literal(literal) => {
+                let (op, constant) = match literal {
+                    Literal::Int(value) => {
+                        if !(INT_MIN..=INT_MAX).contains(&value) {
+                            ice!(
+                                "the lowering met the `Int` literal `{value}` in a pattern, which \
+                                 does not fit the 31-bit representation, and the check accepted it"
+                            );
+                        }
+
+                        (PrimOp::IntEq, Const::Int(value as i32))
+                    },
+                    Literal::Bool(value) => (PrimOp::BoolEq, Const::Bool(value)),
+                    Literal::Str(_) => {
+                        ice!(
+                            "the lowering met a string literal pattern, and the check accepted \
+                             it"
+                        )
+                    },
+                };
+                let boolean = Ty::adt(self.deps.builtins().boolean().clone());
+                let condition = self.slot(span, None, boolean);
+
+                self.assign(
+                    Place::Local(condition),
+                    Rvalue::Prim {
+                        op,
+                        args: vec![value, Operand::Const(constant)],
+                    },
+                    span,
+                );
+                self.seal(Terminator::Branch {
+                    cond: Operand::Local(condition),
+                    then_: BlockTarget {
+                        block: success,
+                        args: Vec::new(),
+                    },
+                    else_: BlockTarget {
+                        block: failure,
+                        args: Vec::new(),
+                    },
+                    span,
+                });
+            },
+            Pat::Path(_) => {
+                let (data, constructor) = self.pattern_constructor(pat, span);
+
+                if !self.tag_test(&data, constructor, value, success, failure, span) {
+                    self.seal(Terminator::Goto {
+                        target: BlockTarget {
+                            block: success,
+                            args: Vec::new(),
+                        },
+                        span,
+                    });
+                }
+            },
+            Pat::Constructor { args, .. } => {
+                let (data, constructor) = self.pattern_constructor(pat, span);
+                let fields = self.pattern_fields(pat, &args, span);
+
+                if fields.is_empty() {
+                    if !self.tag_test(&data, constructor, value, success, failure, span) {
+                        self.seal(Terminator::Goto {
+                            target: BlockTarget {
+                                block: success,
+                                args: Vec::new(),
+                            },
+                            span,
+                        });
+                    }
+
+                    return;
+                }
+
+                // A closed single-constructor type needs no tag, and its fields are projected
+                // in the block the pattern already stands in. Any other type gets a block after
+                // the test, which is where the projections and the subpatterns go.
+                let needs_tag = self
+                    .data(&data)
+                    .is_none_or(|shape| !shape.is_single_constructor_closed());
+
+                if needs_tag {
+                    let continuation = self.open();
+
+                    self.tag_test(
+                        &data,
+                        constructor,
+                        value.clone(),
+                        continuation,
+                        failure,
+                        span,
+                    );
+                    self.current = continuation;
+                }
+
+                for (index, (field, subpat)) in fields.iter().enumerate() {
+                    let last = index + 1 == fields.len();
+                    let next = if last { success } else { self.open() };
+                    let ty = self.checked.pat_type(*subpat).cloned().unwrap_or(Ty::Error);
+                    let field_span = self.span_pat(*subpat);
+                    let slot = self.slot(field_span, None, ty);
+
+                    self.assign(
+                        Place::Local(slot),
+                        Rvalue::Field {
+                            data: data.clone(),
+                            constructor: Some(constructor as u32),
+                            field: *field,
+                            value: value.clone(),
+                        },
+                        field_span,
+                    );
+                    self.pattern(*subpat, Operand::Local(slot), next, failure, field_span);
+
+                    if !last {
+                        self.current = next;
+                    }
+                }
+            },
+        }
+    }
+
+    /// Tests that a value was built with one constructor, where the data type has more than
+    /// one representation to tell apart.
+    ///
+    /// The test is the tag comparison of [ADR-0040]. A closed single-constructor type needs no
+    /// tag, and no test is written: the answer says whether one was.
+    ///
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    fn tag_test(
+        &mut self,
+        data: &EntityLoc<AdtLoc>,
+        constructor: usize,
+        value: Operand,
+        success: BlockId,
+        failure: BlockId,
+        span: Span,
+    ) -> bool {
+        let Some(shape) = self.data(data) else {
+            ice!("the lowering met a pattern of a data type with no resolved shape")
+        };
+
+        if shape.is_single_constructor_closed() {
+            return false;
+        }
+
+        let boolean = Ty::adt(self.deps.builtins().boolean().clone());
+        let condition = self.slot(span, None, boolean);
+
+        self.assign(
+            Place::Local(condition),
+            Rvalue::IsConstructor {
+                data: data.clone(),
+                constructor: constructor as u32,
+                value,
+            },
+            span,
+        );
+        self.seal(Terminator::Branch {
+            cond: Operand::Local(condition),
+            then_: BlockTarget {
+                block: success,
+                args: Vec::new(),
+            },
+            else_: BlockTarget {
+                block: failure,
+                args: Vec::new(),
+            },
+            span,
+        });
+
+        true
+    }
+
+    /// The subpatterns of a constructor pattern, by their place in the full field list.
+    fn pattern_fields(&self, pat: PatId, args: &[PatArg], span: Span) -> Vec<(u32, PatId)> {
+        let (data, constructor) = self.pattern_constructor(pat, span);
+        let Some(shape) = self.data(&data) else {
+            ice!("the lowering met a pattern of a data type with no resolved shape")
+        };
+        let mut fields: Vec<Option<PatId>> = vec![None; shape.full_field_count(constructor)];
+        let named = args.iter().any(|arg| matches!(arg, PatArg::Named { .. }));
+
+        if named {
+            for arg in args {
+                let PatArg::Named { name, pat } = arg else {
+                    continue;
+                };
+                let Some(field) = shape.field_index(constructor, name) else {
+                    ice!(
+                        "the lowering met a named pattern argument the check accepted with no \
+                         field of that name"
+                    )
+                };
+
+                fields[field] = Some(*pat);
+            }
+        } else {
+            for (field, arg) in args.iter().enumerate().take(fields.len()) {
+                fields[field] = Some(arg.pat());
+            }
+        }
+
+        fields
+            .into_iter()
+            .enumerate()
+            .filter_map(|(field, pat)| pat.map(|pat| (field as u32, pat)))
+            .collect()
+    }
+
+    /// The data type and the constructor a pattern matches.
+    fn pattern_constructor(&self, pat: PatId, span: Span) -> (EntityLoc<AdtLoc>, usize) {
+        let Some(member) = self.checked.pattern_member(pat) else {
+            ice!("the lowering met a pattern whose path the check did not resolve")
+        };
+
+        match member {
+            PatternMember::Constructor(loc) => {
+                let Some(shape) = self.data(&loc.data) else {
+                    ice!("the lowering met a pattern of a data type with no resolved shape")
+                };
+                let Some(constructor) = shape.constructor_named(&loc.name) else {
+                    ice!(
+                        "the lowering met a pattern of a constructor the data type does not declare"
+                    )
+                };
+
+                (loc.data.clone(), constructor)
+            },
+            PatternMember::TypePattern(loc) => {
+                let Some(shape) = self.data(&loc.data) else {
+                    ice!("the lowering met a pattern of a data type with no resolved shape")
+                };
+                let Some(constructor) = shape.type_pattern_constructor() else {
+                    ice!("the lowering met a type pattern of a data type that exposes none")
+                };
+
+                let _ = span;
+
+                (loc.data.clone(), constructor)
+            },
+        }
+    }
+
+    /// Lowers a field read: a header field is a direct projection, and a repeated label is
+    /// projected from the constructor the value turns out to have.
+    fn field_expr(&mut self, slot: LocalId, receiver: ExprId, field: &Name, span: Span) {
+        let value = self.expr(receiver);
+        let receiver_ty = self
             .checked
-            .expr_type(*scrutinee)
+            .expr_type(receiver)
             .cloned()
             .unwrap_or(Ty::Error);
+        let Ty::Adt { adt, .. } = receiver_ty else {
+            ice!(
+                "the lowering met a field read the check accepted on a type that is not a data type"
+            )
+        };
 
-        // The arm that binds or ignores the value is what the tests fall through to; the arms
-        // written after it cannot be reached, since the pattern matches every value.
-        let catch_all = arms
+        self.project_label(slot, &adt, field, value, span);
+    }
+
+    /// Lowers a call of a selector: the projection of its single argument.
+    fn selector_expr(&mut self, slot: LocalId, loc: &SelectorLoc, args: &[ExprId], span: Span) {
+        let [argument] = args else {
+            ice!("the lowering met a selector call with an arity the check accepted")
+        };
+        let value = self.expr(*argument);
+
+        self.project_label(slot, &loc.data, &loc.label, value, span);
+    }
+
+    /// Writes the value of a total label into `slot`.
+    ///
+    /// A header field stands at the same place in every representation, so it is projected
+    /// from the type itself. A repeated label is not: the selector branches on the tag and
+    /// projects the field of the constructor the value has ([ADR-0040]).
+    ///
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    fn project_label(
+        &mut self,
+        slot: LocalId,
+        data: &EntityLoc<AdtLoc>,
+        label: &Name,
+        value: LocalId,
+        span: Span,
+    ) {
+        let Some(shape) = self.data(data) else {
+            ice!("the lowering met a field read of a data type with no resolved shape")
+        };
+        let span_local = span;
+
+        if let Some(field) = shape
+            .header()
             .iter()
-            .position(|arm| matches!(self.body[arm.pat], Pat::Wildcard | Pat::Bind(_)));
-        let tested = catch_all.unwrap_or(arms.len());
+            .position(|field| field.label.as_ref() == Some(label))
+        {
+            self.assign(
+                Place::Local(slot),
+                Rvalue::Field {
+                    data: data.clone(),
+                    constructor: None,
+                    field: field as u32,
+                    value: Operand::Local(value),
+                },
+                span_local,
+            );
 
-        // The blocks are allocated in the order control meets them: the body of an arm, the
-        // test of the arm after it, and the block the arms meet in last. A structured back end
-        // reads the order as the nesting of the choice, which is what makes every forward
-        // branch one to a block the block it leaves dominates.
-        let mut bodies = Vec::with_capacity(tested);
-        let mut tests = Vec::with_capacity(tested.saturating_sub(1));
+            return;
+        }
 
-        for index in 0..tested {
+        if shape.is_single_constructor_closed() {
+            let Some(field) = shape.field_index(0, label) else {
+                ice!(
+                    "the lowering met a field read the check accepted of a label that is not total"
+                )
+            };
+
+            self.assign(
+                Place::Local(slot),
+                Rvalue::Field {
+                    data: data.clone(),
+                    constructor: Some(0),
+                    field: field as u32,
+                    value: Operand::Local(value),
+                },
+                span_local,
+            );
+
+            return;
+        }
+
+        let count = shape.constructors().len();
+        let mut bodies = Vec::with_capacity(count);
+        let mut tests = Vec::with_capacity(count.saturating_sub(1));
+
+        for index in 0..count {
             bodies.push(self.open());
 
-            if index + 1 < tested {
+            if index + 1 < count {
                 tests.push(self.open());
             }
         }
 
-        let fallback = self.open();
         let join = self.open();
+        let boolean = Ty::adt(self.deps.builtins().boolean().clone());
 
-        for index in 0..tested {
-            if index > 0 {
-                self.current = tests[index - 1];
+        for constructor in 0..count {
+            if constructor > 0 {
+                self.current = tests[constructor - 1];
             }
 
-            let arm = &arms[index];
-            let span = self.span_pat(arm.pat);
-            let Pat::Literal(literal) = &self.body[arm.pat] else {
+            if constructor + 1 < count {
+                let condition = self.slot(span, None, boolean.clone());
+
+                self.assign(
+                    Place::Local(condition),
+                    Rvalue::IsConstructor {
+                        data: data.clone(),
+                        constructor: constructor as u32,
+                        value: Operand::Local(value),
+                    },
+                    span,
+                );
+                self.seal(Terminator::Branch {
+                    cond: Operand::Local(condition),
+                    then_: BlockTarget {
+                        block: bodies[constructor],
+                        args: Vec::new(),
+                    },
+                    else_: BlockTarget {
+                        block: tests[constructor],
+                        args: Vec::new(),
+                    },
+                    span,
+                });
+            } else {
+                bodies[constructor] = self.current;
+            }
+
+            self.current = bodies[constructor];
+
+            let Some(field) = shape.field_index(constructor, label) else {
                 ice!(
-                    "the lowering met a `match` arm whose pattern is neither a literal nor a \
-                     binding, and the check accepted it"
+                    "the lowering met a field read the check accepted of a label that is not total"
                 )
             };
-            let (op, constant) = match literal {
-                Literal::Int(value) => {
-                    if !(INT_MIN..=INT_MAX).contains(value) {
-                        ice!(
-                            "the lowering met the `Int` literal `{value}` in a pattern, which does \
-                             not fit the 31-bit representation, and the check accepted it"
-                        );
-                    }
-
-                    (PrimOp::IntEq, Const::Int(*value as i32))
-                },
-                Literal::Bool(value) => (PrimOp::BoolEq, Const::Bool(*value)),
-                Literal::Str(_) => {
-                    ice!("the lowering met a string literal pattern, and the check accepted it")
-                },
-            };
-
-            let boolean = Ty::adt(self.deps.builtins().boolean().clone());
-            let condition = self.slot(span, None, boolean);
 
             self.assign(
-                Place::Local(condition),
-                Rvalue::Prim {
-                    op,
-                    args: vec![Operand::Local(scrutinee_slot), Operand::Const(constant)],
+                Place::Local(slot),
+                Rvalue::Field {
+                    data: data.clone(),
+                    constructor: Some(constructor as u32),
+                    field: field as u32,
+                    value: Operand::Local(value),
                 },
                 span,
             );
-
-            let next = if index + 1 < tested {
-                tests[index]
-            } else {
-                fallback
-            };
-
-            self.seal(Terminator::Branch {
-                cond: Operand::Local(condition),
-                then_: BlockTarget {
-                    block: bodies[index],
-                    args: Vec::new(),
-                },
-                else_: BlockTarget {
-                    block: next,
-                    args: Vec::new(),
-                },
-                span,
-            });
-        }
-
-        // A match whose first arm is the one that binds or ignores the value has no test to
-        // write: the block control is in falls through to the arm.
-        if tested == 0 {
-            self.seal(Terminator::Goto {
-                target: BlockTarget {
-                    block: fallback,
-                    args: Vec::new(),
-                },
-                span,
-            });
-        }
-
-        for (index, arm) in arms.iter().take(tested).enumerate() {
-            self.current = bodies[index];
-
-            let span = self.span_expr(arm.body);
-            let value = self.expr(arm.body);
-
-            self.assign(Place::Local(slot), Rvalue::Use(Operand::Local(value)), span);
             self.seal(Terminator::Goto {
                 target: BlockTarget {
                     block: join,
@@ -677,36 +1137,35 @@ impl Lowerer<'_, '_> {
             });
         }
 
-        self.current = fallback;
+        self.current = join;
+    }
 
-        match catch_all {
-            Some(index) => {
-                let arm = &arms[index];
-                let pat_span = self.span_pat(arm.pat);
+    /// Lowers a call of a constructor: the arguments, and the data value they make.
+    fn constructor_call(&mut self, loc: &ConstructorLoc, args: &[ExprId]) -> Rvalue {
+        let Some(shape) = self.data(&loc.data) else {
+            ice!("the lowering met a constructor call of a data type with no resolved shape")
+        };
+        let Some(constructor) = shape.constructor_named(&loc.name) else {
+            ice!(
+                "the lowering met a constructor call the check accepted of a constructor that is not declared"
+            )
+        };
+        let count = shape.full_field_count(constructor);
 
-                self.binding(
-                    arm.pat,
-                    Rvalue::Use(Operand::Local(scrutinee_slot)),
-                    pat_span,
-                    scrutinee_ty,
-                );
-
-                let span = self.span_expr(arm.body);
-                let value = self.expr(arm.body);
-
-                self.assign(Place::Local(slot), Rvalue::Use(Operand::Local(value)), span);
-                self.seal(Terminator::Goto {
-                    target: BlockTarget {
-                        block: join,
-                        args: Vec::new(),
-                    },
-                    span,
-                });
-            },
-            None => self.seal(Terminator::Unreachable { span }),
+        if args.len() != count {
+            ice!("the lowering met a constructor call with an arity the check accepted")
         }
 
-        self.current = join;
+        let fields = args
+            .iter()
+            .map(|arg| Operand::Local(self.expr(*arg)))
+            .collect();
+
+        Rvalue::Data {
+            data: loc.data.clone(),
+            constructor: constructor as u32,
+            fields,
+        }
     }
 
     /// Lowers an `if` into the blocks of it, writing `slot` in every arm.
@@ -1106,6 +1565,11 @@ impl Lowerer<'_, '_> {
                 }
             },
         }
+    }
+
+    /// The resolved shape of a data type, where the lowering was given its module's surface.
+    fn data(&self, adt: &EntityLoc<AdtLoc>) -> Option<DataTypes> {
+        self.deps.types(adt.module)?.data(adt).cloned()
     }
 
     /// Allocates a slot.

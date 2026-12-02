@@ -1,0 +1,460 @@
+---
+source: crates/mlkc-lower/tests/project_spec.rs
+expression: snapshot
+---
+## `project::main`
+
+### Item Tree
+
+```
+MODULE #3 project::main
+
+ITEM TREE
+  use Email  @2.0.2
+    path: project::shapes::Email
+    visibility: private
+  use Shape  @2.1.2
+    path: project::shapes::Shape
+    visibility: private
+  use Signal  @2.2.2
+    path: project::shapes::Signal
+    visibility: private
+  use area  @2.3.2
+    path: project::shapes::area
+    visibility: private
+  use email_value  @2.4.2
+    path: project::shapes::email_value
+    visibility: private
+  use level  @2.5.2
+    path: project::shapes::level
+    visibility: private
+  use make_email  @2.6.2
+    path: project::shapes::make_email
+    visibility: private
+  fun circle_area  @2.7
+    visibility: public
+    param: Int -> use Int
+    ret: Int -> use Int
+  fun rect_area  @2.8
+    visibility: public
+    param: Int -> use Int
+    param: Int -> use Int
+    ret: Int -> use Int
+  fun name  @2.9
+    visibility: public
+    param: Shape -> use Shape
+    ret: Int -> use Int
+  fun signal_level  @2.10
+    visibility: public
+    param: Bool -> use Bool
+    ret: Int -> use Int
+  fun quiet  @2.11
+    visibility: public
+    param: Signal -> use Signal
+    ret: Bool -> use Bool
+  fun email  @2.12
+    visibility: public
+    param: String -> use String
+    ret: String -> use String
+  fun email_by_pattern  @2.13
+    visibility: public
+    param: String -> use String
+    ret: String -> use String
+  use Int  prelude
+    path: std::prelude::Int
+    visibility: private
+  use Unit  prelude
+    path: std::prelude::Unit
+    visibility: private
+  use String  prelude
+    path: std::prelude::String
+    visibility: private
+  use Bool  prelude
+    path: std::prelude::Bool
+    visibility: private
+  use print-int  prelude
+    path: std::prelude::print-int
+    visibility: private
+  use print-bool  prelude
+    path: std::prelude::print-bool
+    visibility: private
+```
+
+### Bodies
+
+`fun circle_area`
+
+```
+BODY fun circle_area in module #3
+
+root expr#4
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  path path#2
+  expr#3  call expr#1 (expr#2)
+  expr#4  call expr#0 (expr#3)
+pats
+  pat#0  bind radius
+paths
+  path#0  area -> use area
+  path#1  Shape::Circle -> use Shape
+  path#2  radius -> binding pat#0
+```
+
+`fun rect_area`
+
+```
+BODY fun rect_area in module #3
+
+root expr#5
+params
+  pat#0
+  pat#1
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  path path#2
+  expr#3  path path#3
+  expr#4  call expr#1 (expr#2, expr#3)
+  expr#5  call expr#0 (expr#4)
+pats
+  pat#0  bind width
+  pat#1  bind height
+paths
+  path#0  area -> use area
+  path#1  Shape::Rect -> use Shape
+  path#2  width -> binding pat#0
+  path#3  height -> binding pat#1
+```
+
+`fun name`
+
+```
+BODY fun name in module #3
+
+root expr#5
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#2
+  expr#2  path path#4
+  expr#3  path path#5
+  expr#4  binary expr#2 + expr#3
+  expr#5  match expr#0 with | pat#2 => expr#1 | pat#5 => expr#4
+pats
+  pat#0  bind shape
+  pat#1  bind radius
+  pat#2  constructor path#1 (pat#1)
+  pat#3  bind width
+  pat#4  bind height
+  pat#5  constructor path#3 (pat#3, pat#4)
+paths
+  path#0  shape -> binding pat#0
+  path#1  Shape::Circle -> use Shape
+  path#2  radius -> binding pat#1
+  path#3  Shape::Rect -> use Shape
+  path#4  width -> binding pat#3
+  path#5  height -> binding pat#4
+```
+
+`fun signal_level`
+
+```
+BODY fun signal_level in module #3
+
+root expr#7
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  path path#2
+  expr#3  if expr#0 then expr#1 else expr#2
+  expr#4  path path#3
+  expr#5  path path#4
+  expr#6  call expr#4 (expr#5)
+  expr#7  let pat#1 = expr#3 in expr#6
+pats
+  pat#0  bind high
+  pat#1  bind signal
+paths
+  path#0  high -> binding pat#0
+  path#1  Signal::High -> use Signal
+  path#2  Signal::Low -> use Signal
+  path#3  level -> use level
+  path#4  signal -> binding pat#1
+```
+
+`fun quiet`
+
+```
+BODY fun quiet in module #3
+
+root expr#4
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  literal false
+  expr#2  literal true
+  expr#3  literal false
+  expr#4  match expr#0 with | pat#1 => expr#1 | pat#2 => expr#2 | pat#3 => expr#3
+pats
+  pat#0  bind signal
+  pat#1  path path#1
+  pat#2  path path#2
+  pat#3  _
+paths
+  path#0  signal -> binding pat#0
+  path#1  Signal::High -> use Signal
+  path#2  Signal::Low -> use Signal
+```
+
+`fun email`
+
+```
+BODY fun email in module #3
+
+root expr#6
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  call expr#0 (expr#1)
+  expr#3  path path#2
+  expr#4  path path#3
+  expr#5  call expr#3 (expr#4)
+  expr#6  let pat#1 = expr#2 in expr#5
+pats
+  pat#0  bind value
+  pat#1  bind made
+paths
+  path#0  make_email -> use make_email
+  path#1  value -> binding pat#0
+  path#2  email_value -> use email_value
+  path#3  made -> binding pat#1
+```
+
+`fun email_by_pattern`
+
+```
+BODY fun email_by_pattern in module #3
+
+root expr#6
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  call expr#0 (expr#1)
+  expr#3  path path#2
+  expr#4  path path#4
+  expr#5  match expr#3 with | pat#3 => expr#4
+  expr#6  let pat#1 = expr#2 in expr#5
+pats
+  pat#0  bind value
+  pat#1  bind made
+  pat#2  bind text
+  pat#3  constructor path#3 (pat#2)
+paths
+  path#0  make_email -> use make_email
+  path#1  value -> binding pat#0
+  path#2  made -> binding pat#1
+  path#3  Email -> use Email
+  path#4  text -> binding pat#2
+```
+
+## `project::shapes`
+
+### Item Tree
+
+```
+MODULE #4 project::shapes
+
+ITEM TREE
+  data Shape  @2.0
+    visibility: public
+    constructor: Circle
+    field radius: Int -> use Int
+    constructor: Rect
+    field width: Int -> use Int
+    field height: Int -> use Int
+  data Signal  @2.1
+    visibility: public
+    constructor: High
+    constructor: Low
+    constructor: Secret (private)
+    field level: Int -> use Int
+    open
+  data Email  @2.2
+    visibility: public
+    header value: String -> use String
+    constructor: MkEmail (private)
+    type-pattern
+  fun area  @2.3
+    visibility: public
+    param: Shape -> data Shape
+    ret: Int -> use Int
+  fun level  @2.4
+    visibility: public
+    param: Signal -> data Signal
+    ret: Int -> use Int
+  fun secret_level  @2.5
+    visibility: public
+    param: Int -> use Int
+    ret: Int -> use Int
+  fun make_email  @2.6
+    visibility: public
+    param: String -> use String
+    ret: Email -> data Email
+  fun email_value  @2.7
+    visibility: public
+    param: Email -> data Email
+    ret: String -> use String
+  use Int  prelude
+    path: std::prelude::Int
+    visibility: private
+  use Unit  prelude
+    path: std::prelude::Unit
+    visibility: private
+  use String  prelude
+    path: std::prelude::String
+    visibility: private
+  use Bool  prelude
+    path: std::prelude::Bool
+    visibility: private
+  use print-int  prelude
+    path: std::prelude::print-int
+    visibility: private
+  use print-bool  prelude
+    path: std::prelude::print-bool
+    visibility: private
+```
+
+### Bodies
+
+`fun area`
+
+```
+BODY fun area in module #4
+
+root expr#9
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#2
+  expr#2  path path#2
+  expr#3  binary expr#1 * expr#2
+  expr#4  literal 3
+  expr#5  binary expr#3 * expr#4
+  expr#6  path path#4
+  expr#7  path path#5
+  expr#8  binary expr#6 * expr#7
+  expr#9  match expr#0 with | pat#2 => expr#5 | pat#5 => expr#8
+pats
+  pat#0  bind shape
+  pat#1  bind radius
+  pat#2  constructor path#1 (pat#1)
+  pat#3  bind width
+  pat#4  bind height
+  pat#5  constructor path#3 (pat#3, pat#4)
+paths
+  path#0  shape -> binding pat#0
+  path#1  Shape::Circle -> unresolved
+  path#2  radius -> binding pat#1
+  path#3  Shape::Rect -> unresolved
+  path#4  width -> binding pat#3
+  path#5  height -> binding pat#4
+```
+
+`fun level`
+
+```
+BODY fun level in module #4
+
+root expr#4
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  literal 0
+  expr#2  literal 1
+  expr#3  path path#4
+  expr#4  match expr#0 with | pat#1 => expr#1 | pat#2 => expr#2 | pat#4 => expr#3
+pats
+  pat#0  bind signal
+  pat#1  path path#1
+  pat#2  path path#2
+  pat#3  bind level
+  pat#4  constructor path#3 (pat#3)
+paths
+  path#0  signal -> binding pat#0
+  path#1  Signal::High -> unresolved
+  path#2  Signal::Low -> unresolved
+  path#3  Signal::Secret -> unresolved
+  path#4  level -> binding pat#3
+```
+
+`fun secret_level`
+
+```
+BODY fun secret_level in module #4
+
+root expr#4
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  path path#2
+  expr#3  call expr#1 (expr#2)
+  expr#4  call expr#0 (expr#3)
+pats
+  pat#0  bind value
+paths
+  path#0  level -> fun level
+  path#1  Signal::Secret -> unresolved
+  path#2  value -> binding pat#0
+```
+
+`fun make_email`
+
+```
+BODY fun make_email in module #4
+
+root expr#2
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  call expr#0 (expr#1)
+pats
+  pat#0  bind value
+paths
+  path#0  MkEmail -> unresolved
+  path#1  value -> binding pat#0
+```
+
+`fun email_value`
+
+```
+BODY fun email_value in module #4
+
+root expr#1
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  field expr#0 value
+pats
+  pat#0  bind email
+paths
+  path#0  email -> binding pat#0
+```

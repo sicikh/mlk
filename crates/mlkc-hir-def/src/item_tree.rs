@@ -201,6 +201,26 @@ impl ItemTree {
         self.id_of(item).map(|id| self.entity(id).data())
     }
 
+    /// Whether a data type of the module declares a constructor under `name`.
+    ///
+    /// A constructor is not a name of the module's scope, and only the primary one is also
+    /// a value name: a bare name that is no name of the module may still be a constructor, and
+    /// the lowering reads this to tell the two apart ([ADR-0035]).
+    ///
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+    pub fn has_constructor(&self, name: &Name) -> bool {
+        self.entities().any(|(_, id)| {
+            match self.entity(id).data() {
+                EntityData::Adt(data) => {
+                    data.constructors
+                        .iter()
+                        .any(|constructor| &constructor.name == name)
+                },
+                _ => false,
+            }
+        })
+    }
+
     /// The id of the entity this name denotes, if this revision declares one.
     pub fn id_of(&self, item: ItemLoc) -> Option<ModuleDefId> {
         self.names.get(&item).copied()

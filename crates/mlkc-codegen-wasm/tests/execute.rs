@@ -204,6 +204,80 @@ fn functions_declared_in_a_local_call_each_other() {
 }
 
 #[test]
+fn a_data_value_is_built_matched_and_projected() {
+    let compiled = harness::module(
+        "\
+data Shape = Circle(radius: Int) | Rect(width: Int, height: Int)\n\
+\n\
+fun area(shape: Shape): Int =\n    \
+    match shape with\n    \
+    | Shape::Circle(radius) => radius * radius * 3\n    \
+    | Shape::Rect(width, height) => width * height\n    \
+    end\n\
+\n\
+data Point(x: Int, y: Int)\n\
+\n\
+fun sum(point: Point): Int = point.x + point.y\n\
+\n\
+data Wrapper(value: Int)\n\
+\n\
+fun wrap(value: Int): Wrapper = Wrapper(value)\n\
+\n\
+fun unwrap(wrapper: Wrapper): Int = wrapper.value\n\
+\n\
+data Marker = Marker\n\
+\n\
+fun marker(): Int =\n    \
+    match Marker with\n    \
+    | Marker => 7\n    \
+    end\n\
+\n\
+pub fun circle(radius: Int): Int = area(Shape::Circle(radius))\n\
+\npub fun rect(width: Int, height: Int): Int = area(Shape::Rect(width, height))\n\
+\npub fun point(x: Int, y: Int): Int = sum(Point(x, y))\n\
+\npub fun wrapper(value: Int): Int = unwrap(wrap(value))\n\
+\npub fun marked(): Int = marker()\n",
+    );
+
+    compiled.validate();
+
+    let (mut store, instance) = instantiate(&compiled);
+
+    assert_eq!(call(&mut store, &instance, "circle", &[3]), 27);
+    assert_eq!(call(&mut store, &instance, "rect", &[3, 4]), 12);
+    assert_eq!(call(&mut store, &instance, "point", &[3, 4]), 7);
+    assert_eq!(call(&mut store, &instance, "wrapper", &[42]), 42);
+    assert_eq!(call(&mut store, &instance, "marked", &[]), 7);
+}
+
+#[test]
+fn an_open_type_keeps_its_public_tags() {
+    let compiled = harness::module(
+        "\
+pub data Signal = High | Low | private Secret(level: Int)\n\
+\n\
+fun level(signal: Signal): Int =\n    \
+    match signal with\n    \
+    | Signal::High => 0\n    \
+    | Signal::Low => 1\n    \
+    | Signal::Secret(level) => level\n    \
+    end\n\
+\n\
+pub fun high(): Int = level(Signal::High)\n\
+\npub fun low(): Int = level(Signal::Low)\n\
+\npub fun secret(value: Int): Int = level(Signal::Secret(value))\n",
+    );
+
+    compiled.validate();
+
+    let (mut store, instance) = instantiate(&compiled);
+
+    assert_eq!(call(&mut store, &instance, "high", &[]), 0);
+    assert_eq!(call(&mut store, &instance, "low", &[]), 1);
+    assert_eq!(call(&mut store, &instance, "secret", &[42]), 42);
+}
+
+#[test]
 fn a_lambda_written_in_a_local_is_lifted() {
     let compiled = harness::module(
         "pub fun main(): Int =\n    \

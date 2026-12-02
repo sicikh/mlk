@@ -90,6 +90,14 @@ project_specs! {
     // The functions a module names: a name with a prime and a name of another alphabet reach the
     // WASM LIR as the names they are.
     names: "names",
+
+    // What a data value, a pattern, and a field read select to: the struct instructions and the
+    // casts of [ADR-0022] and [ADR-0040].
+    //
+    // [adr-0022]: ../../docs/adr/0022-wasm-lir.md
+    // [adr-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    data: "data",
+    data_modules: "data-modules",
 }
 
 /// A project of the corpus without a test is a snapshot nobody looks at.

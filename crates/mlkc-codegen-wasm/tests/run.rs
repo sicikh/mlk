@@ -57,6 +57,10 @@ runs! {
     // `main` prints what functions declared in a `local` compute: a direct call, two that call
     // each other, a lambda written in one of them, and a lambda that calls one of them.
     locals: "locals",
+
+    // Two modules of one project: a constructor built by the client, a closed type matched by
+    // the client, an open type with a private alternative, and a type pattern.
+    data: "data",
 }
 
 /// Runs the run `name`, and checks it against its snapshot.

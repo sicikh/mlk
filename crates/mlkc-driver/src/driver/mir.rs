@@ -7,7 +7,7 @@ use mlkc_hir_ty::CheckDeps;
 use mlkc_mir::Bodies;
 use mlkc_mir_build::{construct_ssa, lower_body as lower_mir};
 
-use super::{Driver, MirSlot, Pass, SsaSlot, Unit};
+use super::{Driver, MirSlot, Pass, SsaSlot, Unit, entries_are_the_same};
 
 impl Driver {
     /// The MIR of `owner` in the CFG form: the checked body lowered, before SSA ([ADR-0019]).
@@ -110,6 +110,7 @@ impl Driver {
                     && Arc::ptr_eq(&slot.resolution, &inputs.resolution)
                     && slot.closure.reads_the_same_as(&inputs.closure)
                     && slot.builtins == inputs.builtins
+                    && entries_are_the_same(&slot.types, &inputs.types)
                     && slot.checked.reads_the_same_as(&checked)
             })
             .map(|slot| slot.value.clone());
@@ -135,15 +136,18 @@ impl Driver {
             return None;
         }
 
-        // The surfaces the check read are handed over for the module's own types alone: the
-        // lowering reads the type of the function whose body it lowers --- what a lifted function
-        // is --- and no surface of another module.
+        // The surfaces the check read are handed over whole: the lowering reads the type of the
+        // function whose body it lowers --- what a lifted function is --- and the shape of every
+        // data type a constructor, a pattern, or a field read names, which may be a data type of
+        // another module ([ADR-0040]).
+        //
+        // [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
         let mut deps = CheckDeps::new(inputs.builtins.clone())
             .with_graph(Arc::clone(&self.projects))
             .with_closure(inputs.closure.clone());
 
-        if let Some(types) = inputs.types.get(&module) {
-            deps = deps.with_types(module, Arc::clone(types));
+        for (named, types) in &inputs.types {
+            deps = deps.with_types(*named, Arc::clone(types));
         }
 
         let started = self.ticking();
@@ -183,6 +187,7 @@ impl Driver {
             resolution: Arc::clone(&inputs.resolution),
             closure: inputs.closure.clone(),
             builtins: inputs.builtins.clone(),
+            types: inputs.types.clone(),
             checked,
             value: value.clone(),
         });

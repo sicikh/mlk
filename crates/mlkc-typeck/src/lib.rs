@@ -42,6 +42,7 @@
 //!
 //! [okmij]: https://okmij.org/ftp/ML/generalization.html
 
+mod aliases;
 mod check;
 mod coherence;
 mod diagnostic;

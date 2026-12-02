@@ -198,6 +198,11 @@ impl<'a> PathResolver<'a> {
         }
     }
 
+    /// The anchor a name of the module has in `namespace`, as the lowering left it.
+    pub(crate) fn anchor(&self, name: &Name, namespace: Namespace) -> PathAnchor {
+        self.tree.scope().anchor(name, namespace)
+    }
+
     /// The entity a path denotes in `namespace`.
     ///
     /// A path whose names a body binds is not resolved here: the check knows the bindings of the

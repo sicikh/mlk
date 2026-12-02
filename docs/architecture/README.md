@@ -48,29 +48,29 @@ The names below are the ones the driver reports in its stats
 (the editor's Stats panel, and `stats()` of `mlkc-wasm`),
 so they are also the names to look for when something is slow.
 
-| Pass                     | Produces                                                          | Crate                                                                                    |
-| ------------------------ | ----------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| `parse`                  | the lossless CST and the parser's diagnostics                     | [`mlkc-parser`](../../crates/mlkc-parser)                                                |
-| `lower`                  | `ItemTree` and the `Body` of each entity                          | [`mlkc-lower`](../../crates/mlkc-lower) into [`mlkc-hir-def`](../../crates/mlkc-hir-def) |
-| `line_index`             | the line and column mapping of a file                             | [`mlkc-line-index`](../../crates/mlkc-line-index)                                        |
-| `interface`              | `Interface`: what a module shows to the modules that import it    | [`mlkc-hir-def`](../../crates/mlkc-hir-def), built by the driver                         |
-| `module_index`           | `ModuleIndex`: which path of a project names which module         | [`mlkc-hir-def`](../../crates/mlkc-hir-def), built by the driver                         |
-| `resolution`             | `Resolution`: what the names of a module denote                   | [`mlkc-resolve`](../../crates/mlkc-resolve)                                              |
-| `named_modules`          | the modules a module's names reach, and where each is named       | [`mlkc-resolve`](../../crates/mlkc-resolve)                                              |
-| `import_cycles`          | the cycles of the names of the modules of a project               | [`mlkc-resolve`](../../crates/mlkc-resolve)                                              |
-| `resolution_diagnostics` | resolve diagnostics, rendered for a host                          | [`mlkc-driver`](../../crates/mlkc-driver)                                                |
-| `def_map`                | `ModuleScope` and `ProjectDefMap`                                 | [`mlkc-hir-def`](../../crates/mlkc-hir-def), folded by the driver                        |
-| `signatures`             | the declared signatures of a module                               | [`mlkc-typeck`](../../crates/mlkc-typeck), held by the driver                            |
-| `canonical_types`        | the normal form of every type of the project                      | [`mlkc-hir-ty`](../../crates/mlkc-hir-ty), held by the driver                            |
-| `coherence`              | the incoherences of the impl tables of the project                | [`mlkc-typeck`](../../crates/mlkc-typeck), held by the driver                            |
-| `type_diagnostics`       | type diagnostics, rendered for a host                             | [`mlkc-driver`](../../crates/mlkc-driver)                                                |
-| `parse_diagnostics`      | parse diagnostics, rendered for a host                            | [`mlkc-driver`](../../crates/mlkc-driver)                                                |
-| `check`                  | `CheckedBody`: the types of one body                              | [`mlkc-typeck`](../../crates/mlkc-typeck) into [`mlkc-hir-ty`](../../crates/mlkc-hir-ty) |
-| `mir`                    | `mlkc_mir::Body`, the CFG form                                    | [`mlkc-mir-build`](../../crates/mlkc-mir-build)                                          |
-| `ssa`                    | the SSA form of a MIR body                                        | [`mlkc-mir-build`](../../crates/mlkc-mir-build)                                          |
-| `mir_module`             | `ModuleMir`: the functions of a module and the calls between them | [`mlkc-codegen-wasm`](../../crates/mlkc-codegen-wasm), built by the driver               |
-| `lir`                    | `mlkc_lir_wasm::Body`: the target instructions in SSA form        | [`mlkc-lir-wasm`](../../crates/mlkc-lir-wasm)                                            |
-| `link`                   | `LinkPlan` and the `Manifest` a host runs                         | [`mlkc-driver`](../../crates/mlkc-driver)                                                |
+| Pass                     | Produces                                                                  | Crate                                                                                    |
+| ------------------------ | ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `parse`                  | the lossless CST and the parser's diagnostics                             | [`mlkc-parser`](../../crates/mlkc-parser)                                                |
+| `lower`                  | `ItemTree` and the `Body` of each entity                                  | [`mlkc-lower`](../../crates/mlkc-lower) into [`mlkc-hir-def`](../../crates/mlkc-hir-def) |
+| `line_index`             | the line and column mapping of a file                                     | [`mlkc-line-index`](../../crates/mlkc-line-index)                                        |
+| `interface`              | `Interface`: what a module shows to the modules that import it            | [`mlkc-hir-def`](../../crates/mlkc-hir-def), built by the driver                         |
+| `module_index`           | `ModuleIndex`: which path of a project names which module                 | [`mlkc-hir-def`](../../crates/mlkc-hir-def), built by the driver                         |
+| `resolution`             | `Resolution`: what the names of a module denote                           | [`mlkc-resolve`](../../crates/mlkc-resolve)                                              |
+| `named_modules`          | the modules a module's names reach, and where each is named               | [`mlkc-resolve`](../../crates/mlkc-resolve)                                              |
+| `import_cycles`          | the cycles of the names of the modules of a project                       | [`mlkc-resolve`](../../crates/mlkc-resolve)                                              |
+| `resolution_diagnostics` | resolve diagnostics, rendered for a host                                  | [`mlkc-driver`](../../crates/mlkc-driver)                                                |
+| `def_map`                | `ModuleScope` and `ProjectDefMap`                                         | [`mlkc-hir-def`](../../crates/mlkc-hir-def), folded by the driver                        |
+| `signatures`             | the declared signatures of a module                                       | [`mlkc-typeck`](../../crates/mlkc-typeck), held by the driver                            |
+| `canonical_types`        | the normal form of every type of the project                              | [`mlkc-hir-ty`](../../crates/mlkc-hir-ty), held by the driver                            |
+| `coherence`              | the conformance and coherence of the class and impl tables of the project | [`mlkc-typeck`](../../crates/mlkc-typeck), held by the driver                            |
+| `type_diagnostics`       | type diagnostics, rendered for a host                                     | [`mlkc-driver`](../../crates/mlkc-driver)                                                |
+| `parse_diagnostics`      | parse diagnostics, rendered for a host                                    | [`mlkc-driver`](../../crates/mlkc-driver)                                                |
+| `check`                  | `CheckedBody`: the types of one body                                      | [`mlkc-typeck`](../../crates/mlkc-typeck) into [`mlkc-hir-ty`](../../crates/mlkc-hir-ty) |
+| `mir`                    | `mlkc_mir::Body`, the CFG form                                            | [`mlkc-mir-build`](../../crates/mlkc-mir-build)                                          |
+| `ssa`                    | the SSA form of a MIR body                                                | [`mlkc-mir-build`](../../crates/mlkc-mir-build)                                          |
+| `mir_module`             | `ModuleMir`: the functions of a module and the calls between them         | [`mlkc-codegen-wasm`](../../crates/mlkc-codegen-wasm), built by the driver               |
+| `lir`                    | `mlkc_lir_wasm::Body`: the target instructions in SSA form                | [`mlkc-lir-wasm`](../../crates/mlkc-lir-wasm)                                            |
+| `link`                   | `LinkPlan` and the `Manifest` a host runs                                 | [`mlkc-driver`](../../crates/mlkc-driver)                                                |
 
 ## Crates
 

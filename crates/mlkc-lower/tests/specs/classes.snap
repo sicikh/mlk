@@ -137,7 +137,49 @@ ITEM TREE
     visibility: public
     param: a -> typevar fun describe-through[0]
     ret: String -> use String
-  class Less  @2.22
+  impl show-any  @2.22
+    visibility: public
+    explicit
+    parameter a: Type
+    constraint show-a: class: Show[a -> typevar impl show-any[0]] -> class Show
+    head: Show[a -> typevar impl show-any[0]] -> class Show
+    member show:
+    param: a -> typevar impl show-any[0]
+    ret: String -> use String
+  fun describe-anything  @2.23
+    visibility: public
+    param: a -> typevar fun describe-anything[0]
+    ret: String -> use String
+  fun describe-anything-red  @2.24
+    visibility: public
+    ret: String -> use String
+  impl show-any-color  @2.25
+    visibility: private
+    head: Show[Color -> data Color] -> class Show
+    entry: show-any[Color -> data Color]{show-color}
+  impl show-list  @2.26
+    visibility: private
+    parameter a: Type
+    constraint show-a: class: Show[a -> typevar impl show-list[0]] -> class Show
+    head: Show[List[a -> typevar impl show-list[0]] -> data List] -> class Show
+    member show:
+    param: List[a -> typevar impl show-list[0]] -> data List
+    ret: String -> use String
+  impl show-any-list  @2.27
+    visibility: private
+    parameter a: Type
+    constraint show-a: class: Show[a -> typevar impl show-any-list[0]] -> class Show
+    head: Show[List[a -> typevar impl show-any-list[0]] -> data List] -> class Show
+    entry: show-any[List[a -> typevar impl show-any-list[0]] -> data List]{show-list[a -> typevar impl show-any-list[0]]{show-a}}
+  fun describe-color-alias  @2.28
+    visibility: public
+    param: Color -> data Color
+    ret: String -> use String
+  fun describe-list  @2.29
+    visibility: public
+    param: List[a -> typevar fun describe-list[0]] -> data List
+    ret: String -> use String
+  class Less  @2.30
     visibility: public
     parameter a: Type
     superclass: Eq[a -> typevar class Less[0]] -> class Eq
@@ -145,19 +187,19 @@ ITEM TREE
     param: a -> typevar class Less[0]
     param: a -> typevar class Less[0]
     ret: Bool -> use Bool
-  impl less-color  @2.23
+  impl less-color  @2.31
     visibility: public
     head: Less[Color -> data Color] -> class Less
     member less:
     param: Color -> data Color
     param: Color -> data Color
     ret: Bool -> use Bool
-  fun below  @2.24
+  fun below  @2.32
     visibility: public
     param: a -> typevar fun below[0]
     param: a -> typevar fun below[0]
     ret: Bool -> use Bool
-  fun below-red  @2.25
+  fun below-red  @2.33
     visibility: public
     ret: Bool -> use Bool
   use Int  prelude
@@ -524,6 +566,111 @@ pats
 paths
   path#0  describe -> fun describe
   path#1  x -> binding pat#0
+```
+
+`member impl show-any::show`
+
+```
+BODY member impl show-any::show in module #3
+
+root expr#2
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  call expr#0 (expr#1)
+pats
+  pat#0  bind x
+paths
+  path#0  show-a::show -> unresolved
+  path#1  x -> binding pat#0
+```
+
+`fun describe-anything`
+
+```
+BODY fun describe-anything in module #3
+
+root expr#2
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  call expr#0{show-any} (expr#1)
+pats
+  pat#0  bind x
+paths
+  path#0  describe -> fun describe
+  path#1  x -> binding pat#0
+```
+
+`fun describe-anything-red`
+
+```
+BODY fun describe-anything-red in module #3
+
+root expr#2
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  call expr#0 (expr#1)
+paths
+  path#0  describe-anything -> fun describe-anything
+  path#1  Color::Red -> unresolved
+```
+
+`member impl show-list::show`
+
+```
+BODY member impl show-list::show in module #3
+
+root expr#0
+params
+  pat#0
+exprs
+  expr#0  literal "list"
+pats
+  pat#0  bind xs
+```
+
+`fun describe-color-alias`
+
+```
+BODY fun describe-color-alias in module #3
+
+root expr#2
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  call expr#0{show-any-color} (expr#1)
+pats
+  pat#0  bind x
+paths
+  path#0  describe -> fun describe
+  path#1  x -> binding pat#0
+```
+
+`fun describe-list`
+
+```
+BODY fun describe-list in module #3
+
+root expr#2
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  call expr#0{show-any-list{show-a}} (expr#1)
+pats
+  pat#0  bind xs
+paths
+  path#0  describe -> fun describe
+  path#1  xs -> binding pat#0
 ```
 
 `member impl less-color::less`

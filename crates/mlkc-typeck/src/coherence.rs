@@ -67,6 +67,8 @@ pub fn check_coherence(canonical: &CanonicalTypes) -> Vec<CoherenceDiag> {
                 continue;
             };
 
+            check_alias(implementation, shape, canonical, &mut found);
+
             if !shape.is_public() {
                 check_sealed_head(implementation, shape, head, canonical, &mut found);
                 continue;
@@ -235,6 +237,57 @@ fn names_module(ty: &Ty, module: ModuleId) -> bool {
         },
         Ty::Lam { body, .. } => names_module(body, module),
         Ty::Param(_) | Ty::Error | Ty::Arrow | Ty::Bound(_) => false,
+    }
+}
+
+/// Checks the visibility rules an alias carries ([ADR-0036]).
+///
+/// A searched alias of a searched impl would be a second candidate for its head; an alias may
+/// not be more visible than its target; and a private alias of a private searched impl of its
+/// own module repeats a dictionary the search already sees.
+///
+/// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+fn check_alias(
+    implementation: &EntityLoc<ImplLoc>,
+    shape: &ImplType,
+    canonical: &CanonicalTypes,
+    found: &mut Vec<CoherenceDiag>,
+) {
+    let Some(alias) = shape.alias() else {
+        return;
+    };
+    let Some(target) = alias.target() else {
+        return;
+    };
+    let target_shape = canonical
+        .types(target.module)
+        .and_then(|types| types.implementation(target));
+    let target_public = target_shape.is_none_or(ImplType::is_public);
+    let target_searched = target_shape.is_some_and(|shape| !shape.is_explicit());
+
+    if !shape.is_explicit() && shape.is_public() && target_searched {
+        found.push(diag(implementation, TypeError::AliasOfSearchedImpl {
+            implementation: implementation.item.clone(),
+        }));
+    }
+
+    if shape.is_public() && !target_public {
+        found.push(diag(
+            implementation,
+            TypeError::AliasMoreVisibleThanTarget {
+                implementation: implementation.item.clone(),
+            },
+        ));
+    }
+
+    if !shape.is_public()
+        && target_searched
+        && target.module == implementation.module
+        && !target_public
+    {
+        found.push(diag(implementation, TypeError::AliasOfPrivateImpl {
+            implementation: implementation.item.clone(),
+        }));
     }
 }
 

@@ -395,15 +395,23 @@ pub fn resolve_module_types(
                 );
 
                 let mut constraints = Vec::new();
+                let mut constraint_names = Vec::new();
 
                 for binder in &data.constraints.binders {
                     let (application, errors) =
                         resolver.class_application(&binder.ty, &parameter_kinds, &[]);
                     diagnostics.extend(elsewhere(errors, &place));
+                    constraint_names.push(binder.name.clone());
 
                     if let Some(application) = application {
                         constraints.push(application);
                     }
+                }
+
+                // The binder names are what a named entry of an alias resolves against.
+                if !constraint_names.is_empty() {
+                    types
+                        .insert_constraint_names(EntityLoc::from(entity.clone()), constraint_names);
                 }
 
                 let head = data.head.as_ref().and_then(|head| {
@@ -560,6 +568,8 @@ pub fn resolve_module_types(
             TypePlace::Entity(ItemLoc::Alias(alias.item)),
         ));
     }
+
+    crate::aliases::resolve_aliases(tree, &mut resolver, deps, &mut types, &mut diagnostics);
 
     resolve_member_abis(tree, &mut types, deps);
     check_impls(tree, &types, deps, &mut diagnostics);
@@ -1124,7 +1134,7 @@ mod tests {
         ModuleId, ModuleScope, Name, Prelude, ProjectGraph, ProjectId, Resolution, TypeVarId,
         TypeVarOwner,
     };
-    use mlkc_hir_ty::{Builtins, CheckDeps, Ty, canonical_types};
+    use mlkc_hir_ty::{Builtins, CheckDeps, ClassApplication, Evidence, Ty, canonical_types};
     use mlkc_lower::lower_module;
     use mlkc_parser::parse;
     use mlkc_resolve::closure;
@@ -1501,6 +1511,158 @@ mod tests {
         );
 
         assert!(found.is_empty(), "{found:?}");
+    }
+
+    #[test]
+    fn an_alias_resolves_the_entry_it_names() {
+        let tree = module(
+            "pub class Show[a] =\n    fun show(x: a): String\nend\n\n\
+             pub data Color = Red | Green\n\n\
+             pub impl show-color : Show[Color] =\n    \
+             fun show(x: Color): String = \"color\"\nend\n\n\
+             pub explicit impl show-any[a]{show-a : Show[a]} : Show[a] =\n    \
+             fun show(x: a): String = show-a::show(x)\nend\n\n\
+             impl show-color-any : Show[Color] = show-any[Color]{show-color}\n",
+        );
+        let (resolution, deps) = world(&tree);
+        let (types, diagnostics) = resolve_module_types(&tree, &resolution, &deps);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+
+        let alias = impl_of(&tree, "show-color-any");
+        let shape = types.implementation(&alias).expect("the alias");
+        let Some(Evidence::Impl {
+            implementation,
+            goal,
+            context,
+            superclasses,
+        }) = shape.alias().map(mlkc_hir_ty::AliasTarget::dictionary)
+        else {
+            panic!("the alias to hold a dictionary");
+        };
+
+        assert_eq!(implementation, &impl_of(&tree, "show-any"));
+        assert_eq!(
+            goal,
+            &ClassApplication::new(class_of(&tree, "Show"), vec![Ty::adt(adt(&tree, "Color"))])
+        );
+        assert_eq!(context.len(), 1);
+        assert!(matches!(
+            &context[0],
+            Evidence::Impl { implementation, .. }
+                if implementation == &impl_of(&tree, "show-color")
+        ));
+        assert!(superclasses.is_empty());
+    }
+
+    #[test]
+    fn a_named_entry_of_an_alias_fills_the_binder_it_names() {
+        let tree = module(
+            "pub class Show[a] =\n    fun show(x: a): String\nend\n\n\
+             pub class Eq[a] =\n    fun eq(x: a, y: a): Bool\nend\n\n\
+             pub data Color = Red | Green\n\n\
+             pub impl show-color : Show[Color] =\n    \
+             fun show(x: Color): String = \"color\"\nend\n\n\
+             pub impl eq-color : Eq[Color] =\n    \
+             fun eq(x: Color, y: Color): Bool = true\nend\n\n\
+             pub explicit impl pair-any[a]{show-a : Show[a], eq-a : Eq[a]} : Show[a] =\n    \
+             fun show(x: a): String = show-a::show(x)\nend\n\n\
+             impl show-color-any : Show[Color] =\n    \
+             pair-any[Color]{eq-a = eq-color, show-a = show-color}\n",
+        );
+        let (resolution, deps) = world(&tree);
+        let (types, diagnostics) = resolve_module_types(&tree, &resolution, &deps);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+
+        let alias = impl_of(&tree, "show-color-any");
+        let Some(Evidence::Impl { context, .. }) = types
+            .implementation(&alias)
+            .and_then(|shape| shape.alias())
+            .map(mlkc_hir_ty::AliasTarget::dictionary)
+        else {
+            panic!("the alias to hold a dictionary");
+        };
+
+        assert_eq!(context.len(), 2);
+        assert!(matches!(
+            &context[0],
+            Evidence::Impl { implementation, .. }
+                if implementation == &impl_of(&tree, "show-color")
+        ));
+        assert!(matches!(
+            &context[1],
+            Evidence::Impl { implementation, .. }
+                if implementation == &impl_of(&tree, "eq-color")
+        ));
+    }
+
+    #[test]
+    fn a_public_alias_of_a_searched_impl_is_reported() {
+        let found = coherence_of(
+            "pub class Show[a] =\n    fun show(x: a): String\nend\n\n\
+             pub data Color = Red\n\n\
+             pub impl show-color : Show[Color] =\n    \
+             fun show(x: Color): String = \"color\"\nend\n\n\
+             pub impl show-color-again : Show[Color] = show-color\n",
+        );
+
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(matches!(
+            found[0].diag().error(),
+            TypeError::AliasOfSearchedImpl { .. }
+        ));
+    }
+
+    #[test]
+    fn a_private_alias_of_a_public_impl_is_a_layer() {
+        let found = coherence_of(
+            "pub class Show[a] =\n    fun show(x: a): String\nend\n\n\
+             pub data Color = Red\n\n\
+             pub impl show-color : Show[Color] =\n    \
+             fun show(x: Color): String = \"color\"\nend\n\n\
+             impl show-color-here : Show[Color] = show-color\n",
+        );
+
+        assert!(found.is_empty(), "{found:?}");
+    }
+
+    #[test]
+    fn a_private_alias_of_a_private_impl_is_a_duplicate() {
+        let found = coherence_of(
+            "pub class Show[a] =\n    fun show(x: a): String\nend\n\n\
+             pub data Color = Red\n\n\
+             impl show-color : Show[Color] =\n    \
+             fun show(x: Color): String = \"color\"\nend\n\n\
+             impl show-color-here : Show[Color] = show-color\n",
+        );
+
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(matches!(
+            found[0].diag().error(),
+            TypeError::AliasOfPrivateImpl { .. }
+        ));
+    }
+
+    #[test]
+    fn an_alias_entry_must_determine_the_target_parameters() {
+        let tree = module(
+            "pub class Show[a] =\n    fun show(x: a): String\nend\n\n\
+             pub data Color = Red | Green\n\n\
+             pub explicit impl show-one[a] : Show[Color] =\n    \
+             fun show(x: Color): String = \"one\"\nend\n\n\
+             impl alias-one : Show[Color] = show-one\n",
+        );
+        let (resolution, deps) = world(&tree);
+        let (_, diagnostics) = resolve_module_types(&tree, &resolution, &deps);
+
+        assert!(
+            diagnostics.iter().any(|diagnostic| {
+                matches!(diagnostic.error(), TypeError::AliasTargetNotDetermined {
+                    parameter: 0,
+                    ..
+                })
+            }),
+            "{diagnostics:?}"
+        );
     }
 
     #[test]

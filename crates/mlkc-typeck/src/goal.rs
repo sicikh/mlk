@@ -80,28 +80,77 @@ impl<'a> Solver<'a> {
             return GoalResult::Deferred;
         }
 
-        let class = goal.class();
-        let mut candidates = Vec::new();
-
         visiting.push(goal.clone());
 
-        for module in self.closed_set(class, goal.args()) {
+        // The layers of [ADR-0037]: the private impls of this module shadow the public ones,
+        // and the public ones are the closed set. An explicit impl is in neither.
+        //
+        // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+        let mut candidates = {
+            let private = self.candidates(goal, visiting, true);
+
+            if private.is_empty() {
+                self.candidates(goal, visiting, false)
+            } else {
+                private
+            }
+        };
+
+        visiting.pop();
+
+        match candidates.len() {
+            0 => GoalResult::Unsatisfied,
+            1 => {
+                let (_, evidence) = candidates.pop().unwrap_or_else(|| {
+                    unreachable!("a candidate of one is a candidate");
+                });
+
+                GoalResult::Solved(evidence)
+            },
+            _ => {
+                GoalResult::Ambiguous(
+                    candidates
+                        .into_iter()
+                        .map(|(implementation, _)| implementation)
+                        .collect(),
+                )
+            },
+        }
+    }
+
+    /// The usable candidates of one search layer ([ADR-0037]).
+    ///
+    /// `private` chooses the private impls of this module, which a use in the module shadows
+    /// the public ones with; the public layer is the closed set of the goal.
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn candidates(
+        &self,
+        goal: &ClassApplication,
+        visiting: &mut Vec<ClassApplication>,
+        private: bool,
+    ) -> Vec<(EntityLoc<ImplLoc>, Evidence)> {
+        let mut candidates = Vec::new();
+
+        for module in self.closed_set(goal.class(), goal.args()) {
+            if private && module != self.module {
+                continue;
+            }
+
             let Some(types) = self.deps.types(module) else {
                 continue;
             };
 
             for (entity, shape) in types.impls() {
+                if shape.is_explicit() || shape.is_public() == private {
+                    continue;
+                }
+
                 let Some(head) = shape.head() else {
                     continue;
                 };
 
-                if head.class() != class {
-                    continue;
-                }
-
-                // A private impl is in scope in its own module, and a public one everywhere;
-                // an explicit impl is never a candidate of search.
-                if shape.is_explicit() || (!shape.is_public() && module != self.module) {
+                if head.class() != goal.class() {
                     continue;
                 }
 
@@ -125,6 +174,40 @@ impl<'a> Solver<'a> {
                     }
                 }
 
+                if !usable {
+                    continue;
+                }
+
+                // An alias declares the dictionary of its target at the alias's parameters:
+                // what the dictionary is is fixed where the alias is declared, and the use only
+                // reads the parameters off the goal ([ADR-0036]).
+                //
+                // [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+                if let Some(alias) = shape.alias() {
+                    let parameters = shape.parameters();
+                    let args = parameters
+                        .iter()
+                        .map(|parameter| {
+                            match parameter {
+                                Ty::Param(var) => {
+                                    bindings
+                                        .iter()
+                                        .find(|(bound, _)| bound == var)
+                                        .map(|(_, ty)| ty.clone())
+                                },
+                                _ => None,
+                            }
+                        })
+                        .collect::<Option<Vec<_>>>();
+                    let Some(args) = args else {
+                        continue;
+                    };
+
+                    candidates.push((entity.clone(), alias.evidence(parameters, &args, &evidence)));
+
+                    continue;
+                }
+
                 // The superclass dictionaries are chosen where the impl is declared, against
                 // the impl's own context, and they are the first fields of the dictionary
                 // ([ADR-0040]). The search reads the impl's module, not the module of the use
@@ -133,79 +216,56 @@ impl<'a> Solver<'a> {
                 // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
                 // [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
                 let mut superclasses = Vec::new();
+                let class_shape = self
+                    .deps
+                    .types(goal.class().module)
+                    .and_then(|types| types.class(goal.class()));
+                let assumptions: Vec<ClassApplication> = shape
+                    .constraints()
+                    .iter()
+                    .map(|context| substitute_application(context, &bindings))
+                    .collect();
 
-                if usable {
-                    let class_shape = self
-                        .deps
-                        .types(class.module)
-                        .and_then(|types| types.class(class));
-                    let assumptions: Vec<ClassApplication> = shape
-                        .constraints()
-                        .iter()
-                        .map(|context| substitute_application(context, &bindings))
-                        .collect();
+                if let Some(class_shape) = class_shape {
+                    let solver = Solver {
+                        deps: self.deps,
+                        module: entity.module,
+                        assumptions: &assumptions,
+                    };
 
-                    if let Some(class_shape) = class_shape {
-                        let solver = Solver {
-                            deps: self.deps,
-                            module: entity.module,
-                            assumptions: &assumptions,
-                        };
+                    for superclass in class_shape.superclasses() {
+                        // The superclass names the class's parameters: the goal fixes them.
+                        let args: Vec<Ty> = superclass
+                            .args()
+                            .iter()
+                            .map(|arg| arg.substitute(class_shape.parameters(), goal.args()))
+                            .collect();
+                        let goal = ClassApplication::new(superclass.class().clone(), args);
 
-                        for superclass in class_shape.superclasses() {
-                            // The superclass names the class's parameters: the goal fixes them.
-                            let args: Vec<Ty> = superclass
-                                .args()
-                                .iter()
-                                .map(|arg| arg.substitute(class_shape.parameters(), goal.args()))
-                                .collect();
-                            let goal = ClassApplication::new(superclass.class().clone(), args);
-
-                            match solver.solve_goal(&goal, visiting) {
-                                GoalResult::Solved(found) => superclasses.push(found),
-                                GoalResult::Deferred
-                                | GoalResult::Unsatisfied
-                                | GoalResult::Ambiguous(_) => {
-                                    usable = false;
-                                    break;
-                                },
-                            }
+                        match solver.solve_goal(&goal, visiting) {
+                            GoalResult::Solved(found) => superclasses.push(found),
+                            GoalResult::Deferred
+                            | GoalResult::Unsatisfied
+                            | GoalResult::Ambiguous(_) => {
+                                usable = false;
+                                break;
+                            },
                         }
                     }
                 }
 
                 if usable {
-                    candidates.push((entity.clone(), evidence, superclasses, goal.clone()));
+                    candidates.push((entity.clone(), Evidence::Impl {
+                        implementation: entity.clone(),
+                        goal: goal.clone(),
+                        context: evidence,
+                        superclasses,
+                    }));
                 }
             }
         }
 
-        visiting.pop();
-
-        match candidates.len() {
-            0 => GoalResult::Unsatisfied,
-            1 => {
-                let (implementation, context, superclasses, goal) =
-                    candidates.pop().unwrap_or_else(|| {
-                        unreachable!("a candidate of one is a candidate");
-                    });
-
-                GoalResult::Solved(Evidence::Impl {
-                    implementation,
-                    goal,
-                    context,
-                    superclasses,
-                })
-            },
-            _ => {
-                GoalResult::Ambiguous(
-                    candidates
-                        .into_iter()
-                        .map(|(implementation, ..)| implementation)
-                        .collect(),
-                )
-            },
-        }
+        candidates
     }
 
     /// The modules the goal may find an impl in: the class's and the constructor's ([ADR-0037]).

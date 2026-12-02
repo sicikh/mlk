@@ -96,6 +96,36 @@ pub fun describe-red-named(): String = describe{show-a = show-color}(Color::Red)
 
 pub fun describe-through[a]{show-a : Show[a]}(x: a): String = describe{show-a}(x)
 
+// An explicit impl is never a candidate of search: its head may leave a parameter free, and an
+// entry is the only way to use it ([ADR-0036]).
+//
+// [adr-0036]: ../../../../docs/adr/0036-classes-impls-associated-types.md
+pub explicit impl show-any[a]{show-a : Show[a]} : Show[a] =
+    fun show(x: a): String = show-a::show(x)
+end
+
+pub fun describe-anything[a]{show-a : Show[a]}(x: a): String = describe{show-any}(x)
+
+pub fun describe-anything-red(): String = describe-anything(Color::Red)
+
+// An alias is the dictionary its entry names, at one application: the entry is resolved where
+// the alias is declared, and search and entries see an ordinary dictionary ([ADR-0036]).
+//
+// [adr-0036]: ../../../../docs/adr/0036-classes-impls-associated-types.md
+impl show-any-color : Show[Color] = show-any[Color]{show-color}
+
+impl show-list[a]{show-a : Show[a]} : Show[List[a]] =
+    fun show(xs: List[a]): String = "list"
+end
+
+impl show-any-list[a]{show-a : Show[a]} : Show[List[a]] =
+    show-any[List[a]]{show-list[a]{show-a}}
+
+pub fun describe-color-alias(x: Color): String = describe{show-any-color}(x)
+
+pub fun describe-list[a]{show-a : Show[a]}(xs: List[a]): String =
+    describe{show-any-list{show-a}}(xs)
+
 pub class Less[a] : Eq[a] =
     fun less(x: a, y: a): Bool
 end

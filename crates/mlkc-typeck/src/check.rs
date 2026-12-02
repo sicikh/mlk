@@ -200,6 +200,8 @@ struct EntryMatch {
     projection: Option<(u32, ClassApplication)>,
     /// The goals the impl's context binds, substituted with the match, in declaration order.
     context: Vec<ClassApplication>,
+    /// What the entry fixed the named impl's parameters to.
+    parameters: Vec<Ty>,
     /// The list the entry's own braces hold, if it writes some.
     nested: Option<usize>,
 }
@@ -1636,6 +1638,7 @@ impl Checker<'_> {
             application,
             projection,
             context: Vec::new(),
+            parameters: Vec::new(),
             nested: None,
         })
     }
@@ -1785,6 +1788,7 @@ impl Checker<'_> {
             application,
             projection,
             context,
+            parameters: args,
             nested,
         })
     }
@@ -1840,6 +1844,11 @@ impl Checker<'_> {
         let base = match found.source {
             EntrySource::Assumption(index) => Evidence::Assumption(index),
             EntrySource::Implementation(implementation) => {
+                let shape = self
+                    .deps
+                    .types(implementation.module)
+                    .and_then(|types| types.implementation(&implementation))
+                    .cloned();
                 let mut context = Vec::with_capacity(found.context.len());
                 let list = found.nested.or(Some(found.list));
 
@@ -1847,8 +1856,15 @@ impl Checker<'_> {
                     .visiting
                     .push((found.list, found.entry, found.application.clone()));
 
+                // The entry being built is no source for its own context: an omitted binder
+                // falls through to the enclosing lists and to search, while a cycle a written
+                // entry makes is still reported below ([ADR-0037]).
+                //
+                // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+                let exclude = (found.list, found.entry);
+
                 for goal in &found.context {
-                    match self.solve_goal_in_lists(expr, goal, list, lists) {
+                    match self.solve_goal_in_lists(expr, goal, list, lists, Some(exclude)) {
                         Some(evidence) => context.push(evidence),
                         None => context.push(Evidence::Error),
                     }
@@ -1856,65 +1872,84 @@ impl Checker<'_> {
 
                 lists.visiting.pop();
 
-                let mut superclasses = Vec::new();
+                // An alias is the dictionary its entry names, at the parameters the entry
+                // fixed: the context just resolved is what the template's assumptions read
+                // ([ADR-0036]).
+                //
+                // [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+                if let Some(alias) = shape.as_ref().and_then(|shape| shape.alias()) {
+                    let parameters = shape
+                        .as_ref()
+                        .map(|shape| shape.parameters().to_vec())
+                        .unwrap_or_default();
 
-                if let Some(class) = self
-                    .deps
-                    .types(found.application.class().module)
-                    .and_then(|types| types.class(found.application.class()))
-                    .cloned()
-                {
-                    let solver =
-                        crate::goal::Solver::new(self.deps, implementation.module, &found.context);
+                    alias.evidence(&parameters, &found.parameters, &context)
+                } else {
+                    let mut superclasses = Vec::new();
 
-                    for superclass in class.superclasses() {
-                        let args: Vec<Ty> = superclass
-                            .args()
-                            .iter()
-                            .map(|arg| arg.substitute(class.parameters(), found.application.args()))
-                            .collect();
-                        let goal = ClassApplication::new(superclass.class().clone(), args);
+                    if let Some(class) = self
+                        .deps
+                        .types(found.application.class().module)
+                        .and_then(|types| types.class(found.application.class()))
+                        .cloned()
+                    {
+                        let solver = crate::goal::Solver::new(
+                            self.deps,
+                            implementation.module,
+                            &found.context,
+                        );
 
-                        match solver.solve(&goal) {
-                            crate::goal::GoalResult::Solved(evidence) => {
-                                superclasses.push(evidence);
-                            },
-                            crate::goal::GoalResult::Unsatisfied => {
-                                self.report(
-                                    TypeError::UnsatisfiedConstraint { goal: goal.clone() },
-                                    expr,
-                                );
+                        for superclass in class.superclasses() {
+                            let args: Vec<Ty> = superclass
+                                .args()
+                                .iter()
+                                .map(|arg| {
+                                    arg.substitute(class.parameters(), found.application.args())
+                                })
+                                .collect();
+                            let goal = ClassApplication::new(superclass.class().clone(), args);
 
-                                superclasses.push(Evidence::Error);
-                            },
-                            crate::goal::GoalResult::Ambiguous(implementations) => {
-                                self.report(
-                                    TypeError::AmbiguousConstraint {
-                                        goal: goal.clone(),
-                                        implementations: implementations
-                                            .into_iter()
-                                            .map(|entity| entity.item)
-                                            .collect(),
-                                    },
-                                    expr,
-                                );
+                            match solver.solve(&goal) {
+                                crate::goal::GoalResult::Solved(evidence) => {
+                                    superclasses.push(evidence);
+                                },
+                                crate::goal::GoalResult::Unsatisfied => {
+                                    self.report(
+                                        TypeError::UnsatisfiedConstraint { goal: goal.clone() },
+                                        expr,
+                                    );
 
-                                superclasses.push(Evidence::Error);
-                            },
-                            crate::goal::GoalResult::Deferred => {
-                                self.report(TypeError::DictionaryEntryCycle { goal }, expr);
+                                    superclasses.push(Evidence::Error);
+                                },
+                                crate::goal::GoalResult::Ambiguous(implementations) => {
+                                    self.report(
+                                        TypeError::AmbiguousConstraint {
+                                            goal: goal.clone(),
+                                            implementations: implementations
+                                                .into_iter()
+                                                .map(|entity| entity.item)
+                                                .collect(),
+                                        },
+                                        expr,
+                                    );
 
-                                superclasses.push(Evidence::Error);
-                            },
+                                    superclasses.push(Evidence::Error);
+                                },
+                                crate::goal::GoalResult::Deferred => {
+                                    self.report(TypeError::DictionaryEntryCycle { goal }, expr);
+
+                                    superclasses.push(Evidence::Error);
+                                },
+                            }
                         }
                     }
-                }
 
-                Evidence::Impl {
-                    implementation,
-                    goal: found.application,
-                    context,
-                    superclasses,
+                    Evidence::Impl {
+                        implementation,
+                        goal: found.application,
+                        context,
+                        superclasses,
+                    }
                 }
             },
         };
@@ -1943,6 +1978,7 @@ impl Checker<'_> {
         goal: &ClassApplication,
         list: Option<usize>,
         lists: &mut DictionaryLists,
+        exclude: Option<(usize, usize)>,
     ) -> Option<Evidence> {
         let flexible = FlexibleGoal {
             class: goal.class().clone(),
@@ -1955,6 +1991,10 @@ impl Checker<'_> {
             let mut matched = Vec::new();
 
             for entry in 0..count {
+                if exclude == Some((list_id, entry)) {
+                    continue;
+                }
+
                 if let Some(found) = self.entry_head(expr, list_id, entry, lists, &flexible) {
                     matched.push(found);
                 }

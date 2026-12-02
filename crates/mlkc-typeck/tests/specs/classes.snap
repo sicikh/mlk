@@ -19,6 +19,10 @@ MODULE TYPES
   fun describe-red-explicit: () -> String
   fun describe-red-named: () -> String
   fun describe-through: ('0) -> String
+  fun describe-anything: ('0) -> String
+  fun describe-anything-red: () -> String
+  fun describe-color-alias: (Color) -> String
+  fun describe-list: (List['0]) -> String
   fun below: ('0, '0) -> Bool
   fun below-red: () -> Bool
   data Counter = Counter
@@ -49,6 +53,13 @@ MODULE TYPES
   impl level-eq: Eq[Level]
   impl eq-color: Eq[Color]
   impl show-color: Show[Color]
+  impl show-any [explicit]: Show['0]
+    context: Show['0]
+  impl show-any-color: Show[Color]
+  impl show-list: Show[List['0]]
+    context: Show['0]
+  impl show-any-list: Show[List['0]]
+    context: Show['0]
   impl less-color: Less[Color]
 ```
 
@@ -235,6 +246,63 @@ CHECKED BODY
   expr #1: '0
   expr #2: String
   pat #0: '0
+```
+
+`member impl show-any::show`
+
+```
+CHECKED BODY
+  expr #0: ('0) -> String
+  expr #1: '0
+  expr #2: String
+  pat #0: '0
+```
+
+`fun describe-anything`
+
+```
+CHECKED BODY
+  expr #0: ('0) -> String
+  expr #1: '0
+  expr #2: String
+  pat #0: '0
+```
+
+`fun describe-anything-red`
+
+```
+CHECKED BODY
+  expr #0: (Color) -> String
+  expr #1: Color
+  expr #2: String
+```
+
+`member impl show-list::show`
+
+```
+CHECKED BODY
+  expr #0: String
+  pat #0: List['0]
+```
+
+`fun describe-color-alias`
+
+```
+CHECKED BODY
+  expr #0: (Color) -> String
+  expr #1: Color
+  expr #2: String
+  pat #0: Color
+```
+
+`fun describe-list`
+
+```
+CHECKED BODY
+  expr #0: (List['0]) -> String
+  expr #1: List['0]
+  expr #2: String
+  pat #0: List['0]
 ```
 
 `member impl less-color::less`

@@ -61,6 +61,97 @@ pub enum Evidence {
     Error,
 }
 
+impl Evidence {
+    /// The evidence with every type replaced by `f` of it ([ADR-0038]).
+    ///
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    pub fn map_types(&self, f: &mut impl FnMut(&Ty) -> Ty) -> Self {
+        match self {
+            Self::Error => Self::Error,
+            Self::Assumption(index) => Self::Assumption(*index),
+            Self::Impl {
+                implementation,
+                goal,
+                context,
+                superclasses,
+            } => {
+                Self::Impl {
+                    implementation: implementation.clone(),
+                    goal: goal.map_args(&mut *f),
+                    context: context.iter().map(|e| e.map_types(&mut *f)).collect(),
+                    superclasses: superclasses.iter().map(|e| e.map_types(&mut *f)).collect(),
+                }
+            },
+            Self::Project {
+                evidence,
+                base,
+                class,
+                args,
+                index,
+            } => {
+                Self::Project {
+                    evidence: Box::new(evidence.map_types(&mut *f)),
+                    base: base.clone(),
+                    class: class.clone(),
+                    args: args.iter().map(&mut *f).collect(),
+                    index: *index,
+                }
+            },
+        }
+    }
+
+    /// The evidence with the parameters read as the arguments a use fixed them to.
+    pub fn substitute(&self, params: &[Ty], args: &[Ty]) -> Self {
+        self.map_types(&mut |ty| ty.substitute(params, args))
+    }
+
+    /// The evidence with the assumptions of the enclosing declaration read as `assumptions`.
+    ///
+    /// Only the dictionaries an impl's own context holds are read under the enclosing
+    /// assumptions; an impl's superclass dictionaries are read under that impl's context, so
+    /// their indices keep that meaning and are left alone ([ADR-0037], [ADR-0040]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    pub fn inline_assumptions(&self, assumptions: &[Self]) -> Self {
+        match self {
+            Self::Error => Self::Error,
+            Self::Assumption(index) => assumptions.get(*index).cloned().unwrap_or(Self::Error),
+            Self::Impl {
+                implementation,
+                goal,
+                context,
+                superclasses,
+            } => {
+                Self::Impl {
+                    implementation: implementation.clone(),
+                    goal: goal.clone(),
+                    context: context
+                        .iter()
+                        .map(|evidence| evidence.inline_assumptions(assumptions))
+                        .collect(),
+                    superclasses: superclasses.clone(),
+                }
+            },
+            Self::Project {
+                evidence,
+                base,
+                class,
+                args,
+                index,
+            } => {
+                Self::Project {
+                    evidence: Box::new(evidence.inline_assumptions(assumptions)),
+                    base: base.clone(),
+                    class: class.clone(),
+                    args: args.clone(),
+                    index: *index,
+                }
+            },
+        }
+    }
+}
+
 /// What checking one body left behind: the type of every node of it.
 ///
 /// The keys are positions inside the body, which is the natural handle inside a value that is

@@ -357,15 +357,18 @@ lir (entry b0) ret eqref
     v3 = ref.func $11
     v4 = struct.new #12(v3)
     v5 = array.new #23(v4)
-    v6 = call $12(v5, v2)
-    return v6
+    v6 = ref.func $17
+    v7 = struct.new #12(v6)
+    v8 = array.new #23(v7, v5)
+    v9 = call $12(v8, v2)
+    return v9
 ```
 
 Structure:
 
 ```
   leaf b0
-  return v6
+  return v9
 ```
 
 `fun describe-red-explicit`
@@ -435,6 +438,149 @@ Structure:
   return v2
 ```
 
+`member impl show-any::show`
+
+show-any::show:
+```
+lir (entry b0) ret eqref
+  params: v0: (ref #12), v1: eqref, v2: eqref
+  locals: 3: eqref, 4: (ref #12)
+  b0:
+    v3 = ref.cast (ref #23) v1
+    v4(local 3) = array.get #23.1 v3
+    v5 = ref.cast (ref #23) v4
+    v6 = array.get #23.0 v5
+    v7(local 4) = ref.cast (ref #12) v6
+    v8 = struct.get #12.0 v7
+    v9 = call-ref #11 v8(v7, v4, v2)
+    return v9
+```
+
+Structure:
+
+```
+  leaf b0
+  return v9
+```
+
+`fun describe-anything`
+
+describe-anything:
+```
+lir (entry b0) ret eqref
+  params: v0: eqref, v1: eqref
+  locals: 
+  b0:
+    v2 = ref.func $17
+    v3 = struct.new #12(v2)
+    v4 = array.new #23(v3, v0)
+    v5 = call $12(v4, v1)
+    return v5
+```
+
+Structure:
+
+```
+  leaf b0
+  return v5
+```
+
+`fun describe-anything-red`
+
+describe-anything-red:
+```
+lir (entry b0) ret eqref
+  locals: 
+  b0:
+    v0 = i32.const 0
+    v1 = ref.i31 v0
+    v2 = struct.new #14(v1)
+    v3 = ref.func $11
+    v4 = struct.new #12(v3)
+    v5 = array.new #23(v4)
+    v6 = ref.func $17
+    v7 = struct.new #12(v6)
+    v8 = array.new #23(v7, v5)
+    v9 = call $18(v8, v2)
+    return v9
+```
+
+Structure:
+
+```
+  leaf b0
+  return v9
+```
+
+`member impl show-list::show`
+
+show-list::show:
+```
+lir (entry b0) ret eqref
+  params: v0: (ref #12), v1: eqref, v2: eqref
+  locals: 
+  b0:
+    v3 = str "list"
+    return v3
+```
+
+Structure:
+
+```
+  leaf b0
+  return v3
+```
+
+`fun describe-color-alias`
+
+describe-color-alias:
+```
+lir (entry b0) ret eqref
+  params: v0: eqref
+  locals: 
+  b0:
+    v1 = ref.func $11
+    v2 = struct.new #12(v1)
+    v3 = array.new #23(v2)
+    v4 = ref.func $17
+    v5 = struct.new #12(v4)
+    v6 = array.new #23(v5, v3)
+    v7 = call $12(v6, v0)
+    return v7
+```
+
+Structure:
+
+```
+  leaf b0
+  return v7
+```
+
+`fun describe-list`
+
+describe-list:
+```
+lir (entry b0) ret eqref
+  params: v0: eqref, v1: eqref
+  locals: 
+  b0:
+    v2 = ref.func $20
+    v3 = struct.new #12(v2)
+    v4 = array.new #23(v3, v0)
+    v5 = ref.func $17
+    v6 = struct.new #12(v5)
+    v7 = array.new #23(v6, v4)
+    v8 = call $12(v7, v1)
+    return v8
+```
+
+Structure:
+
+```
+  leaf b0
+  return v8
+```
+
 `member impl less-color::less`
 
 less-color::less:
@@ -496,10 +642,10 @@ lir (entry b0) ret (ref i31)
     v8 = ref.func $1
     v9 = struct.new #8(v8)
     v10 = array.new #20(v7, v9)
-    v11 = ref.func $17
+    v11 = ref.func $23
     v12 = struct.new #8(v11)
     v13 = array.new #22(v10, v12)
-    v14 = call $18(v13, v2, v5)
+    v14 = call $24(v13, v2, v5)
     return v14
 ```
 

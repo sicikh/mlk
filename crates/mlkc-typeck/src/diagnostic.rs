@@ -433,6 +433,46 @@ pub enum TypeError {
         /// The type that is not public.
         ty: Ty,
     },
+    /// The entry of an alias leaves a parameter of its target free ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    AliasTargetNotDetermined {
+        /// The target impl whose parameter is free.
+        implementation: mlkc_hir_def::ImplLoc,
+        /// Which parameter of the target is free, counted from its declaration.
+        parameter: usize,
+    },
+    /// The entry of an alias supplies more dictionaries than its target's context binds
+    /// ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    AliasEntrySurplus {
+        /// The alias whose entry has a surplus dictionary.
+        implementation: mlkc_hir_def::ImplLoc,
+    },
+    /// A searched alias names a searched impl, and it would add a second candidate for the
+    /// same head ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    AliasOfSearchedImpl {
+        /// The alias that names it.
+        implementation: mlkc_hir_def::ImplLoc,
+    },
+    /// An alias is more visible than the impl it names ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    AliasMoreVisibleThanTarget {
+        /// The alias that is more visible.
+        implementation: mlkc_hir_def::ImplLoc,
+    },
+    /// A private alias names a private impl of its own module, which is a duplicate
+    /// ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    AliasOfPrivateImpl {
+        /// The alias that repeats it.
+        implementation: mlkc_hir_def::ImplLoc,
+    },
 }
 
 impl TypeError {
@@ -513,6 +553,39 @@ impl TypeError {
                 format!(
                     "the public impl `{implementation:?}` mentions the type `{ty}`, which is not \
                      public"
+                )
+            },
+            Self::AliasTargetNotDetermined {
+                implementation,
+                parameter,
+            } => {
+                format!(
+                    "the entry of an alias leaves parameter #{parameter} of `{implementation:?}` \
+                     undetermined"
+                )
+            },
+            Self::AliasEntrySurplus { implementation } => {
+                format!(
+                    "the entry of `{implementation:?}` supplies more dictionaries than its \
+                     target's context binds"
+                )
+            },
+            Self::AliasOfSearchedImpl { implementation } => {
+                format!(
+                    "`{implementation:?}` is searched, and it names a searched impl: another \
+                     candidate for the head it declares"
+                )
+            },
+            Self::AliasMoreVisibleThanTarget { implementation } => {
+                format!(
+                    "`{implementation:?}` is more visible than the impl it names, so a reader it \
+                     reaches cannot reach the target"
+                )
+            },
+            Self::AliasOfPrivateImpl { implementation } => {
+                format!(
+                    "`{implementation:?}` is private, and it names a private impl of its own \
+                     module: a duplicate of the dictionary search already sees"
                 )
             },
             Self::ImplMemberNotInClass {
@@ -886,6 +959,13 @@ impl TypeError {
             Self::PrivateTypeInPublicImpl { .. } => {
                 "this type is not as visible as the impl".to_owned()
             },
+            Self::AliasTargetNotDetermined { .. } => "this parameter is free".to_owned(),
+            Self::AliasEntrySurplus { .. } => "this dictionary has no binder".to_owned(),
+            Self::AliasOfSearchedImpl { .. } => "this alias adds a candidate".to_owned(),
+            Self::AliasMoreVisibleThanTarget { .. } => {
+                "this alias is more visible than its target".to_owned()
+            },
+            Self::AliasOfPrivateImpl { .. } => "this alias repeats a private impl".to_owned(),
         }
     }
 
@@ -1004,6 +1084,37 @@ impl TypeError {
                         .to_owned(),
                 ]
             },
+            Self::AliasTargetNotDetermined { .. } => {
+                vec![
+                    "an entry instantiates its target's parameters with its `[]` list, or reads \
+                     them from the head the alias and the target share"
+                        .to_owned(),
+                ]
+            },
+            Self::AliasEntrySurplus { .. } => {
+                vec!["the context of the target declares the binders its entry fills".to_owned()]
+            },
+            Self::AliasOfSearchedImpl { .. } => {
+                vec![
+                    "only a public alias of an explicit impl is searched: a searched target is \
+                     found by type, and the alias would be a second answer"
+                        .to_owned(),
+                ]
+            },
+            Self::AliasMoreVisibleThanTarget { .. } => {
+                vec![
+                    "an alias may not be more visible than its target, and a public alias of \
+                     an explicit impl is the way a public dictionary is published"
+                        .to_owned(),
+                ]
+            },
+            Self::AliasOfPrivateImpl { .. } => {
+                vec![
+                    "a private alias is for a target search cannot see from here, or for an \
+                     explicit impl the alias opts into search"
+                        .to_owned(),
+                ]
+            },
             Self::UnsatisfiedRequired { .. } => {
                 vec![
                     "a `required` formula is lexical: `(eq | neq)` demands at least one of \
@@ -1098,6 +1209,11 @@ impl DiagKind for TypeError {
             Self::MisplacedImpl { .. } => "55",
             Self::UnsealedPrivateImpl { .. } => "56",
             Self::PrivateTypeInPublicImpl { .. } => "57",
+            Self::AliasTargetNotDetermined { .. } => "58",
+            Self::AliasEntrySurplus { .. } => "59",
+            Self::AliasOfSearchedImpl { .. } => "60",
+            Self::AliasMoreVisibleThanTarget { .. } => "61",
+            Self::AliasOfPrivateImpl { .. } => "62",
         }
     }
 }

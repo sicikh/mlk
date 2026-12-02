@@ -39,6 +39,14 @@ SCOPE
     value: fun describe-red-named in module #3 (public)
   describe-through
     value: fun describe-through in module #3 (public)
+  describe-anything
+    value: fun describe-anything in module #3 (public)
+  describe-anything-red
+    value: fun describe-anything-red in module #3 (public)
+  describe-color-alias
+    value: fun describe-color-alias in module #3 (public)
+  describe-list
+    value: fun describe-list in module #3 (public)
   below
     value: fun below in module #3 (public)
   below-red

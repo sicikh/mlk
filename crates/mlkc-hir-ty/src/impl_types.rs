@@ -10,7 +10,64 @@
 
 use mlkc_hir_def::{AssocLoc, EntityLoc, ImplLoc, Kind};
 
-use crate::{class_types::ClassApplication, ty::Ty};
+use crate::{checked::Evidence, class_types::ClassApplication, ty::Ty};
+
+/// The dictionary an alias impl declares: the target impl, its application, and the
+/// dictionaries its context holds ([ADR-0036], [ADR-0037]).
+///
+/// The entry is resolved where the alias is declared, with the alias's own parameters and
+/// context: what a use of the alias supplies is the alias's context, and the target's context is
+/// already built here ([ADR-0036]).
+///
+/// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+/// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AliasTarget {
+    /// The impl the entry names, which the alias's visibility rules are about.
+    target: Option<EntityLoc<ImplLoc>>,
+    /// The dictionary the entry names, over the alias's parameters.
+    dictionary: Evidence,
+}
+
+impl AliasTarget {
+    /// The resolved dictionary an alias declares, and the impl its entry names.
+    pub fn new(target: Option<EntityLoc<ImplLoc>>, dictionary: Evidence) -> Self {
+        Self { target, dictionary }
+    }
+
+    /// The impl the entry names, where it names one and not a binder of the alias.
+    pub fn target(&self) -> Option<&EntityLoc<ImplLoc>> {
+        self.target.as_ref()
+    }
+
+    /// The dictionary the entry names, over the alias's parameters.
+    pub fn dictionary(&self) -> &Evidence {
+        &self.dictionary
+    }
+
+    /// The evidence of the target dictionary at a use of the alias ([ADR-0037]).
+    ///
+    /// `params` are the alias's parameters and `args` what the use fixed them to; the
+    /// `assumptions` are the dictionaries the alias's own context holds, which the entry's
+    /// nested dictionaries name.
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    pub fn evidence(&self, params: &[Ty], args: &[Ty], assumptions: &[Evidence]) -> Evidence {
+        self.dictionary
+            .substitute(params, args)
+            .inline_assumptions(assumptions)
+    }
+
+    /// The target with every type replaced by `f` of it ([ADR-0038]).
+    ///
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    pub fn map_types(&self, f: &mut impl FnMut(&Ty) -> Ty) -> Self {
+        Self {
+            target: self.target.clone(),
+            dictionary: self.dictionary.map_types(f),
+        }
+    }
+}
 
 /// One associated-type equation an impl provides.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -93,6 +150,10 @@ pub struct ImplType {
     equations: Vec<AssocEquation>,
     /// Whether the impl is visible outside its module.
     public: bool,
+    /// The dictionary an alias declares, where the impl is an alias ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    alias: Option<AliasTarget>,
 }
 
 impl ImplType {
@@ -120,6 +181,7 @@ impl ImplType {
             head,
             equations,
             public,
+            alias: None,
         }
     }
 
@@ -201,6 +263,21 @@ impl ImplType {
         self.public
     }
 
+    /// The dictionary the impl declares, where the impl is an alias ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    pub fn alias(&self) -> Option<&AliasTarget> {
+        self.alias.as_ref()
+    }
+
+    /// The shape with the alias the impl declares ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    pub fn with_alias(mut self, alias: AliasTarget) -> Self {
+        self.alias = Some(alias);
+        self
+    }
+
     /// The shape with every type replaced by `f` of it ([ADR-0038]).
     ///
     /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
@@ -222,6 +299,7 @@ impl ImplType {
                 .map(|equation| equation.map_types(&mut *f))
                 .collect(),
             public: self.public,
+            alias: self.alias.as_ref().map(|alias| alias.map_types(&mut *f)),
         }
     }
 }

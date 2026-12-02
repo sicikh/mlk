@@ -53,7 +53,7 @@ pub use crate::{
     },
     data_types::{ConstructorType, DataTypes, FieldType},
     deps::CheckDeps,
-    impl_types::{AssocEquation, ImplType},
+    impl_types::{AliasTarget, AssocEquation, ImplType},
     module_types::ModuleTypes,
     ty::{INT_MAX, INT_MIN, Ty},
 };

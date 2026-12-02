@@ -403,7 +403,9 @@ fun describe-red (entry b0)
     l1 = data Color::#0 ()
     l2 = fun show as a value
     l3 = dictionary Show (l2)
-    l0 = call fun describe(l3, l1)
+    l4 = fun show as a value
+    l5 = dictionary Show (l4, l3)
+    l0 = call fun describe(l5, l1)
     return l0
 ```
 
@@ -415,8 +417,10 @@ fun describe-red (entry b0)
     v0 = data Color::#0 ()
     v1 = fun show as a value
     v2 = dictionary Show (v1)
-    v3 = call fun describe(v2, v0)
-    return v3
+    v3 = fun show as a value
+    v4 = dictionary Show (v3, v2)
+    v5 = call fun describe(v4, v0)
+    return v5
 ```
 
 `fun describe-red-explicit`
@@ -494,6 +498,181 @@ fun describe-through (entry b0)
   b0:
     v2 = call fun describe(v0, v1)
     return v2
+```
+
+`member impl show-any::show`
+
+CFG form:
+
+```
+fun show (entry b0)
+  params: v0: dict Show['0], v1: '0
+  b0:
+    l0 = use v0
+    l1(x) = use v1
+    l3 = use l1
+    l4 = dictionary-field Show #1 (l0)
+    l2 = call Show#0.l4(l4, l3)
+    return l2
+```
+
+SSA form:
+
+```
+fun show (entry b0)
+  params: v0: dict Show['0], v1: '0
+  b0:
+    v2 = dictionary-field Show #1 (v0)
+    v3 = call Show#0.v2(v2, v1)
+    return v3
+```
+
+`fun describe-anything`
+
+CFG form:
+
+```
+fun describe-anything (entry b0)
+  params: v0: dict Show['0], v1: '0
+  b0:
+    l0 = use v0
+    l1(x) = use v1
+    l3 = use l1
+    l4 = fun show as a value
+    l5 = dictionary Show (l4, l0)
+    l2 = call fun describe(l5, l3)
+    return l2
+```
+
+SSA form:
+
+```
+fun describe-anything (entry b0)
+  params: v0: dict Show['0], v1: '0
+  b0:
+    v2 = fun show as a value
+    v3 = dictionary Show (v2, v0)
+    v4 = call fun describe(v3, v1)
+    return v4
+```
+
+`fun describe-anything-red`
+
+CFG form:
+
+```
+fun describe-anything-red (entry b0)
+  b0:
+    l1 = data Color::#0 ()
+    l2 = fun show as a value
+    l3 = dictionary Show (l2)
+    l4 = fun show as a value
+    l5 = dictionary Show (l4, l3)
+    l0 = call fun describe-anything(l5, l1)
+    return l0
+```
+
+SSA form:
+
+```
+fun describe-anything-red (entry b0)
+  b0:
+    v0 = data Color::#0 ()
+    v1 = fun show as a value
+    v2 = dictionary Show (v1)
+    v3 = fun show as a value
+    v4 = dictionary Show (v3, v2)
+    v5 = call fun describe-anything(v4, v0)
+    return v5
+```
+
+`member impl show-list::show`
+
+CFG form:
+
+```
+fun show (entry b0)
+  params: v0: dict Show[List['0]], v1: '0
+  b0:
+    l0 = use v0
+    l1(xs) = use v1
+    l2 = const "list"
+    return l2
+```
+
+SSA form:
+
+```
+fun show (entry b0)
+  params: v0: dict Show[List['0]], v1: '0
+  b0:
+    v2 = const "list"
+    return v2
+```
+
+`fun describe-color-alias`
+
+CFG form:
+
+```
+fun describe-color-alias (entry b0)
+  params: v0: Color
+  b0:
+    l0(x) = use v0
+    l2 = use l0
+    l3 = fun show as a value
+    l4 = dictionary Show (l3)
+    l5 = fun show as a value
+    l6 = dictionary Show (l5, l4)
+    l1 = call fun describe(l6, l2)
+    return l1
+```
+
+SSA form:
+
+```
+fun describe-color-alias (entry b0)
+  params: v0: Color
+  b0:
+    v1 = fun show as a value
+    v2 = dictionary Show (v1)
+    v3 = fun show as a value
+    v4 = dictionary Show (v3, v2)
+    v5 = call fun describe(v4, v0)
+    return v5
+```
+
+`fun describe-list`
+
+CFG form:
+
+```
+fun describe-list (entry b0)
+  params: v0: dict Show['0], v1: List['0]
+  b0:
+    l0 = use v0
+    l1(xs) = use v1
+    l3 = use l1
+    l4 = fun show as a value
+    l5 = dictionary Show (l4, l0)
+    l6 = fun show as a value
+    l7 = dictionary Show (l6, l5)
+    l2 = call fun describe(l7, l3)
+    return l2
+```
+
+SSA form:
+
+```
+fun describe-list (entry b0)
+  params: v0: dict Show['0], v1: List['0]
+  b0:
+    v2 = fun show as a value
+    v3 = dictionary Show (v2, v0)
+    v4 = fun show as a value
+    v5 = dictionary Show (v4, v3)
+    v6 = call fun describe(v5, v1)
+    return v6
 ```
 
 `member impl less-color::less`

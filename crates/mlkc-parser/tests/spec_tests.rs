@@ -153,6 +153,17 @@ spec_tests! {
     // What is wrong with an import as syntax: a name a group is brought in under, and the
     // keyword `self` written outside the group it belongs to.
     broken_import_trees: "invalid/import_trees.mlk",
+
+    // The four forms of a data declaration: the fields after the name, the constructors after
+    // the `=`, the fields of a constructor, and the empty form. A field is named or positional,
+    // a constructor with no fields is a bare name, and the bar before the first constructor is
+    // optional.
+    data: "valid/data.mlk",
+
+    // What a data declaration rejects as syntax: a field list with no field, and a constructor
+    // list with no constructor. The declaration after a broken one is read as the declaration
+    // it is.
+    broken_data: "invalid/data.mlk",
 }
 
 /// A fixture without a test is a snapshot nobody looks at.

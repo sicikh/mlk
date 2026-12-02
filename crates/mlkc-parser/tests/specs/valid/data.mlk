@@ -1,0 +1,25 @@
+// The four forms a data declaration has: the short form, the explicit form, the header form,
+// and the empty form.
+
+pub data Person(name: String, age: Int)
+
+pub data Expr = Var(String) | Bin(lhs: Expr, op: String, rhs: Expr)
+
+pub data Animal(name: String) = Dog(age: Int) | Cat(lives: Int)
+
+pub data Void
+
+// A constructor with no fields is a bare name, and the bar before the first constructor is
+// optional.
+
+data Color = Red | Green | Blue
+
+data Shape =
+    | Rect(width: Int, height: Int)
+    | Circle(radius: Int)
+
+// A trailing comma is allowed in a field list, and a field is named or positional.
+
+data Tuple(Int, String,)
+
+data Wrapped(value: Int,)

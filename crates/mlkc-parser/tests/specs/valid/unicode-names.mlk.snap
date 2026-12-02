@@ -436,6 +436,8 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@600..602 "Δ" [] [],
             },
+            fields: missing (optional),
+            constructors: missing (optional),
         },
         FunDecl {
             attributes: AttributeList [],
@@ -771,6 +773,8 @@ ModuleRoot {
       2: DATA_KW@593..600 "data" [Newline("\n"), Newline("\n")] [Whitespace(" ")]
       3: NAME@600..602
         0: IDENT@600..602 "Δ" [] []
+      4: (empty)
+      5: (empty)
     6: FUN_DECL@602..645
       0: ATTRIBUTE_LIST@602..602
       1: (empty)

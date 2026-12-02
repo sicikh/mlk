@@ -532,6 +532,8 @@ ModuleRoot {
                             name: Name {
                                 value_token: IDENT@936..940 "Unit" [] [],
                             },
+                            fields: missing (optional),
+                            constructors: missing (optional),
                         },
                         UseDecl {
                             visibility_token: missing (optional),
@@ -2135,6 +2137,8 @@ ModuleRoot {
               2: DATA_KW@922..936 "data" [Newline("\n"), Whitespace("        ")] [Whitespace(" ")]
               3: NAME@936..940
                 0: IDENT@936..940 "Unit" [] []
+              4: (empty)
+              5: (empty)
             1: USE_DECL@940..978
               0: (empty)
               1: USE_KW@940..953 "use" [Newline("\n"), Whitespace("        ")] [Whitespace(" ")]

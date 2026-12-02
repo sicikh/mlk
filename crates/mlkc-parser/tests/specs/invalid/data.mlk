@@ -1,0 +1,9 @@
+// What a data declaration rejects as syntax: a field list with no field, and a constructor
+// list with no constructor. The declaration after a broken one is read as the declaration it
+// is.
+
+data Empty()
+
+data Missing = |
+
+fun after(): Unit = 1

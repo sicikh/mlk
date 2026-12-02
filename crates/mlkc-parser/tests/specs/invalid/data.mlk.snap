@@ -1,0 +1,154 @@
+---
+source: crates/mlkc-parser/tests/spec_test.rs
+expression: snapshot
+---
+## Input
+
+```mlk
+// What a data declaration rejects as syntax: a field list with no field, and a constructor
+// list with no constructor. The declaration after a broken one is read as the declaration it
+// is.
+
+data Empty()
+
+data Missing = |
+
+fun after(): Unit = 1
+
+```
+
+## AST
+
+```
+ModuleRoot {
+    bom_token: missing (optional),
+    preamble: missing (optional),
+    items: ModuleItemList [
+        AdtDecl {
+            attributes: AttributeList [],
+            visibility_token: missing (optional),
+            data_token: DATA_KW@0..199 "data" [Comments("// What a data declar ..."), Newline("\n"), Comments("// list with no const ..."), Newline("\n"), Comments("// is."), Newline("\n"), Newline("\n")] [Whitespace(" ")],
+            name: Name {
+                value_token: IDENT@199..204 "Empty" [] [],
+            },
+            fields: AdtFields {
+                l_paren_token: L_PAREN@204..205 "(" [] [],
+                fields: AdtFieldList [],
+                r_paren_token: R_PAREN@205..206 ")" [] [],
+            },
+            constructors: missing (optional),
+        },
+        AdtDecl {
+            attributes: AttributeList [],
+            visibility_token: missing (optional),
+            data_token: DATA_KW@206..213 "data" [Newline("\n"), Newline("\n")] [Whitespace(" ")],
+            name: Name {
+                value_token: IDENT@213..221 "Missing" [] [Whitespace(" ")],
+            },
+            fields: missing (optional),
+            constructors: AdtConstructors {
+                eq_token: EQ@221..223 "=" [] [Whitespace(" ")],
+                bitwise_or_token: PIPE_BAR@223..224 "|" [] [],
+                constructors: ConstructorList [],
+            },
+        },
+        FunDecl {
+            attributes: AttributeList [],
+            visibility_token: missing (optional),
+            fun_token: FUN_KW@224..230 "fun" [Newline("\n"), Newline("\n")] [Whitespace(" ")],
+            name: Name {
+                value_token: IDENT@230..235 "after" [] [],
+            },
+            parameters: Parameters {
+                l_paren_token: L_PAREN@235..236 "(" [] [],
+                items: ParameterList [],
+                r_paren_token: R_PAREN@236..237 ")" [] [],
+            },
+            return_type_annotation: FunReturnTypeAnnotation {
+                colon_token: COLON@237..239 ":" [] [Whitespace(" ")],
+                return_type: PathType {
+                    path: Path {
+                        qualifier: missing (optional),
+                        segment: PathSegment {
+                            root: Name {
+                                value_token: IDENT@239..244 "Unit" [] [Whitespace(" ")],
+                            },
+                            type_args: missing (optional),
+                        },
+                    },
+                },
+            },
+            body: FunBody {
+                eq_token: EQ@244..246 "=" [] [Whitespace(" ")],
+                expr: IntLiteral {
+                    value_token: INT_LITERAL@246..247 "1" [] [],
+                },
+            },
+        },
+    ],
+    eof_token: EOF@247..248 "" [Newline("\n")] [],
+}
+```
+
+## CST
+
+```
+0: MODULE_ROOT@0..248
+  0: (empty)
+  1: (empty)
+  2: MODULE_ITEM_LIST@0..247
+    0: ADT_DECL@0..206
+      0: ATTRIBUTE_LIST@0..0
+      1: (empty)
+      2: DATA_KW@0..199 "data" [Comments("// What a data declar ..."), Newline("\n"), Comments("// list with no const ..."), Newline("\n"), Comments("// is."), Newline("\n"), Newline("\n")] [Whitespace(" ")]
+      3: NAME@199..204
+        0: IDENT@199..204 "Empty" [] []
+      4: ADT_FIELDS@204..206
+        0: L_PAREN@204..205 "(" [] []
+        1: ADT_FIELD_LIST@205..205
+        2: R_PAREN@205..206 ")" [] []
+      5: (empty)
+    1: ADT_DECL@206..224
+      0: ATTRIBUTE_LIST@206..206
+      1: (empty)
+      2: DATA_KW@206..213 "data" [Newline("\n"), Newline("\n")] [Whitespace(" ")]
+      3: NAME@213..221
+        0: IDENT@213..221 "Missing" [] [Whitespace(" ")]
+      4: (empty)
+      5: ADT_CONSTRUCTORS@221..224
+        0: EQ@221..223 "=" [] [Whitespace(" ")]
+        1: PIPE_BAR@223..224 "|" [] []
+        2: CONSTRUCTOR_LIST@224..224
+    2: FUN_DECL@224..247
+      0: ATTRIBUTE_LIST@224..224
+      1: (empty)
+      2: FUN_KW@224..230 "fun" [Newline("\n"), Newline("\n")] [Whitespace(" ")]
+      3: NAME@230..235
+        0: IDENT@230..235 "after" [] []
+      4: PARAMETERS@235..237
+        0: L_PAREN@235..236 "(" [] []
+        1: PARAMETER_LIST@236..236
+        2: R_PAREN@236..237 ")" [] []
+      5: FUN_RETURN_TYPE_ANNOTATION@237..244
+        0: COLON@237..239 ":" [] [Whitespace(" ")]
+        1: PATH_TYPE@239..244
+          0: PATH@239..244
+            0: (empty)
+            1: PATH_SEGMENT@239..244
+              0: NAME@239..244
+                0: IDENT@239..244 "Unit" [] [Whitespace(" ")]
+              1: (empty)
+      6: FUN_BODY@244..247
+        0: EQ@244..246 "=" [] [Whitespace(" ")]
+        1: INT_LITERAL@246..247
+          0: INT_LITERAL@246..247 "1" [] []
+  3: EOF@247..248 "" [Newline("\n")] []
+
+```
+
+## Diagnostics
+
+205..206: Expected a field but instead found ')'.
+    Detail Some(205..206): Expected a field here.
+226..229: Expected a constructor but instead found 'fun'.
+    Detail Some(226..229): Expected a constructor here.

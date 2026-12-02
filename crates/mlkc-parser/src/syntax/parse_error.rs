@@ -100,6 +100,16 @@ pub(crate) fn expected_expr(p: &MlkParser, range: TextRange) -> ParseDiagnostic 
     ParseDiagnostic::new_single_node("expression", range, p)
 }
 
+/// The parser expected a field of a data declaration.
+pub(crate) fn expected_field(p: &MlkParser, range: TextRange) -> ParseDiagnostic {
+    ParseDiagnostic::new_single_node("field", range, p)
+}
+
+/// The parser expected a constructor of a data declaration.
+pub(crate) fn expected_constructor(p: &MlkParser, range: TextRange) -> ParseDiagnostic {
+    ParseDiagnostic::new_single_node("constructor", range, p)
+}
+
 /// The parser expected a type.
 pub(crate) fn expected_type(p: &MlkParser, range: TextRange) -> ParseDiagnostic {
     ParseDiagnostic::new_single_node("type", range, p)

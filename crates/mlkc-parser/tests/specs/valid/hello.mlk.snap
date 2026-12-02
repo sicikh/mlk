@@ -47,6 +47,8 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@35..39 "Unit" [] [],
             },
+            fields: missing (optional),
+            constructors: missing (optional),
         },
         AdtDecl {
             attributes: AttributeList [
@@ -64,6 +66,8 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@57..60 "Int" [] [],
             },
+            fields: missing (optional),
+            constructors: missing (optional),
         },
         FunDecl {
             attributes: AttributeList [
@@ -237,6 +241,8 @@ ModuleRoot {
       2: DATA_KW@29..35 "data" [Newline("\n")] [Whitespace(" ")]
       3: NAME@35..39
         0: IDENT@35..39 "Unit" [] []
+      4: (empty)
+      5: (empty)
     1: ADT_DECL@39..60
       0: ATTRIBUTE_LIST@39..51
         0: ATTRIBUTE@39..51
@@ -249,6 +255,8 @@ ModuleRoot {
       2: DATA_KW@51..57 "data" [Newline("\n")] [Whitespace(" ")]
       3: NAME@57..60
         0: IDENT@57..60 "Int" [] []
+      4: (empty)
+      5: (empty)
     2: FUN_DECL@60..127
       0: ATTRIBUTE_LIST@60..92
         0: ATTRIBUTE@60..92

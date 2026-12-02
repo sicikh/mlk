@@ -10,6 +10,35 @@ use mlkc_rowan::AstNode;
     )
 )]
 use mlkc_syntax::{SyntaxElement, SyntaxNode, SyntaxToken, *};
+pub(crate) fn adt_constructors(
+    eq_token: SyntaxToken,
+    constructors: ConstructorList,
+) -> AdtConstructorsBuilder {
+    AdtConstructorsBuilder {
+        eq_token,
+        constructors,
+        bitwise_or_token: None,
+    }
+}
+pub(crate) struct AdtConstructorsBuilder {
+    eq_token: SyntaxToken,
+    constructors: ConstructorList,
+    bitwise_or_token: Option<SyntaxToken>,
+}
+impl AdtConstructorsBuilder {
+    pub(crate) fn with_bitwise_or_token(mut self, bitwise_or_token: SyntaxToken) -> Self {
+        self.bitwise_or_token = Some(bitwise_or_token);
+        self
+    }
+    pub(crate) fn build(self) -> AdtConstructors {
+        AdtConstructors::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::ADT_CONSTRUCTORS, [
+            Some(SyntaxElement::Token(self.eq_token)),
+            self.bitwise_or_token
+                .map(|token| SyntaxElement::Token(token)),
+            Some(SyntaxElement::Node(self.constructors.into_syntax())),
+        ]))
+    }
+}
 pub(crate) fn adt_decl(
     attributes: AttributeList,
     data_token: SyntaxToken,
@@ -20,6 +49,8 @@ pub(crate) fn adt_decl(
         data_token,
         name,
         visibility_token: None,
+        fields: None,
+        constructors: None,
     }
 }
 pub(crate) struct AdtDeclBuilder {
@@ -27,10 +58,20 @@ pub(crate) struct AdtDeclBuilder {
     data_token: SyntaxToken,
     name: Name,
     visibility_token: Option<SyntaxToken>,
+    fields: Option<AdtFields>,
+    constructors: Option<AdtConstructors>,
 }
 impl AdtDeclBuilder {
     pub(crate) fn with_visibility_token(mut self, visibility_token: SyntaxToken) -> Self {
         self.visibility_token = Some(visibility_token);
+        self
+    }
+    pub(crate) fn with_fields(mut self, fields: AdtFields) -> Self {
+        self.fields = Some(fields);
+        self
+    }
+    pub(crate) fn with_constructors(mut self, constructors: AdtConstructors) -> Self {
+        self.constructors = Some(constructors);
         self
     }
     pub(crate) fn build(self) -> AdtDecl {
@@ -40,8 +81,23 @@ impl AdtDeclBuilder {
                 .map(|token| SyntaxElement::Token(token)),
             Some(SyntaxElement::Token(self.data_token)),
             Some(SyntaxElement::Node(self.name.into_syntax())),
+            self.fields
+                .map(|token| SyntaxElement::Node(token.into_syntax())),
+            self.constructors
+                .map(|token| SyntaxElement::Node(token.into_syntax())),
         ]))
     }
+}
+pub(crate) fn adt_fields(
+    l_paren_token: SyntaxToken,
+    fields: AdtFieldList,
+    r_paren_token: SyntaxToken,
+) -> AdtFields {
+    AdtFields::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::ADT_FIELDS, [
+        Some(SyntaxElement::Token(l_paren_token)),
+        Some(SyntaxElement::Node(fields.into_syntax())),
+        Some(SyntaxElement::Token(r_paren_token)),
+    ]))
 }
 pub(crate) fn attribute(
     hash_token: SyntaxToken,
@@ -80,6 +136,26 @@ pub(crate) fn call_expr(
         Some(SyntaxElement::Node(arguments.into_syntax())),
         Some(SyntaxElement::Token(r_paren_token)),
     ]))
+}
+pub(crate) fn constructor(name: Name) -> ConstructorBuilder {
+    ConstructorBuilder { name, fields: None }
+}
+pub(crate) struct ConstructorBuilder {
+    name: Name,
+    fields: Option<AdtFields>,
+}
+impl ConstructorBuilder {
+    pub(crate) fn with_fields(mut self, fields: AdtFields) -> Self {
+        self.fields = Some(fields);
+        self
+    }
+    pub(crate) fn build(self) -> Constructor {
+        Constructor::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::CONSTRUCTOR, [
+            Some(SyntaxElement::Node(self.name.into_syntax())),
+            self.fields
+                .map(|token| SyntaxElement::Node(token.into_syntax())),
+        ]))
+    }
 }
 pub(crate) fn else_branch(else_token: SyntaxToken, expr: Expr) -> ElseBranch {
     ElseBranch::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::ELSE_BRANCH, [
@@ -333,6 +409,13 @@ pub(crate) fn name(value_token: SyntaxToken) -> Name {
         SyntaxElement::Token(value_token),
     )]))
 }
+pub(crate) fn named_field(name: Name, colon_token: SyntaxToken, ty: Type) -> NamedField {
+    NamedField::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::NAMED_FIELD, [
+        Some(SyntaxElement::Node(name.into_syntax())),
+        Some(SyntaxElement::Token(colon_token)),
+        Some(SyntaxElement::Node(ty.into_syntax())),
+    ]))
+}
 pub(crate) fn parameter(pat: Pat) -> ParameterBuilder {
     ParameterBuilder {
         pat,
@@ -450,6 +533,11 @@ pub(crate) fn pipe_expr(lhs: Expr, pipe_token: SyntaxToken, step: Expr) -> PipeE
 pub(crate) fn placeholder_expr(underscore_token: SyntaxToken) -> PlaceholderExpr {
     PlaceholderExpr::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::PLACEHOLDER_EXPR, [
         Some(SyntaxElement::Token(underscore_token)),
+    ]))
+}
+pub(crate) fn positional_field(ty: Type) -> PositionalField {
+    PositionalField::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::POSITIONAL_FIELD, [
+        Some(SyntaxElement::Node(ty.into_syntax())),
     ]))
 }
 pub(crate) fn project(project_token: SyntaxToken) -> Project {
@@ -606,6 +694,27 @@ pub(crate) fn wildcard_pat(underscore_token: SyntaxToken) -> WildcardPat {
         SyntaxElement::Token(underscore_token),
     )]))
 }
+pub(crate) fn adt_field_list<I, S>(items: I, separators: S) -> AdtFieldList
+where
+    I: IntoIterator<Item = AdtField>,
+    I::IntoIter: ExactSizeIterator,
+    S: IntoIterator<Item = SyntaxToken>,
+    S::IntoIter: ExactSizeIterator,
+{
+    let mut items = items.into_iter();
+    let mut separators = separators.into_iter();
+    let length = items.len() + separators.len();
+    AdtFieldList::unwrap_cast(SyntaxNode::new_detached(
+        SyntaxKind::ADT_FIELD_LIST,
+        (0..length).map(|index| {
+            if index % 2 == 0 {
+                Some(items.next()?.into_syntax().into())
+            } else {
+                Some(separators.next()?.into())
+            }
+        }),
+    ))
+}
 pub(crate) fn argument_list<I, S>(items: I, separators: S) -> ArgumentList
 where
     I: IntoIterator<Item = Expr>,
@@ -637,6 +746,27 @@ where
         items
             .into_iter()
             .map(|item| Some(item.into_syntax().into())),
+    ))
+}
+pub(crate) fn constructor_list<I, S>(items: I, separators: S) -> ConstructorList
+where
+    I: IntoIterator<Item = Constructor>,
+    I::IntoIter: ExactSizeIterator,
+    S: IntoIterator<Item = SyntaxToken>,
+    S::IntoIter: ExactSizeIterator,
+{
+    let mut items = items.into_iter();
+    let mut separators = separators.into_iter();
+    let length = items.len() + separators.len();
+    ConstructorList::unwrap_cast(SyntaxNode::new_detached(
+        SyntaxKind::CONSTRUCTOR_LIST,
+        (0..length).map(|index| {
+            if index % 2 == 0 {
+                Some(items.next()?.into_syntax().into())
+            } else {
+                Some(separators.next()?.into())
+            }
+        }),
     ))
 }
 pub(crate) fn if_arm_list<I>(items: I) -> IfArmList

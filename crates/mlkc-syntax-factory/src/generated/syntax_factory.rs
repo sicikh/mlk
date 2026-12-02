@@ -25,9 +25,42 @@ impl SyntaxFactoryTrait for SyntaxFactory {
         match kind {
             BOGUS | BOGUS_DECL | BOGUS_EXPR | BOGUS_PARAMETER | BOGUS_PAT | BOGUS_TYPE
             | BOGUS_USE_GROUP_ITEM => RawSyntaxNode::new(kind, children.into_iter().map(Some)),
+            ADT_CONSTRUCTORS => {
+                let mut elements = (&children).into_iter();
+                let mut slots: RawNodeSlots<3usize> = RawNodeSlots::default();
+                let mut current_element = elements.next();
+                if let Some(element) = &current_element
+                    && element.kind() == T ! [=]
+                {
+                    slots.mark_present();
+                    current_element = elements.next();
+                }
+                slots.next_slot();
+                if let Some(element) = &current_element
+                    && element.kind() == T ! [|]
+                {
+                    slots.mark_present();
+                    current_element = elements.next();
+                }
+                slots.next_slot();
+                if let Some(element) = &current_element
+                    && ConstructorList::can_cast(element.kind())
+                {
+                    slots.mark_present();
+                    current_element = elements.next();
+                }
+                slots.next_slot();
+                if current_element.is_some() {
+                    return RawSyntaxNode::new(
+                        ADT_CONSTRUCTORS.to_bogus(),
+                        children.into_iter().map(Some),
+                    );
+                }
+                slots.into_node(ADT_CONSTRUCTORS, children)
+            },
             ADT_DECL => {
                 let mut elements = (&children).into_iter();
-                let mut slots: RawNodeSlots<4usize> = RawNodeSlots::default();
+                let mut slots: RawNodeSlots<6usize> = RawNodeSlots::default();
                 let mut current_element = elements.next();
                 if let Some(element) = &current_element
                     && AttributeList::can_cast(element.kind())
@@ -57,10 +90,57 @@ impl SyntaxFactoryTrait for SyntaxFactory {
                     current_element = elements.next();
                 }
                 slots.next_slot();
+                if let Some(element) = &current_element
+                    && AdtFields::can_cast(element.kind())
+                {
+                    slots.mark_present();
+                    current_element = elements.next();
+                }
+                slots.next_slot();
+                if let Some(element) = &current_element
+                    && AdtConstructors::can_cast(element.kind())
+                {
+                    slots.mark_present();
+                    current_element = elements.next();
+                }
+                slots.next_slot();
                 if current_element.is_some() {
                     return RawSyntaxNode::new(ADT_DECL.to_bogus(), children.into_iter().map(Some));
                 }
                 slots.into_node(ADT_DECL, children)
+            },
+            ADT_FIELDS => {
+                let mut elements = (&children).into_iter();
+                let mut slots: RawNodeSlots<3usize> = RawNodeSlots::default();
+                let mut current_element = elements.next();
+                if let Some(element) = &current_element
+                    && element.kind() == T!['(']
+                {
+                    slots.mark_present();
+                    current_element = elements.next();
+                }
+                slots.next_slot();
+                if let Some(element) = &current_element
+                    && AdtFieldList::can_cast(element.kind())
+                {
+                    slots.mark_present();
+                    current_element = elements.next();
+                }
+                slots.next_slot();
+                if let Some(element) = &current_element
+                    && element.kind() == T![')']
+                {
+                    slots.mark_present();
+                    current_element = elements.next();
+                }
+                slots.next_slot();
+                if current_element.is_some() {
+                    return RawSyntaxNode::new(
+                        ADT_FIELDS.to_bogus(),
+                        children.into_iter().map(Some),
+                    );
+                }
+                slots.into_node(ADT_FIELDS, children)
             },
             ATTRIBUTE => {
                 let mut elements = (&children).into_iter();
@@ -204,6 +284,32 @@ impl SyntaxFactoryTrait for SyntaxFactory {
                     );
                 }
                 slots.into_node(CALL_EXPR, children)
+            },
+            CONSTRUCTOR => {
+                let mut elements = (&children).into_iter();
+                let mut slots: RawNodeSlots<2usize> = RawNodeSlots::default();
+                let mut current_element = elements.next();
+                if let Some(element) = &current_element
+                    && Name::can_cast(element.kind())
+                {
+                    slots.mark_present();
+                    current_element = elements.next();
+                }
+                slots.next_slot();
+                if let Some(element) = &current_element
+                    && AdtFields::can_cast(element.kind())
+                {
+                    slots.mark_present();
+                    current_element = elements.next();
+                }
+                slots.next_slot();
+                if current_element.is_some() {
+                    return RawSyntaxNode::new(
+                        CONSTRUCTOR.to_bogus(),
+                        children.into_iter().map(Some),
+                    );
+                }
+                slots.into_node(CONSTRUCTOR, children)
             },
             ELSE_BRANCH => {
                 let mut elements = (&children).into_iter();
@@ -750,6 +856,39 @@ impl SyntaxFactoryTrait for SyntaxFactory {
                 }
                 slots.into_node(NAME, children)
             },
+            NAMED_FIELD => {
+                let mut elements = (&children).into_iter();
+                let mut slots: RawNodeSlots<3usize> = RawNodeSlots::default();
+                let mut current_element = elements.next();
+                if let Some(element) = &current_element
+                    && Name::can_cast(element.kind())
+                {
+                    slots.mark_present();
+                    current_element = elements.next();
+                }
+                slots.next_slot();
+                if let Some(element) = &current_element
+                    && element.kind() == T ! [:]
+                {
+                    slots.mark_present();
+                    current_element = elements.next();
+                }
+                slots.next_slot();
+                if let Some(element) = &current_element
+                    && Type::can_cast(element.kind())
+                {
+                    slots.mark_present();
+                    current_element = elements.next();
+                }
+                slots.next_slot();
+                if current_element.is_some() {
+                    return RawSyntaxNode::new(
+                        NAMED_FIELD.to_bogus(),
+                        children.into_iter().map(Some),
+                    );
+                }
+                slots.into_node(NAMED_FIELD, children)
+            },
             PARAMETER => {
                 let mut elements = (&children).into_iter();
                 let mut slots: RawNodeSlots<2usize> = RawNodeSlots::default();
@@ -1006,6 +1145,25 @@ impl SyntaxFactoryTrait for SyntaxFactory {
                     );
                 }
                 slots.into_node(PLACEHOLDER_EXPR, children)
+            },
+            POSITIONAL_FIELD => {
+                let mut elements = (&children).into_iter();
+                let mut slots: RawNodeSlots<1usize> = RawNodeSlots::default();
+                let mut current_element = elements.next();
+                if let Some(element) = &current_element
+                    && Type::can_cast(element.kind())
+                {
+                    slots.mark_present();
+                    current_element = elements.next();
+                }
+                slots.next_slot();
+                if current_element.is_some() {
+                    return RawSyntaxNode::new(
+                        POSITIONAL_FIELD.to_bogus(),
+                        children.into_iter().map(Some),
+                    );
+                }
+                slots.into_node(POSITIONAL_FIELD, children)
             },
             PROJECT => {
                 let mut elements = (&children).into_iter();
@@ -1349,10 +1507,22 @@ impl SyntaxFactoryTrait for SyntaxFactory {
                 }
                 slots.into_node(WILDCARD_PAT, children)
             },
+            ADT_FIELD_LIST => {
+                Self::make_separated_list_syntax(kind, children, AdtField::can_cast, T ! [,], true)
+            },
             ARGUMENT_LIST => {
                 Self::make_separated_list_syntax(kind, children, Expr::can_cast, T ! [,], true)
             },
             ATTRIBUTE_LIST => Self::make_node_list_syntax(kind, children, Attribute::can_cast),
+            CONSTRUCTOR_LIST => {
+                Self::make_separated_list_syntax(
+                    kind,
+                    children,
+                    Constructor::can_cast,
+                    T ! [|],
+                    false,
+                )
+            },
             IF_ARM_LIST => Self::make_node_list_syntax(kind, children, IfArm::can_cast),
             LAMBDA_PARAMETER_LIST => {
                 Self::make_separated_list_syntax(

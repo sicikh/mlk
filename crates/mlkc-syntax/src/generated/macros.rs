@@ -17,8 +17,16 @@ macro_rules! map_syntax_node {
         match $node {
             node => {
                 match $crate::SyntaxNode::kind(&node) {
+                    $crate::SyntaxKind::ADT_CONSTRUCTORS => {
+                        let $pattern = unsafe { $crate::AdtConstructors::new_unchecked(node) };
+                        $body
+                    },
                     $crate::SyntaxKind::ADT_DECL => {
                         let $pattern = unsafe { $crate::AdtDecl::new_unchecked(node) };
+                        $body
+                    },
+                    $crate::SyntaxKind::ADT_FIELDS => {
+                        let $pattern = unsafe { $crate::AdtFields::new_unchecked(node) };
                         $body
                     },
                     $crate::SyntaxKind::ATTRIBUTE => {
@@ -35,6 +43,10 @@ macro_rules! map_syntax_node {
                     },
                     $crate::SyntaxKind::CALL_EXPR => {
                         let $pattern = unsafe { $crate::CallExpr::new_unchecked(node) };
+                        $body
+                    },
+                    $crate::SyntaxKind::CONSTRUCTOR => {
+                        let $pattern = unsafe { $crate::Constructor::new_unchecked(node) };
                         $body
                     },
                     $crate::SyntaxKind::ELSE_BRANCH => {
@@ -102,6 +114,10 @@ macro_rules! map_syntax_node {
                         let $pattern = unsafe { $crate::Name::new_unchecked(node) };
                         $body
                     },
+                    $crate::SyntaxKind::NAMED_FIELD => {
+                        let $pattern = unsafe { $crate::NamedField::new_unchecked(node) };
+                        $body
+                    },
                     $crate::SyntaxKind::PARAMETER => {
                         let $pattern = unsafe { $crate::Parameter::new_unchecked(node) };
                         $body
@@ -140,6 +156,10 @@ macro_rules! map_syntax_node {
                     },
                     $crate::SyntaxKind::PLACEHOLDER_EXPR => {
                         let $pattern = unsafe { $crate::PlaceholderExpr::new_unchecked(node) };
+                        $body
+                    },
+                    $crate::SyntaxKind::POSITIONAL_FIELD => {
+                        let $pattern = unsafe { $crate::PositionalField::new_unchecked(node) };
                         $body
                     },
                     $crate::SyntaxKind::PROJECT => {
@@ -218,12 +238,20 @@ macro_rules! map_syntax_node {
                         let $pattern = unsafe { $crate::BogusUseGroupItem::new_unchecked(node) };
                         $body
                     },
+                    $crate::SyntaxKind::ADT_FIELD_LIST => {
+                        let $pattern = unsafe { $crate::AdtFieldList::new_unchecked(node) };
+                        $body
+                    },
                     $crate::SyntaxKind::ARGUMENT_LIST => {
                         let $pattern = unsafe { $crate::ArgumentList::new_unchecked(node) };
                         $body
                     },
                     $crate::SyntaxKind::ATTRIBUTE_LIST => {
                         let $pattern = unsafe { $crate::AttributeList::new_unchecked(node) };
+                        $body
+                    },
+                    $crate::SyntaxKind::CONSTRUCTOR_LIST => {
+                        let $pattern = unsafe { $crate::ConstructorList::new_unchecked(node) };
                         $body
                     },
                     $crate::SyntaxKind::IF_ARM_LIST => {

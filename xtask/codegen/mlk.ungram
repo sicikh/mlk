@@ -120,6 +120,35 @@ AdtDecl =
     visibility: 'pub'?
     'data'
     name: Name
+    fields: AdtFields?
+    constructors: AdtConstructors?
+
+AdtFields =
+    '(' fields: AdtFieldList ')'
+
+AdtFieldList = (AdtField (',' AdtField)* ','?)
+
+AdtField =
+    NamedField
+    | PositionalField
+
+NamedField =
+    name: Name
+    ':'
+    ty: Type
+
+PositionalField = ty: Type
+
+AdtConstructors =
+    '='
+    '|'?
+    constructors: ConstructorList
+
+ConstructorList = (Constructor ('|' Constructor)*)
+
+Constructor =
+    name: Name
+    fields: AdtFields?
 
 FunDecl =
     attributes: AttributeList

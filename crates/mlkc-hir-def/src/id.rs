@@ -275,6 +275,98 @@ impl From<ModuleConstId> for ModuleDefWithBodyId {
     }
 }
 
+/// The name of a type pattern, which is generated for a data type rather than declared.
+///
+/// A type pattern has no name of its own: its identity is the data type it views, and its
+/// name is the name of the type. It is not a value and not a constructor ([ADR-0035],
+/// [ADR-0038]).
+///
+/// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+/// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct TypePatternLoc {
+    /// The data type the pattern views.
+    pub data: EntityLoc<AdtLoc>,
+}
+
+/// A constructor of a data type.
+///
+/// The name is the constructor's own name and is stable across a reordering of the
+/// constructors; renaming the constructor changes it ([ADR-0038]).
+///
+/// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct ConstructorLoc {
+    /// The data type the constructor belongs to.
+    pub data: EntityLoc<AdtLoc>,
+    /// The name the constructor is declared under.
+    pub name: Name,
+    /// Which constructor of this name this is, counted from the start of the declaration.
+    ///
+    /// Zero unless the name is duplicated, which is an error that still has to be nameable.
+    pub disambiguator: u32,
+}
+
+impl ConstructorLoc {
+    /// The name of the first constructor of `data` written under `name`.
+    pub fn new(data: EntityLoc<AdtLoc>, name: Name) -> Self {
+        Self {
+            data,
+            name,
+            disambiguator: 0,
+        }
+    }
+}
+
+/// A selector of a total label of a data type: `T::label`.
+///
+/// A selector is a value of the data type's namespace, generated for a label the header does
+/// not declare, and identified by the data type and the label ([ADR-0035], [ADR-0038]).
+///
+/// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+/// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct SelectorLoc {
+    /// The data type the label belongs to.
+    pub data: EntityLoc<AdtLoc>,
+    /// The label the selector reads.
+    pub label: Name,
+}
+
+/// A field of a data type, as the identity of the declaration it is.
+///
+/// A header field is declared once at the data level, and an own field belongs to one
+/// constructor: a named own field is identified by its label, and a positional one by its
+/// position ([ADR-0038]).
+///
+/// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum FieldLoc {
+    /// A header field, declared once for the data type.
+    Header {
+        /// The data type that declares the field.
+        data: EntityLoc<AdtLoc>,
+        /// The label the field is declared under.
+        label: Name,
+    },
+    /// A field of one constructor's own list.
+    Own {
+        /// The constructor that declares the field.
+        constructor: ConstructorLoc,
+        /// The field inside the constructor.
+        field: OwnFieldLoc,
+    },
+}
+
+/// The identity of an own field inside its constructor.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum OwnFieldLoc {
+    /// A field declared under a label.
+    Named(Name),
+    /// A field declared by its position in the constructor's own list.
+    Positional(u32),
+}
+
 /// The id of a function declared inside one body.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct LocalFunctionId(pub(crate) Idx<LocalFunctionData>);

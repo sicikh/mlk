@@ -114,9 +114,10 @@ pub use crate::{
     closure::{Closure, Read},
     def_map::{LocalEntry, LocalScope, LocalTarget, ModuleScope, Namespace, PerNs, ProjectDefMap},
     id::{
-        AdtLoc, BodyEntityLoc, BodyLoc, ConstLoc, EntityLoc, FunctionLoc, ImplLoc, ItemKind,
-        ItemLoc, ItemLocData, ItemLocLike, LocalConstId, LocalDefId, LocalFunctionId, ModuleDefId,
-        ModuleDefWithBodyId, ModuleId, UseLoc, WrongKind,
+        AdtLoc, BodyEntityLoc, BodyLoc, ConstLoc, ConstructorLoc, EntityLoc, FieldLoc, FunctionLoc,
+        ImplLoc, ItemKind, ItemLoc, ItemLocData, ItemLocLike, LocalConstId, LocalDefId,
+        LocalFunctionId, ModuleDefId, ModuleDefWithBodyId, ModuleId, OwnFieldLoc, SelectorLoc,
+        TypePatternLoc, UseLoc, WrongKind,
     },
     interface::{Export, Interface},
     item_data::{

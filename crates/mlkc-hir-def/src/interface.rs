@@ -11,11 +11,12 @@ use mlkc_stdx::FxIndexMap;
 
 use crate::{
     def_map::Namespace,
-    id::{EntityLoc, ItemLocLike},
-    item_data::{EntityData, Visibility},
+    id::{AdtLoc, EntityLoc, ItemLoc, ItemLocLike},
+    item_data::{AdtData, EntityData, FieldData, Visibility},
     item_tree::ItemTree,
     name::Name,
     path::PlainPathId,
+    type_ref::TypeRef,
 };
 
 /// What a module shows to the modules that name it.
@@ -34,6 +35,8 @@ pub struct Interface {
     path: PlainPathId,
     /// The names the module exports, in the order it declares them.
     exports: FxIndexMap<Name, Export>,
+    /// What each exported data type shows of its constructors and labels.
+    datas: FxIndexMap<EntityLoc<AdtLoc>, DataInterface>,
 }
 
 /// What one exported name of a module denotes to the modules that read it.
@@ -70,6 +73,140 @@ impl Export {
     }
 }
 
+/// What a data type shows of itself to the modules that read it.
+///
+/// It holds names and flags, never a type or a body: the public constructors in declaration
+/// order, the header fields, the public total labels, and whether the type is open or exposes
+/// a type pattern ([ADR-0035], [ADR-0038]). A private constructor's own name and a field that
+/// only a private constructor declares are not in it.
+///
+/// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+/// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DataInterface {
+    /// The public constructors, in the order they are declared.
+    constructors: Vec<Name>,
+    /// The header fields, in the order they are declared.
+    header_fields: Vec<Name>,
+    /// The public total labels: the header fields and the labels every constructor declares
+    /// with one type, in the order the header declares them and then the order the first
+    /// constructor declares the rest.
+    total_labels: Vec<Name>,
+    /// Whether the data type exposes the generated type pattern.
+    type_pattern: bool,
+    /// Whether the data type is open outside its module.
+    open: bool,
+}
+
+impl DataInterface {
+    /// What the data type shows, read from its declaration.
+    fn of(data: &AdtData) -> Self {
+        let constructors: Vec<Name> = data
+            .constructors
+            .iter()
+            .filter(|constructor| constructor.visibility.is_public())
+            .map(|constructor| constructor.name.clone())
+            .collect();
+        let header_fields = labels(&data.fields);
+
+        // A repeated label is total when every constructor declares it with one type; only
+        // a closed type exposes one, since an open type has alternatives a client cannot see.
+        let mut total_labels = header_fields.clone();
+
+        if !data.open && !data.constructors.is_empty() {
+            let mut repeated: Option<Vec<Name>> = None;
+
+            for constructor in &data.constructors {
+                let own = labels(&constructor.fields);
+                repeated = Some(match repeated {
+                    None => own,
+                    Some(labels) => {
+                        labels
+                            .into_iter()
+                            .filter(|label| own.contains(label))
+                            .collect()
+                    },
+                });
+            }
+
+            for label in repeated.unwrap_or_default() {
+                if !total_labels.contains(&label) && field_types_agree(&data.constructors, &label) {
+                    total_labels.push(label);
+                }
+            }
+        }
+
+        Self {
+            constructors,
+            header_fields,
+            total_labels,
+            type_pattern: data.type_pattern,
+            open: data.open,
+        }
+    }
+
+    /// The public constructors, in the order they are declared.
+    pub fn constructors(&self) -> &[Name] {
+        &self.constructors
+    }
+
+    /// The header fields, in the order they are declared.
+    pub fn header_fields(&self) -> &[Name] {
+        &self.header_fields
+    }
+
+    /// The public total labels, header fields first.
+    pub fn total_labels(&self) -> &[Name] {
+        &self.total_labels
+    }
+
+    /// Whether the data type exposes the generated type pattern.
+    pub fn has_type_pattern(&self) -> bool {
+        self.type_pattern
+    }
+
+    /// Whether the data type is open outside its module.
+    pub fn is_open(&self) -> bool {
+        self.open
+    }
+}
+
+/// The names of the fields that declare one, in the order they are written.
+fn labels(fields: &[FieldData]) -> Vec<Name> {
+    fields
+        .iter()
+        .filter_map(|field| field.label.clone())
+        .collect()
+}
+
+/// Whether every constructor declares `label`, and every declaration writes the same type.
+///
+/// Comparing the written types is conservative: two types that normalize to one but are
+/// written differently are not known to agree here, and a label they agree on is not listed as
+/// total by the interface. Listing one that is not total would be the unsound direction, and
+/// this is the sound one.
+fn field_types_agree(constructors: &[crate::item_data::ConstructorData], label: &Name) -> bool {
+    let mut types: Option<&TypeRef> = None;
+
+    for constructor in constructors {
+        let Some(field) = constructor
+            .fields
+            .iter()
+            .find(|field| field.label.as_ref() == Some(label))
+        else {
+            return false;
+        };
+
+        match types {
+            None => types = Some(&field.ty),
+            Some(ty) if ty == &field.ty => {},
+            Some(_) => return false,
+        }
+    }
+
+    types.is_some()
+}
+
 impl Interface {
     /// The interface of a module: what its item tree shows.
     ///
@@ -78,6 +215,7 @@ impl Interface {
     /// The first declaration of a name wins, as it does in the scope of the module.
     pub fn of(tree: &ItemTree) -> Self {
         let mut exports: FxIndexMap<Name, Export> = FxIndexMap::default();
+        let mut datas: FxIndexMap<EntityLoc<AdtLoc>, DataInterface> = FxIndexMap::default();
 
         for (item, id) in tree.entities() {
             let Some(name) = item.name() else {
@@ -100,6 +238,27 @@ impl Interface {
                         export.reexport = Some(data.path.clone());
                     }
                 },
+                EntityData::Adt(data) => {
+                    let entity = EntityLoc {
+                        module: tree.module(),
+                        item: item.clone(),
+                    };
+
+                    // A data type is a name of the type namespace; a primary constructor is
+                    // also a value name, which the interface will record when the nested
+                    // constructor namespaces are read.
+                    export.ty.get_or_insert_with(|| entity.clone());
+
+                    if let ItemLoc::Adt(adt) = item {
+                        datas.insert(
+                            EntityLoc {
+                                module: tree.module(),
+                                item: adt.clone(),
+                            },
+                            DataInterface::of(data),
+                        );
+                    }
+                },
                 data => {
                     let entity = EntityLoc {
                         module: tree.module(),
@@ -120,6 +279,7 @@ impl Interface {
         Self {
             path: tree.path(),
             exports,
+            datas,
         }
     }
 
@@ -131,6 +291,11 @@ impl Interface {
     /// What an exported name denotes, if the module exports one.
     pub fn export(&self, name: &Name) -> Option<&Export> {
         self.exports.get(name)
+    }
+
+    /// What an exported data type shows of its constructors and labels.
+    pub fn data(&self, data: &EntityLoc<AdtLoc>) -> Option<&DataInterface> {
+        self.datas.get(data)
     }
 
     /// The names the module exports, in the order it declares them.
@@ -155,10 +320,13 @@ mod tests {
 
     use super::{EntityData, Interface, ItemLocLike, Name, Visibility};
     use crate::{
-        id::{ItemKind, ItemLoc, ModuleId},
-        item_data::{AdtData, Attributes, FunctionData, Signature, UseData},
-        item_tree::{ItemSyntaxLoc, ItemTreeBuilder},
-        path::{PathRoot, PlainPath, PlainPathId},
+        id::{AdtLoc, ItemKind, ItemLoc, ModuleId},
+        item_data::{
+            AdtData, Attributes, ConstructorData, FieldData, FunctionData, Signature, UseData,
+        },
+        item_tree::{ItemSyntaxLoc, ItemTree, ItemTreeBuilder},
+        path::{PathAnchor, PathData, PathRoot, PlainPath, PlainPathId},
+        type_ref::TypeRef,
     };
 
     fn module() -> ModuleId {
@@ -189,6 +357,56 @@ mod tests {
             alias: None,
             visibility,
         })
+    }
+
+    /// A field of a data type or of a constructor, written with a type name.
+    fn field(label: &str, ty: &str) -> FieldData {
+        FieldData {
+            label: Some(Name::new(label)),
+            ty: TypeRef::Path(PathData::ident(Name::new(ty), PathAnchor::Unresolved)),
+        }
+    }
+
+    /// One constructor of a data type.
+    fn constructor(name: &str, visibility: Visibility, fields: Vec<FieldData>) -> ConstructorData {
+        ConstructorData {
+            name: Name::new(name),
+            visibility,
+            fields,
+            primary: false,
+        }
+    }
+
+    /// A data type with its constructors, header fields, and flags.
+    fn data(
+        visibility: Visibility,
+        fields: Vec<FieldData>,
+        constructors: Vec<ConstructorData>,
+        type_pattern: bool,
+        open: bool,
+    ) -> EntityData {
+        EntityData::Adt(AdtData {
+            attributes: Attributes::default(),
+            visibility,
+            parameters: Vec::new(),
+            fields,
+            constructors,
+            open,
+            type_pattern,
+        })
+    }
+
+    /// The name of a data type the tree declares.
+    fn data_loc(tree: &ItemTree, name: &str) -> crate::id::EntityLoc<AdtLoc> {
+        tree.entities()
+            .find(|(item, _)| item.name() == Some(&Name::new(name)))
+            .map(|(item, _)| {
+                crate::id::EntityLoc {
+                    module: tree.module(),
+                    item: AdtLoc::try_from(item.clone()).expect("a data type"),
+                }
+            })
+            .expect("the data type to be declared")
     }
 
     #[test]
@@ -284,5 +502,114 @@ mod tests {
             export.value.as_ref().map(|loc| loc.item.kind()),
             Some(ItemKind::Function)
         );
+    }
+
+    #[test]
+    fn a_data_interface_shows_the_public_constructors_and_the_type_pattern() {
+        let mut builder = builder();
+        builder.declare(
+            Some(Name::new("Email")),
+            data(
+                Visibility::Public,
+                vec![field("value", "String")],
+                vec![constructor("MkEmail", Visibility::Private, Vec::new())],
+                true,
+                false,
+            ),
+            ItemSyntaxLoc::root().child(0),
+        );
+        builder.declare(
+            Some(Name::new("Opened")),
+            data(
+                Visibility::Public,
+                vec![field("value", "String")],
+                vec![
+                    constructor("First", Visibility::Private, Vec::new()),
+                    constructor("Second", Visibility::Public, Vec::new()),
+                ],
+                false,
+                true,
+            ),
+            ItemSyntaxLoc::root().child(1),
+        );
+
+        let tree = builder.finish();
+        let interface = Interface::of(&tree);
+
+        // A single private constructor of a cased type is covered by the type pattern, so the
+        // constructor's own name is not shown and the pattern is.
+        let email = interface
+            .data(&data_loc(&tree, "Email"))
+            .expect("`Email` to show its data");
+        assert!(email.constructors().is_empty());
+        assert_eq!(email.header_fields(), [Name::new("value")]);
+        assert_eq!(email.total_labels(), [Name::new("value")]);
+        assert!(email.has_type_pattern());
+        assert!(!email.is_open());
+
+        // A private alternative in a multi-constructor type is not shown, and the type is open.
+        let opened = interface
+            .data(&data_loc(&tree, "Opened"))
+            .expect("`Opened` to show its data");
+        assert_eq!(opened.constructors(), [Name::new("Second")]);
+        assert!(opened.is_open());
+        assert!(!opened.has_type_pattern());
+    }
+
+    #[test]
+    fn a_repeated_label_is_total_when_every_constructor_declares_it_with_one_type() {
+        let mut builder = builder();
+        builder.declare(
+            Some(Name::new("Animal")),
+            data(
+                Visibility::Public,
+                Vec::new(),
+                vec![
+                    constructor("Dog", Visibility::Public, vec![
+                        field("name", "String"),
+                        field("age", "Int"),
+                    ]),
+                    constructor("Cat", Visibility::Public, vec![
+                        field("name", "String"),
+                        field("lives", "Int"),
+                    ]),
+                ],
+                false,
+                false,
+            ),
+            ItemSyntaxLoc::root().child(0),
+        );
+        builder.declare(
+            Some(Name::new("Value")),
+            data(
+                Visibility::Public,
+                Vec::new(),
+                vec![
+                    constructor("IntValue", Visibility::Public, vec![field("value", "Int")]),
+                    constructor("TextValue", Visibility::Public, vec![field(
+                        "value", "String",
+                    )]),
+                ],
+                false,
+                false,
+            ),
+            ItemSyntaxLoc::root().child(1),
+        );
+
+        let tree = builder.finish();
+        let interface = Interface::of(&tree);
+
+        // `name` is declared by every constructor with one type, and `age` and `lives` are only
+        // declared once each.
+        let animal = interface
+            .data(&data_loc(&tree, "Animal"))
+            .expect("`Animal` to show its data");
+        assert_eq!(animal.total_labels(), [Name::new("name")]);
+
+        // `value` is declared by both constructors with two types, so it is not total.
+        let value = interface
+            .data(&data_loc(&tree, "Value"))
+            .expect("`Value` to show its data");
+        assert!(value.total_labels().is_empty());
     }
 }

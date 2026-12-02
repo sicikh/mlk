@@ -26,7 +26,7 @@ use crate::{
     body::{Body, Expr, ExprId, Literal, Pat, PatId},
     def_map::{ModuleScope, PerNs, ProjectDefMap},
     id::{BodyEntityLoc, EntityLoc, ItemLoc, LocalConstId, LocalFunctionId, ModuleId},
-    item_data::{Attributes, EntityData, ModuleAttributes, Signature, Visibility},
+    item_data::{Attributes, EntityData, FieldData, ModuleAttributes, Signature, Visibility},
     item_tree::{Entity, ItemTree},
     name::Name,
     path::{PathAnchor, PathData, PathId, PathSegmentData},
@@ -700,6 +700,15 @@ fn field_node(text: impl fmt::Display) -> Node {
     Node::line(text, NodeKind::Field)
 }
 
+/// The label a field line is written under: the name of a named field, and the position of a
+/// positional one.
+fn field_label(prefix: &str, field: &FieldData, index: usize) -> String {
+    match &field.label {
+        Some(label) => format!("{prefix} {label}"),
+        None => format!("{prefix} #{index}"),
+    }
+}
+
 /// The lines of the data of one entity.
 fn entity_data_lines(data: &EntityData, module: ModuleId, item: &ItemLoc) -> Vec<Node> {
     let mut lines = Vec::new();
@@ -710,7 +719,53 @@ fn entity_data_lines(data: &EntityData, module: ModuleId, item: &ItemLoc) -> Vec
             lines.push(visibility_line(data.visibility));
             lines.extend(signature_lines(&data.signature, module, Some(item)));
         },
-        EntityData::Adt(data) => lines.push(visibility_line(data.visibility)),
+        EntityData::Adt(data) => {
+            lines.push(visibility_line(data.visibility));
+
+            for (index, field) in data.fields.iter().enumerate() {
+                lines.push(type_line(
+                    &field_label("header", field, index),
+                    Some(&field.ty),
+                    None,
+                    module,
+                ));
+            }
+
+            for constructor in &data.constructors {
+                let mut marks = Vec::new();
+                if constructor.primary {
+                    marks.push("primary");
+                }
+                if !constructor.visibility.is_public() {
+                    marks.push("private");
+                }
+                let marks = if marks.is_empty() {
+                    String::new()
+                } else {
+                    format!(" ({})", marks.join(", "))
+                };
+                lines.push(field_node(format!(
+                    "constructor: {}{marks}",
+                    constructor.name,
+                )));
+
+                for (index, field) in constructor.fields.iter().enumerate() {
+                    lines.push(type_line(
+                        &field_label("field", field, index),
+                        Some(&field.ty),
+                        None,
+                        module,
+                    ));
+                }
+            }
+
+            if data.type_pattern {
+                lines.push(field_node("type-pattern"));
+            }
+            if data.open {
+                lines.push(field_node("open"));
+            }
+        },
         EntityData::Const(data) => {
             lines.push(visibility_line(data.visibility));
             if let Some(ty) = &data.ty {
@@ -1227,6 +1282,7 @@ mod tests {
             EntityData::Adt(AdtData {
                 attributes: Attributes::default(),
                 visibility: Visibility::Public,
+                ..AdtData::default()
             }),
             ItemSyntaxLoc::root().child(0),
         );
@@ -1281,6 +1337,7 @@ ITEM TREE
                     entry: false,
                 },
                 visibility: Visibility::Public,
+                ..AdtData::default()
             }),
             ItemSyntaxLoc::root().child(0),
         );
@@ -1523,6 +1580,7 @@ consts
             EntityData::Adt(AdtData {
                 attributes: Attributes::default(),
                 visibility: Visibility::Public,
+                ..AdtData::default()
             }),
             ItemSyntaxLoc::root().child(0),
         );

@@ -199,6 +199,16 @@ spec_tests! {
     // A `local` declares a type and an import: they are the items of a module, and the language
     // does not hold them inside a body yet.
     local_item_not_read: "invalid/local_item_not_read.mlk",
+
+    // The fields and constructors a data declaration declares: the header fields, the own
+    // fields of each constructor, the generated primary constructor of a short form, and the
+    // flags the visibility of the constructors gives the type.
+    data: "valid/data.mlk",
+
+    // What a data declaration says that the language does not allow: a repeated label, a
+    // repeated constructor name, an own field that repeats a header label, a positional field
+    // where a name belongs, and a constructor whose name is not cased.
+    broken_data: "invalid/data.mlk",
 }
 
 /// A fixture without a test is a snapshot nobody looks at.

@@ -51,6 +51,54 @@ pub enum LoweringError {
         /// The name the parameters share.
         name: Name,
     },
+    /// A data type declares one constructor name twice.
+    DuplicateConstructorName {
+        /// The data type.
+        data: Name,
+        /// The name the second constructor is written with.
+        name: Name,
+    },
+    /// A constructor or a data type declares one field label twice.
+    DuplicateFieldLabel {
+        /// The data type.
+        data: Name,
+        /// The constructor that declares the second field, or `None` for a header field.
+        constructor: Option<Name>,
+        /// The label the second field is declared under.
+        name: Name,
+    },
+    /// A constructor's own field repeats a label the header of the data type declares.
+    ConstructorFieldRepeatsHeader {
+        /// The data type whose header declares the label.
+        data: Name,
+        /// The constructor whose field repeats it.
+        constructor: Name,
+        /// The label the constructor repeats.
+        name: Name,
+    },
+    /// A field is positional where the language requires a name.
+    ///
+    /// Only a constructor with no header and exactly one own field may write it positionally;
+    /// a header field, and every field of a constructor with two or more full fields, names
+    /// itself.
+    PositionalFieldWithoutAName {
+        /// The data type.
+        data: Name,
+        /// The constructor that declares the field, or `None` for a header field.
+        constructor: Option<Name>,
+    },
+    /// A constructor begins with a letter that is not uppercase.
+    ///
+    /// A constructor begins with an uppercase letter and a binding does not, which is what
+    /// tells the two apart where both are written as a name ([ADR-0035]).
+    ///
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+    ConstructorNotCased {
+        /// The data type the constructor belongs to.
+        data: Name,
+        /// The name the constructor is written with.
+        name: Name,
+    },
     /// A string literal holds an escape the language has no meaning for.
     ///
     /// What an escape the language does know is a character it stands for, and one it does
@@ -253,6 +301,66 @@ impl LoweringError {
                  body cannot tell the two apart",
                 )
             },
+            Self::DuplicateConstructorName { data, name } => {
+                format!(
+                    "`{data:?}` declares the constructor `{name:?}` more than once, and a \
+                 value cannot tell the two apart",
+                )
+            },
+            Self::DuplicateFieldLabel {
+                data,
+                constructor,
+                name,
+            } => {
+                match constructor {
+                    Some(constructor) => {
+                        format!(
+                            "`{constructor:?}` declares the field `{name:?}` of `{data:?}` more than \
+                     once, and a named pattern cannot tell the two apart",
+                        )
+                    },
+                    None => {
+                        format!(
+                            "the header of `{data:?}` declares the field `{name:?}` more than once, \
+                     and a field read cannot tell the two apart",
+                        )
+                    },
+                }
+            },
+            Self::ConstructorFieldRepeatsHeader {
+                data,
+                constructor,
+                name,
+            } => {
+                format!(
+                    "`{constructor:?}` declares the field `{name:?}`, which the header of \
+                 `{data:?}` declares already: a constructor's own field may not repeat a \
+                 header label",
+                )
+            },
+            Self::PositionalFieldWithoutAName { data, constructor } => {
+                match constructor {
+                    Some(constructor) => {
+                        format!(
+                            "`{constructor:?}` of `{data:?}` writes a field positionally, and only a \
+                     constructor with no header and exactly one own field may do so",
+                        )
+                    },
+                    None => {
+                        format!(
+                            "the header of `{data:?}` writes a field positionally, and a header field \
+                     names itself",
+                        )
+                    },
+                }
+            },
+            Self::ConstructorNotCased { data, name } => {
+                format!(
+                    "the constructor `{name:?}` of `{data:?}` begins with a letter that is not \
+                     uppercase, and a constructor begins with an uppercase letter while a \
+                     binding does not",
+                )
+            },
             Self::UnknownEscape { escape } => {
                 format!("the language has no escape `{escape}`")
             },
@@ -424,6 +532,11 @@ impl DiagKind for LoweringError {
             Self::LocalFunctionVisibility { .. } => "21",
             Self::LocalFunctionReadsOuterBinding { .. } => "22",
             Self::LocalItemNotRead { .. } => "23",
+            Self::DuplicateConstructorName { .. } => "24",
+            Self::DuplicateFieldLabel { .. } => "25",
+            Self::ConstructorFieldRepeatsHeader { .. } => "26",
+            Self::PositionalFieldWithoutAName { .. } => "27",
+            Self::ConstructorNotCased { .. } => "28",
         }
     }
 }

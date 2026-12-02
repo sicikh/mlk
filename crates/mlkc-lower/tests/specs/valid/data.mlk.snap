@@ -1,0 +1,114 @@
+---
+source: crates/mlkc-lower/tests/spec_test.rs
+expression: snapshot
+---
+## Input
+
+```mlk
+// The four forms of a data declaration, and what the lowering reads of them: the fields of
+// a data type and of a constructor, the generated primary constructor of a short form, and
+// the flags the visibility of the constructors gives the type.
+
+pub data Person(name: String, age: Int)
+
+pub data Expr = Var(String) | Bin(lhs: Expr, op: String, rhs: Expr)
+
+pub data Animal(name: String) = Dog(age: Int) | Cat(lives: Int)
+
+pub data Void
+
+data Color = Red | Green | Blue
+
+// A single positional field of a short form is the one field the language writes without a
+// name.
+pub data Wrapper(Int)
+
+// One private constructor of a cased public type: the type exposes a type pattern, and the
+// header field stays public.
+pub data Email(value: String) = private MkEmail
+
+// A private alternative of a multi-constructor type: the type is open, and the interface
+// lists only the public constructor.
+pub data Opened(value: String) = private First | Second
+
+```
+
+## Item Tree
+
+```
+MODULE #0 project::data
+
+ITEM TREE
+  data Person  @2.0
+    visibility: public
+    constructor: Person (primary)
+    field name: String -> use String
+    field age: Int -> use Int
+  data Expr  @2.1
+    visibility: public
+    constructor: Var
+    field #0: String -> use String
+    constructor: Bin
+    field lhs: Expr -> data Expr
+    field op: String -> use String
+    field rhs: Expr -> data Expr
+  data Animal  @2.2
+    visibility: public
+    header name: String -> use String
+    constructor: Dog
+    field age: Int -> use Int
+    constructor: Cat
+    field lives: Int -> use Int
+  data Void  @2.3
+    visibility: public
+  data Color  @2.4
+    visibility: private
+    constructor: Red (private)
+    constructor: Green (private)
+    constructor: Blue (private)
+  data Wrapper  @2.5
+    visibility: public
+    constructor: Wrapper (primary)
+    field #0: Int -> use Int
+  data Email  @2.6
+    visibility: public
+    header value: String -> use String
+    constructor: MkEmail (private)
+    type-pattern
+  data Opened  @2.7
+    visibility: public
+    header value: String -> use String
+    constructor: First (private)
+    constructor: Second
+    open
+  use Int  prelude
+    path: std::prelude::Int
+    visibility: private
+  use Unit  prelude
+    path: std::prelude::Unit
+    visibility: private
+  use String  prelude
+    path: std::prelude::String
+    visibility: private
+  use Bool  prelude
+    path: std::prelude::Bool
+    visibility: private
+  use print-int  prelude
+    path: std::prelude::print-int
+    visibility: private
+  use print-bool  prelude
+    path: std::prelude::print-bool
+    visibility: private
+```
+
+## Bodies
+
+No bodies.
+
+## Lowering Diagnostics
+
+No diagnostics.
+
+## Parse Diagnostics
+
+No diagnostics.

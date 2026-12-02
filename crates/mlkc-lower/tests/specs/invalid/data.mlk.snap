@@ -1,0 +1,108 @@
+---
+source: crates/mlkc-lower/tests/spec_test.rs
+expression: snapshot
+---
+## Input
+
+```mlk
+// What a data declaration says that the language does not allow: a repeated label, a repeated
+// constructor name, an own field that repeats a header label, a positional field where the
+// language requires a name, and a constructor whose name is not cased.
+
+data RepeatedHeader(a: Int, a: String)
+
+data RepeatedConstructor = A | A
+
+data RepeatsTheHeader(a: Int) = C(a: Bool)
+
+data TwoPositional = C(Int, String)
+
+data PositionalUnderAHeader(a: Int) = C(Int)
+
+data PositionalHeader(Int) = C
+
+data NotCased = c
+
+data lower(Int)
+
+```
+
+## Item Tree
+
+```
+MODULE #0 project::data
+
+ITEM TREE
+  data RepeatedHeader  @2.0
+    visibility: private
+    constructor: RepeatedHeader (primary, private)
+    field a: Int -> use Int
+    field a: String -> use String
+  data RepeatedConstructor  @2.1
+    visibility: private
+    constructor: A (private)
+    constructor: A (private)
+  data RepeatsTheHeader  @2.2
+    visibility: private
+    header a: Int -> use Int
+    constructor: C (private)
+    field a: Bool -> use Bool
+  data TwoPositional  @2.3
+    visibility: private
+    constructor: C (private)
+    field #0: Int -> use Int
+    field #1: String -> use String
+  data PositionalUnderAHeader  @2.4
+    visibility: private
+    header a: Int -> use Int
+    constructor: C (private)
+    field #0: Int -> use Int
+  data PositionalHeader  @2.5
+    visibility: private
+    header #0: Int -> use Int
+    constructor: C (private)
+  data NotCased  @2.6
+    visibility: private
+    constructor: c (private)
+  data lower  @2.7
+    visibility: private
+    constructor: lower (primary, private)
+    field #0: Int -> use Int
+  use Int  prelude
+    path: std::prelude::Int
+    visibility: private
+  use Unit  prelude
+    path: std::prelude::Unit
+    visibility: private
+  use String  prelude
+    path: std::prelude::String
+    visibility: private
+  use Bool  prelude
+    path: std::prelude::Bool
+    visibility: private
+  use print-int  prelude
+    path: std::prelude::print-int
+    visibility: private
+  use print-bool  prelude
+    path: std::prelude::print-bool
+    visibility: private
+```
+
+## Bodies
+
+No bodies.
+
+## Lowering Diagnostics
+
+288..297: `RepeatedHeader` declares the field `a` of `RepeatedHeader` more than once, and a named pattern cannot tell the two apart
+331..332: `RepeatedConstructor` declares the constructor `A` more than once, and a value cannot tell the two apart
+368..375: `C` declares the field `a`, which the header of `RepeatsTheHeader` declares already: a constructor's own field may not repeat a header label
+399..400: `C` of `TwoPositional` writes a field positionally, and only a constructor with no header and exactly one own field may do so
+453..454: `C` of `PositionalUnderAHeader` writes a field positionally, and only a constructor with no header and exactly one own field may do so
+483..486: the header of `PositionalHeader` writes a field positionally, and a header field names itself
+509..510: the constructor `c` of `NotCased` begins with a letter that is not uppercase, and a constructor begins with an uppercase letter while a binding does not
+517..522: the constructor `lower` of `lower` begins with a letter that is not uppercase, and a constructor begins with an uppercase letter while a binding does not
+
+## Parse Diagnostics
+
+No diagnostics.

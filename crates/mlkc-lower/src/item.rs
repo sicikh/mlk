@@ -1,14 +1,16 @@
 //! The surface of one module: the items it declares, and the bodies they own.
 
 use mlkc_hir_def::{
-    AdtData, AdtLoc, Attributes, BodyEntityLoc, EntityData, EntityLoc, FunctionData, FunctionLoc,
-    ItemLoc, ItemSyntaxLoc, ItemTree, ItemTreeBuilder, LocalTarget, ModuleAttributes, ModuleId,
-    Name, PathRoot, PlainPath, PlainPathId, Prelude, ProjectId, UseData, UseLoc, Visibility,
+    AdtData, AdtLoc, Attributes, BodyEntityLoc, ConstructorData, EntityData, EntityLoc, FieldData,
+    FunctionData, FunctionLoc, ItemLoc, ItemSyntaxLoc, ItemTree, ItemTreeBuilder, LocalTarget,
+    ModuleAttributes, ModuleId, Name, PathRoot, PlainPath, PlainPathId, Prelude, ProjectId,
+    UseData, UseLoc, Visibility,
 };
-use mlkc_rowan::AstNode;
+use mlkc_rowan::{AstNode, AstSeparatedList};
+use mlkc_span::Span;
 use mlkc_syntax::{
-    AdtDecl, AttributeList, FunDecl, ModuleItem, ModuleRoot, SyntaxNode, UseDecl, UseGroupItem,
-    UseTree,
+    AdtDecl, AdtField, AdtFields, AttributeList, Constructor as ConstructorSyntax, FunDecl,
+    ModuleItem, ModuleRoot, SyntaxNode, UseDecl, UseGroupItem, UseTree,
 };
 use mlkc_vfs::{FileId, RelPath};
 
@@ -16,7 +18,34 @@ use crate::{
     BodyDecl, LoweredModule, LoweringDiag, LoweringError, decl, path,
     path::WrittenName,
     syntax::{self, item_position, syntax_at},
+    ty,
 };
+
+/// One field of a data type as the lowering reads it, with where it is written.
+struct LoweredField {
+    data: FieldData,
+    span: Span,
+    positional: bool,
+}
+
+/// One constructor of a data type as the lowering reads it, with where its name is written.
+struct LoweredConstructor {
+    name: Name,
+    name_span: Span,
+    visibility: Visibility,
+    fields: Vec<LoweredField>,
+}
+
+/// Whether a name begins with an uppercase letter.
+///
+/// A constructor begins with an uppercase letter and a binding does not, which is what tells
+/// the two apart where both are written as a name. A name the case convention calls caseless
+/// --- one whose first letter has no case --- is not cased ([ADR-0035]).
+///
+/// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+fn is_cased(name: &Name) -> bool {
+    name.as_str().chars().next().is_some_and(char::is_uppercase)
+}
 
 /// Lowers the items of `root` into the item tree of `module`.
 ///
@@ -511,21 +540,100 @@ impl ItemLowering<'_> {
     }
 
     /// Declares one data type.
+    ///
+    /// A field list written after the name is a header when constructors follow it, and the
+    /// fields of a short-form constructor when none does. The constructors after the `=` are
+    /// the alternatives of the type, and a short-form declaration has one constructor named
+    /// after the type.
+    ///
+    /// The flags of the data type are read from what is declared: a public type with exactly
+    /// one private constructor whose name is cased exposes a type pattern, and one whose private
+    /// constructors the public surface does not cover is open ([ADR-0035]).
+    ///
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
     fn adt(&mut self, decl: &AdtDecl, position: ItemSyntaxLoc) {
         let attributes = self.attributes(&decl.attributes());
         let visibility = decl::visibility(decl.visibility_token());
+        let data_name = syntax::name(decl.name());
+
+        let header = if decl.constructors().is_some() {
+            decl.fields()
+                .map_or_else(Vec::new, |fields| self.adt_fields(&fields))
+        } else {
+            Vec::new()
+        };
+
+        let mut constructors = Vec::new();
+
+        match decl.constructors() {
+            Some(alternatives) => {
+                for constructor in alternatives
+                    .constructors()
+                    .iter()
+                    .filter_map(|ctor| ctor.ok())
+                {
+                    constructors.push(self.adt_constructor(&constructor, visibility));
+                }
+            },
+            // A short form has one constructor named after the type, and its fields are the
+            // ones written after the name.
+            None => {
+                if let Some(fields) = decl.fields() {
+                    let fields = self.adt_fields(&fields);
+                    constructors.push(LoweredConstructor {
+                        name: data_name.clone(),
+                        name_span: self.name_span(decl.name(), decl.syntax()),
+                        visibility,
+                        fields,
+                    });
+                }
+            },
+        }
+
+        self.repeated_constructor_names(&data_name, &constructors);
+        self.cased_constructors(&data_name, &constructors);
+        self.header_fields(&data_name, &header);
+
+        let header_labels: Vec<Name> = header
+            .iter()
+            .filter_map(|field| field.data.label.clone())
+            .collect();
+
+        for constructor in &constructors {
+            self.constructor_fields(&data_name, constructor, &header_labels, header.is_empty());
+        }
+
+        let any_private = constructors
+            .iter()
+            .any(|constructor| !constructor.visibility.is_public());
+        let sole_private = constructors.len() == 1 && any_private;
+        let type_pattern = visibility.is_public() && sole_private && is_cased(&data_name);
+        let open = visibility.is_public() && any_private && !type_pattern;
 
         let data = EntityData::Adt(AdtData {
             attributes,
             visibility,
+            fields: header.into_iter().map(|field| field.data).collect(),
+            constructors: constructors
+                .into_iter()
+                .map(|constructor| {
+                    ConstructorData {
+                        primary: constructor.name == data_name,
+                        name: constructor.name,
+                        visibility: constructor.visibility,
+                        fields: constructor
+                            .fields
+                            .into_iter()
+                            .map(|field| field.data)
+                            .collect(),
+                    }
+                })
+                .collect(),
+            open,
+            type_pattern,
         });
 
-        let loc = self.entity(
-            decl.syntax(),
-            position,
-            Some(syntax::name(decl.name())),
-            data,
-        );
+        let loc = self.entity(decl.syntax(), position, Some(data_name), data);
         let adt = AdtLoc::try_from(loc.item).expect("a data type is a data type");
 
         // An entry point is a function, and a data type is not where a program begins.
@@ -541,6 +649,205 @@ impl ItemLowering<'_> {
         if attributes.external {
             let error = LoweringError::ExternAdt { adt };
             let diagnostic = LoweringDiag::new(error, syntax::span(self.file, decl.syntax()));
+
+            self.diagnostics.push(diagnostic);
+        }
+    }
+
+    /// Lowers one constructor of a data type.
+    fn adt_constructor(
+        &mut self,
+        constructor: &ConstructorSyntax,
+        data_visibility: Visibility,
+    ) -> LoweredConstructor {
+        let name = syntax::name(constructor.name());
+        let visibility = if constructor.visibility_token().is_some() {
+            Visibility::Private
+        } else {
+            data_visibility
+        };
+        let fields = constructor
+            .fields()
+            .map_or_else(Vec::new, |fields| self.adt_fields(&fields));
+
+        LoweredConstructor {
+            name,
+            name_span: self.name_span(constructor.name(), constructor.syntax()),
+            visibility,
+            fields,
+        }
+    }
+
+    /// Lowers the fields of a data type or of a constructor.
+    fn adt_fields(&mut self, fields: &AdtFields) -> Vec<LoweredField> {
+        fields
+            .fields()
+            .iter()
+            .filter_map(|field| field.ok())
+            .map(|field| {
+                let (label, ty, node, positional) = match &field {
+                    AdtField::NamedField(named) => {
+                        (
+                            Some(syntax::name(named.name())),
+                            named.ty().ok(),
+                            named.syntax().clone(),
+                            false,
+                        )
+                    },
+                    AdtField::PositionalField(positional) => {
+                        (
+                            None,
+                            positional.ty().ok(),
+                            positional.syntax().clone(),
+                            true,
+                        )
+                    },
+                };
+
+                LoweredField {
+                    data: FieldData {
+                        label,
+                        ty: ty::type_ref(ty, self.file, &mut self.diagnostics),
+                    },
+                    span: syntax::span(self.file, &node),
+                    positional,
+                }
+            })
+            .collect()
+    }
+
+    /// The span a name is written at, or the declaration it is read from when it is missing.
+    fn name_span(
+        &self,
+        name: mlkc_rowan::SyntaxResult<mlkc_syntax::Name>,
+        fallback: &SyntaxNode,
+    ) -> Span {
+        match name.ok() {
+            Some(name) => syntax::span(self.file, name.syntax()),
+            None => syntax::span(self.file, fallback),
+        }
+    }
+
+    /// Reports a constructor name another constructor of the same type is written with.
+    fn repeated_constructor_names(&mut self, data: &Name, constructors: &[LoweredConstructor]) {
+        let mut seen: Vec<Name> = Vec::new();
+
+        for constructor in constructors {
+            if !seen.contains(&constructor.name) {
+                seen.push(constructor.name.clone());
+                continue;
+            }
+
+            let error = LoweringError::DuplicateConstructorName {
+                data: data.clone(),
+                name: constructor.name.clone(),
+            };
+            let diagnostic = LoweringDiag::new(error, constructor.name_span);
+
+            self.diagnostics.push(diagnostic);
+        }
+    }
+
+    /// Reports a constructor whose name does not begin with an uppercase letter.
+    fn cased_constructors(&mut self, data: &Name, constructors: &[LoweredConstructor]) {
+        for constructor in constructors {
+            if is_cased(&constructor.name) {
+                continue;
+            }
+
+            let error = LoweringError::ConstructorNotCased {
+                data: data.clone(),
+                name: constructor.name.clone(),
+            };
+            let diagnostic = LoweringDiag::new(error, constructor.name_span);
+
+            self.diagnostics.push(diagnostic);
+        }
+    }
+
+    /// Reports a header that repeats a label or writes a field positionally.
+    fn header_fields(&mut self, data: &Name, header: &[LoweredField]) {
+        let mut seen: Vec<Name> = Vec::new();
+
+        for field in header {
+            if field.positional {
+                let error = LoweringError::PositionalFieldWithoutAName {
+                    data: data.clone(),
+                    constructor: None,
+                };
+                let diagnostic = LoweringDiag::new(error, field.span);
+
+                self.diagnostics.push(diagnostic);
+                continue;
+            }
+
+            let Some(label) = &field.data.label else {
+                continue;
+            };
+
+            if !seen.contains(label) {
+                seen.push(label.clone());
+                continue;
+            }
+
+            let error = LoweringError::DuplicateFieldLabel {
+                data: data.clone(),
+                constructor: None,
+                name: label.clone(),
+            };
+            let diagnostic = LoweringDiag::new(error, field.span);
+
+            self.diagnostics.push(diagnostic);
+        }
+    }
+
+    /// Reports what is wrong with the own fields of one constructor: a repeated label, a label
+    /// the header declares, and a positional field where the full field list requires names.
+    fn constructor_fields(
+        &mut self,
+        data: &Name,
+        constructor: &LoweredConstructor,
+        header_labels: &[Name],
+        header_is_empty: bool,
+    ) {
+        let mut seen: Vec<Name> = Vec::new();
+
+        for field in &constructor.fields {
+            if let Some(label) = &field.data.label {
+                if seen.contains(label) {
+                    let error = LoweringError::DuplicateFieldLabel {
+                        data: data.clone(),
+                        constructor: Some(constructor.name.clone()),
+                        name: label.clone(),
+                    };
+                    let diagnostic = LoweringDiag::new(error, field.span);
+
+                    self.diagnostics.push(diagnostic);
+                } else {
+                    seen.push(label.clone());
+                }
+
+                if header_labels.contains(label) {
+                    let error = LoweringError::ConstructorFieldRepeatsHeader {
+                        data: data.clone(),
+                        constructor: constructor.name.clone(),
+                        name: label.clone(),
+                    };
+                    let diagnostic = LoweringDiag::new(error, field.span);
+
+                    self.diagnostics.push(diagnostic);
+                }
+            }
+        }
+
+        let positional = constructor.fields.iter().any(|field| field.positional);
+
+        if positional && (!header_is_empty || constructor.fields.len() != 1) {
+            let error = LoweringError::PositionalFieldWithoutAName {
+                data: data.clone(),
+                constructor: Some(constructor.name.clone()),
+            };
+            let diagnostic = LoweringDiag::new(error, constructor.name_span);
 
             self.diagnostics.push(diagnostic);
         }

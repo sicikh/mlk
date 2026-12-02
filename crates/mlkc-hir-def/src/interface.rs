@@ -179,6 +179,7 @@ mod tests {
         EntityData::Adt(AdtData {
             attributes: Attributes::default(),
             visibility,
+            ..AdtData::default()
         })
     }
 

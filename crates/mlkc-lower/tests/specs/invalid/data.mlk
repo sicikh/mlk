@@ -1,0 +1,19 @@
+// What a data declaration says that the language does not allow: a repeated label, a repeated
+// constructor name, an own field that repeats a header label, a positional field where the
+// language requires a name, and a constructor whose name is not cased.
+
+data RepeatedHeader(a: Int, a: String)
+
+data RepeatedConstructor = A | A
+
+data RepeatsTheHeader(a: Int) = C(a: Bool)
+
+data TwoPositional = C(Int, String)
+
+data PositionalUnderAHeader(a: Int) = C(Int)
+
+data PositionalHeader(Int) = C
+
+data NotCased = c
+
+data lower(Int)

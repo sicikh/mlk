@@ -119,8 +119,8 @@ pub use crate::{
     },
     interface::{Export, Interface},
     item_data::{
-        AdtData, Attributes, ConstData, EntityData, FunctionData, ImplData, ModuleAttributes,
-        ParamData, Signature, UseData, Visibility,
+        AdtData, Attributes, ConstData, ConstructorData, EntityData, FieldData, FunctionData,
+        ImplData, ModuleAttributes, ParamData, Signature, UseData, Visibility,
     },
     item_tree::{Declared, Entity, ItemSyntaxLoc, ItemTree, ItemTreeBuilder, ModuleEntity},
     module_index::ModuleIndex,

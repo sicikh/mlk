@@ -158,6 +158,7 @@ mod tests {
             EntityData::Adt(AdtData {
                 attributes: Attributes::default(),
                 visibility: Visibility::Public,
+                ..AdtData::default()
             }),
             ItemSyntaxLoc::root().child(0),
         );

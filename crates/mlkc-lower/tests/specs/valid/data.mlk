@@ -1,0 +1,25 @@
+// The four forms of a data declaration, and what the lowering reads of them: the fields of
+// a data type and of a constructor, the generated primary constructor of a short form, and
+// the flags the visibility of the constructors gives the type.
+
+pub data Person(name: String, age: Int)
+
+pub data Expr = Var(String) | Bin(lhs: Expr, op: String, rhs: Expr)
+
+pub data Animal(name: String) = Dog(age: Int) | Cat(lives: Int)
+
+pub data Void
+
+data Color = Red | Green | Blue
+
+// A single positional field of a short form is the one field the language writes without a
+// name.
+pub data Wrapper(Int)
+
+// One private constructor of a cased public type: the type exposes a type pattern, and the
+// header field stays public.
+pub data Email(value: String) = private MkEmail
+
+// A private alternative of a multi-constructor type: the type is open, and the interface
+// lists only the public constructor.
+pub data Opened(value: String) = private First | Second

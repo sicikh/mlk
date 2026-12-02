@@ -202,13 +202,61 @@ pub struct FunctionData {
     pub signature: Signature,
 }
 
-/// What a data type is to everything that is not its declaration.
+/// One field of a data type or of a constructor.
+///
+/// A field is named when it declares a label, and positional when it does not. A positional
+/// field is reachable only by a pattern; a named field is also a label, total or not, and its
+/// selector is a value of the data type when the label is total.
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FieldData {
+    /// The label the field is declared under; `None` when it is positional.
+    pub label: Option<Name>,
+    /// The type as written.
+    pub ty: TypeRef,
+}
+
+/// One constructor of a data type: its name, how far it is visible, and its own fields.
+///
+/// The fields are the ones written in the constructor's parentheses. The full fields of the
+/// constructor are the header fields of the data type followed by these, which is the arity
+/// a caller constructs and matches it by ([ADR-0035]).
+///
+/// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConstructorData {
+    /// The name of the constructor.
+    pub name: Name,
+    /// How far the constructor is visible, which is never wider than its data type.
+    pub visibility: Visibility,
+    /// The fields written in the constructor's own parentheses, in order.
+    pub fields: Vec<FieldData>,
+    /// Whether the constructor is the primary one: the one whose name is the type's name,
+    /// and the one that is also a value name of the module.
+    pub primary: bool,
+}
+
+/// What a data type is to everything that is not its declaration.
+///
+/// A data type is a list of header fields and a list of constructors in the order they are
+/// written. A short-form declaration has one generated primary constructor and no header
+/// fields; a header-form declaration has both. The full fields of a constructor are the
+/// header fields followed by the constructor's own fields.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct AdtData {
     /// What the declaration says about itself.
     pub attributes: Attributes,
     /// How far the data type is visible.
     pub visibility: Visibility,
+    /// The header fields, in the order they are written.
+    pub fields: Vec<FieldData>,
+    /// The constructors, in the order they are written.
+    pub constructors: Vec<ConstructorData>,
+    /// Whether the type is open outside its module: it has a private constructor that the
+    /// public surface does not cover, so a match on it outside the module needs a wildcard.
+    pub open: bool,
+    /// Whether the type exposes the generated type pattern `T(...)`: it is public, has exactly
+    /// one constructor, that constructor is private, and the type's name is cased.
+    pub type_pattern: bool,
 }
 
 /// What a module-level constant is.
@@ -278,6 +326,16 @@ impl EntityData {
     pub(crate) fn resolve(&mut self, scope: &LocalScope) {
         match self {
             Self::Function(data) => data.signature.resolve(scope),
+            Self::Adt(data) => {
+                for field in &mut data.fields {
+                    field.ty.resolve(scope);
+                }
+                for constructor in &mut data.constructors {
+                    for field in &mut constructor.fields {
+                        field.ty.resolve(scope);
+                    }
+                }
+            },
             Self::Const(data) => {
                 if let Some(ty) = &mut data.ty {
                     ty.resolve(scope);
@@ -293,7 +351,7 @@ impl EntityData {
             },
             // A data type writes no type of its own yet, and an import names its target by a
             // path, not by the HIR's own resolution.
-            Self::Adt(_) | Self::Use(_) => {},
+            Self::Use(_) => {},
         }
     }
 }

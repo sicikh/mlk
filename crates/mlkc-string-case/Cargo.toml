@@ -8,6 +8,9 @@ repository.workspace = true
 license.workspace = true
 publish = false
 
+[features]
+mlkc-rowan = ["dep:mlkc-rowan"]
+
 [[bench]]
 harness = false
 name = "case_insensitive_search"
@@ -18,9 +21,6 @@ mlkc-rowan = { workspace = true, optional = true }
 
 [dev-dependencies]
 divan = { package = "codspeed-divan-compat", version = "=5.0.2" }
-
-[features]
-mlkc-rowan = ["dep:mlkc-rowan"]
 
 [lints]
 workspace = true

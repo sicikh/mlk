@@ -19,8 +19,6 @@ publish = false
 [package.metadata]
 cargo-fuzz = true
 
-[workspace]
-
 # The targets are binaries, and not tests: the suite of the root workspace does not run them,
 # and a release build keeps the debug information a crash report is read through.
 [[bin]]
@@ -54,6 +52,8 @@ path = "../crates/mlkc-syntax"
 
 [dependencies.mlkc-vfs]
 path = "../crates/mlkc-vfs"
+
+[workspace]
 
 [profile.release]
 debug = 1

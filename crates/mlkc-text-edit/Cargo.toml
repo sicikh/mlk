@@ -7,13 +7,13 @@ repository.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+serde = ["dep:serde", "mlkc-text-size/serde"]
+
 [dependencies]
 mlkc-text-size = { workspace = true }
 serde = { workspace = true, features = ["derive"], optional = true }
 similar = { workspace = true, features = ["unicode"] }
-
-[features]
-serde = ["dep:serde", "mlkc-text-size/serde"]
 
 [lints]
 workspace = true

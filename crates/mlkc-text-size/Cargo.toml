@@ -7,6 +7,9 @@ repository.workspace = true
 license.workspace = true
 publish.workspace = true
 
+[features]
+serde = ["dep:serde"]
+
 [[test]]
 name = "serde"
 path = "tests/serde.rs"
@@ -18,9 +21,6 @@ serde = { workspace = true, optional = true }
 [dev-dependencies]
 serde_test = { workspace = true }
 static_assertions = { workspace = true }
-
-[features]
-serde = ["dep:serde"]
 
 [lints]
 workspace = true

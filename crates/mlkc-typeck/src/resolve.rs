@@ -16,9 +16,9 @@
 //! [ADR-0016]: ../../docs/adr/0016-inter-module-resolution.md
 
 use mlkc_hir_def::{
-    AdtLoc, ConstructorLoc, EntityLoc, Interface, ItemLocLike, ItemTree, LocalTarget, ModuleId,
-    Name, Namespace, PathAnchor, PathData, PatternMember, ProjectId, Resolution, ResolveError,
-    SelectorLoc, Target, TypePatternLoc, TypeRef, ValueMember, Walk,
+    AdtLoc, ConstructorLoc, EntityLoc, Interface, ItemLocLike, ItemTree, Kind, LocalTarget,
+    ModuleId, Name, Namespace, PathAnchor, PathData, PatternMember, ProjectId, Resolution,
+    ResolveError, SelectorLoc, Target, TypePatternLoc, TypeRef, ValueMember, Walk,
 };
 use mlkc_hir_ty::{CheckDeps, DataTypes, Ty};
 
@@ -73,7 +73,32 @@ impl<'a> PathResolver<'a> {
     }
 
     /// The type a written type denotes.
+    ///
+    /// The type must be of kind `Type` and every application in it is checked: a type written
+    /// by a signature or by a body is a value type ([ADR-0034]).
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
     pub(crate) fn type_of(&mut self, ty: &TypeRef) -> ResolvedType {
+        self.type_of_in(ty, &[])
+    }
+
+    /// The type a written type denotes, with the kinds of the parameters it may name.
+    ///
+    /// `kinds` is the kind of every parameter of the entity the type is written in, in the order
+    /// the parameters are declared. A data type resolves its fields with its own parameters; a
+    /// body, whose type has no parameters, passes none ([ADR-0034]).
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    pub(crate) fn type_of_in(&mut self, ty: &TypeRef, kinds: &[Kind]) -> ResolvedType {
+        let (resolved, mut errors) = self.syntax_of(ty);
+
+        self.expect_kind(&resolved, &Kind::Type, kinds, &mut errors);
+
+        (resolved, errors)
+    }
+
+    /// The type a written type denotes, before its kinds are checked.
+    fn syntax_of(&mut self, ty: &TypeRef) -> ResolvedType {
         match ty {
             // A mistake is the parser's and the lowering's to report; the type of it is the
             // error type, which absorbs whatever it meets. `_` is a type to infer, and a
@@ -85,12 +110,12 @@ impl<'a> PathResolver<'a> {
                 let mut resolved = Vec::with_capacity(params.len());
 
                 for param in params {
-                    let (ty, mut found) = self.type_of(param);
+                    let (ty, mut found) = self.syntax_of(param);
                     resolved.push(ty);
                     errors.append(&mut found);
                 }
 
-                let (ret, mut found) = self.type_of(ret);
+                let (ret, mut found) = self.syntax_of(ret);
                 errors.append(&mut found);
 
                 (
@@ -118,28 +143,25 @@ impl<'a> PathResolver<'a> {
 
     /// The arguments a path is applied to, resolved as types.
     ///
-    /// The language has no generics yet, so a path with arguments is reported; the arguments are
-    /// resolved all the same, so that a mistake inside one is reported as the mistake it is.
+    /// The arguments are resolved all the same as a type, so that a mistake inside one is
+    /// reported as the mistake it is. What an argument list means is the caller's to decide: a
+    /// type applies its constructor to them, and a value or a pattern has no application yet.
     pub(crate) fn arguments_of(&mut self, path: &PathData) -> (Vec<Ty>, Vec<TypeError>) {
         let mut args = Vec::new();
         let mut errors = Vec::new();
 
         for arg in &path.root_args {
-            let (ty, mut found) = self.type_of(arg);
+            let (ty, mut found) = self.syntax_of(arg);
             args.push(ty);
             errors.append(&mut found);
         }
 
         for segment in &path.segments {
             for arg in &segment.args {
-                let (ty, mut found) = self.type_of(arg);
+                let (ty, mut found) = self.syntax_of(arg);
                 args.push(ty);
                 errors.append(&mut found);
             }
-        }
-
-        if !args.is_empty() {
-            errors.push(TypeError::TypeArguments { name: path.name() });
         }
 
         (args, errors)
@@ -152,7 +174,12 @@ impl<'a> PathResolver<'a> {
     /// after a data type is a constructor or a selector of a total label; a name written after
     /// any other entity is a name of a member, which the language does not have.
     pub(crate) fn value_member(&mut self, path: &PathData) -> ResolvedValue {
-        let (_, mut errors) = self.arguments_of(path);
+        let (args, mut errors) = self.arguments_of(path);
+
+        if !args.is_empty() {
+            errors.push(TypeError::TypeArguments { name: path.name() });
+        }
+
         let has_members = !path.segments.is_empty();
         let namespace = if has_members {
             Namespace::Ty
@@ -199,7 +226,12 @@ impl<'a> PathResolver<'a> {
     /// A bare cased name, or a name written after a data type, is a constructor; the name of a
     /// data type whose single constructor is private is the type pattern.
     pub(crate) fn pattern_member(&mut self, path: &PathData) -> ResolvedPattern {
-        let (_, mut errors) = self.arguments_of(path);
+        let (args, mut errors) = self.arguments_of(path);
+
+        if !args.is_empty() {
+            errors.push(TypeError::TypeArguments { name: path.name() });
+        }
+
         let has_members = !path.segments.is_empty();
         let (root, members, mut found) = self.root_of(path, Namespace::Ty);
         errors.append(&mut found);
@@ -597,9 +629,16 @@ impl<'a> PathResolver<'a> {
     fn type_of_path(&mut self, path: &PathData) -> ResolvedType {
         let (args, mut errors) = self.arguments_of(path);
 
-        // A type variable of the entity is a type, and it is not a name any module holds.
+        // A type variable of the entity is a type, and it is not a name any module holds. An
+        // applied one is the application of it, and its kind says whether the arguments fit.
         if let PathAnchor::TypeVar(var) = &path.anchor {
-            return (Ty::Param(var.clone()), errors);
+            let ty = if args.is_empty() {
+                Ty::Param(var.clone())
+            } else {
+                Ty::app(Ty::Param(var.clone()), args)
+            };
+
+            return (ty, errors);
         }
 
         let (entity, mut found) = self.entity_of(path, Namespace::Ty);
@@ -623,6 +662,139 @@ impl<'a> PathResolver<'a> {
                 (Ty::Error, errors)
             },
         }
+    }
+
+    /// The kind of a resolved type, checking every application in it.
+    ///
+    /// Kind checking is bottom-up: a constructor of an arrow kind takes an argument of the
+    /// kinds its arrows name, and anything else is an error at the node that wrote it ([ADR-0034]).
+    /// The error type is accepted at every kind and carries no error of its own.
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    fn kind_of(&self, ty: &Ty, params: &[Kind], errors: &mut Vec<TypeError>) -> Kind {
+        match ty {
+            Ty::Error => Kind::Type,
+            // A parameter of the entity being resolved is the variable the lowerer anchored it
+            // to; its kind is the one the declaration wrote.
+            Ty::Param(var) => {
+                params
+                    .get(var.index as usize)
+                    .cloned()
+                    .unwrap_or(Kind::Type)
+            },
+            Ty::Fn { params: tys, ret } => {
+                for ty in tys {
+                    self.expect_kind(ty, &Kind::Type, params, errors);
+                }
+
+                self.expect_kind(ret, &Kind::Type, params, errors);
+
+                Kind::Type
+            },
+            Ty::Adt { adt, args } => {
+                let Some(kinds) = self.data_kinds(adt) else {
+                    return Kind::Type;
+                };
+
+                if args.is_empty() {
+                    return kinds
+                        .into_iter()
+                        .rev()
+                        .fold(Kind::Type, |result, kind| Kind::arrow(kind, result));
+                }
+
+                if args.len() != kinds.len() {
+                    errors.push(TypeError::TypeArity {
+                        ty: Ty::Adt {
+                            adt: adt.clone(),
+                            args: Vec::new(),
+                        },
+                        expected: kinds.len(),
+                        found: args.len(),
+                    });
+                }
+
+                for (arg, expected) in args.iter().zip(&kinds) {
+                    self.expect_kind(arg, expected, params, errors);
+                }
+
+                Kind::Type
+            },
+            Ty::App { fun, args } => {
+                let kind = self.kind_of(fun, params, errors);
+                let Some((expected, _)) = kind.as_arrow() else {
+                    errors.push(TypeError::NotATypeConstructor {
+                        ty: (**fun).clone(),
+                    });
+
+                    return Kind::Type;
+                };
+
+                let expected = expected.clone();
+                let arity = kind.arity();
+
+                if args.len() != arity {
+                    errors.push(TypeError::TypeArity {
+                        ty: (**fun).clone(),
+                        expected: arity,
+                        found: args.len(),
+                    });
+
+                    return Kind::Type;
+                }
+
+                let mut expected = expected;
+                for arg in args {
+                    self.expect_kind(arg, &expected, params, errors);
+
+                    let Kind::Arrow(_, to) = expected else {
+                        break;
+                    };
+
+                    expected = *to;
+                }
+
+                Kind::Type
+            },
+        }
+    }
+
+    /// Checks that a type has a kind, reporting the kind it has where it does not.
+    fn expect_kind(&self, ty: &Ty, expected: &Kind, params: &[Kind], errors: &mut Vec<TypeError>) {
+        if ty.is_error() {
+            return;
+        }
+
+        let found = self.kind_of(ty, params, errors);
+
+        if &found != expected {
+            errors.push(TypeError::KindMismatch {
+                expected: expected.clone(),
+                found,
+            });
+        }
+    }
+
+    /// The kinds of the parameters of a data type, in the order it declares them.
+    ///
+    /// A data type of the module being resolved is read from its own declaration, which the
+    /// surface of the module does not hold yet; one of another module is read from the surface
+    /// the stage was given ([ADR-0038]).
+    ///
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    fn data_kinds(&self, adt: &EntityLoc<AdtLoc>) -> Option<Vec<Kind>> {
+        if adt.module == self.module {
+            return adt.item.data_in(self.tree).map(|data| {
+                data.parameters
+                    .iter()
+                    .map(|parameter| parameter.kind.clone())
+                    .collect()
+            });
+        }
+
+        self.interface_of(adt)?
+            .data(adt)
+            .map(|data| data.parameters().to_vec())
     }
 }
 

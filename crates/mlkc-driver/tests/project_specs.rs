@@ -95,6 +95,12 @@ project_specs! {
     // across modules, an open type that needs a wildcard, and the type pattern of a private
     // constructor the client cannot name.
     data_modules: "data-modules",
+
+    // What type arguments are worth: a data type applied to its arguments, a parameter of an
+    // arrow kind applied to another constructor, and a field of that kind ([ADR-0034]).
+    //
+    // [adr-0034]: ../../docs/adr/0034-canonical-type-language.md
+    generics: "generics",
 }
 
 /// A project of the corpus without a test is a snapshot nobody looks at.

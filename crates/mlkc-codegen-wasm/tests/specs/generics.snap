@@ -1,0 +1,90 @@
+---
+source: crates/mlkc-codegen-wasm/tests/wasm_specs.rs
+expression: snapshot
+---
+```wat
+(module $app::main
+  (type (;0;) (func (param (ref i31)) (result (ref i31))))
+  (type (;1;) (func (param eqref) (result (ref i31))))
+  (type (;2;) (func (param eqref) (result eqref)))
+  (type (;3;) (func (result (ref i31))))
+  (type (;4;) (struct (field eqref) (field eqref)))
+  (import "std::runtime" "print-int" (func $print-int (;0;) (type 0) (param (ref i31)) (result (ref i31))))
+  (export "unbox" (func $unbox))
+  (export "swap" (func $swap))
+  (export "sum" (func $sum))
+  (export "main" (func $main))
+  (func $unbox (;1;) (type 1) (param $box eqref) (result (ref i31))
+    (local (ref i31))
+    local.get $box
+    ref.cast (ref i31)
+    local.set 1
+    local.get 1
+    return
+  )
+  (func $swap (;2;) (type 2) (param $pair eqref) (result eqref)
+    (local (ref i31) (ref i31) (ref null 4))
+    local.get $pair
+    ref.cast (ref 4)
+    struct.get 4 0
+    ref.cast (ref i31)
+    local.set 1
+    local.get $pair
+    ref.cast (ref 4)
+    struct.get 4 1
+    ref.cast (ref i31)
+    local.set 2
+    local.get 2
+    local.get 1
+    struct.new 4
+    local.set 3
+    local.get 3
+    ref.as_non_null
+    return
+  )
+  (func $sum (;3;) (type 1) (param $wrap eqref) (result (ref i31))
+    (local (ref i31))
+    local.get $wrap
+    call $unbox
+    local.set 1
+    local.get 1
+    return
+  )
+  (func $main (;4;) (type 3) (result (ref i31))
+    (local (ref i31) eqref (ref i31) (ref i31) i32)
+    i32.const 3
+    ref.i31
+    local.set 0
+    i32.const 1
+    ref.i31
+    i32.const 1
+    ref.i31
+    struct.new 4
+    call $swap
+    local.set 1
+    i32.const 5
+    ref.i31
+    local.set 2
+    local.get 0
+    call $unbox
+    local.set 3
+    local.get 3
+    i31.get_s
+    local.get 1
+    ref.cast (ref 4)
+    struct.get 4 1
+    ref.cast (ref i31)
+    i31.get_s
+    i32.add
+    local.set 4
+    local.get 4
+    local.get 2
+    call $sum
+    i31.get_s
+    i32.add
+    ref.i31
+    call $print-int
+    return
+  )
+)
+```

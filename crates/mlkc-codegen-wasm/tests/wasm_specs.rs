@@ -64,6 +64,13 @@ wasm_specs! {
     //
     // [adr-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
     data: "data",
+
+    // What type arguments compile to: every application of a data type shares the plan of the
+    // data type, and a field of an applied parameter is the field of the constructor the
+    // argument names ([ADR-0034]).
+    //
+    // [adr-0034]: ../../docs/adr/0034-canonical-type-language.md
+    generics: "generics",
 }
 
 /// Runs the fixture `fixture`, and checks it against its snapshot.

@@ -14,6 +14,7 @@ use crate::{
     id::{AdtLoc, EntityLoc, ItemLoc, ItemLocLike},
     item_data::{AdtData, EntityData, FieldData, Visibility},
     item_tree::ItemTree,
+    kind::Kind,
     name::Name,
     path::PlainPathId,
     type_ref::TypeRef,
@@ -84,6 +85,8 @@ impl Export {
 /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct DataInterface {
+    /// The kinds of the parameters, in the order they are declared.
+    parameters: Vec<Kind>,
     /// The public constructors, in the order they are declared.
     constructors: Vec<Name>,
     /// The header fields, in the order they are declared.
@@ -101,6 +104,11 @@ pub struct DataInterface {
 impl DataInterface {
     /// What the data type shows, read from its declaration.
     fn of(data: &AdtData) -> Self {
+        let parameters = data
+            .parameters
+            .iter()
+            .map(|parameter| parameter.kind.clone())
+            .collect();
         let constructors: Vec<Name> = data
             .constructors
             .iter()
@@ -137,12 +145,25 @@ impl DataInterface {
         }
 
         Self {
+            parameters,
             constructors,
             header_fields,
             total_labels,
             type_pattern: data.type_pattern,
             open: data.open,
         }
+    }
+
+    /// The kinds of the parameters, in the order they are declared.
+    ///
+    /// The kind is lexical and ground ([ADR-0034]); it is here because a module that writes an
+    /// application of the data type has to know the arity and the kinds of its arguments, and
+    /// resolving a written type may not read the typed surface of another module ([ADR-0038]).
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    pub fn parameters(&self) -> &[Kind] {
+        &self.parameters
     }
 
     /// The public constructors, in the order they are declared.

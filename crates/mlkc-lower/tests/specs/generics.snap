@@ -1,0 +1,201 @@
+---
+source: crates/mlkc-lower/tests/project_spec.rs
+expression: snapshot
+---
+## `project::main`
+
+### Item Tree
+
+```
+MODULE #3 project::main
+
+ITEM TREE
+  data Box  @2.0
+    visibility: public
+    parameter a: Type
+    constructor: Box (primary)
+    field value: a -> typevar data Box[0]
+  data Pair  @2.1
+    visibility: public
+    parameter a: Type
+    parameter b: Type
+    constructor: Pair (primary)
+    field fst: a -> typevar data Pair[0]
+    field snd: b -> typevar data Pair[1]
+  data Wrap  @2.2
+    visibility: public
+    parameter f: Type -> Type
+    constructor: Wrap (primary)
+    field value: f[Int -> use Int] -> typevar data Wrap[0]
+  fun unbox  @2.3
+    visibility: public
+    param: Box[Int -> use Int] -> data Box
+    ret: Int -> use Int
+  fun swap  @2.4
+    visibility: public
+    param: Pair[Int -> use Int, Bool -> use Bool] -> data Pair
+    ret: Pair[Bool -> use Bool, Int -> use Int] -> data Pair
+  fun sum  @2.5
+    visibility: public
+    param: Wrap[Box -> data Box] -> data Wrap
+    ret: Int -> use Int
+  fun main  @2.6
+    attributes: #[entry]
+    visibility: public
+    ret: Unit -> use Unit
+  use Int  prelude
+    path: std::prelude::Int
+    visibility: private
+  use Unit  prelude
+    path: std::prelude::Unit
+    visibility: private
+  use String  prelude
+    path: std::prelude::String
+    visibility: private
+  use Bool  prelude
+    path: std::prelude::Bool
+    visibility: private
+  use print-int  prelude
+    path: std::prelude::print-int
+    visibility: private
+  use print-bool  prelude
+    path: std::prelude::print-bool
+    visibility: private
+```
+
+### Bodies
+
+`fun unbox`
+
+```
+BODY fun unbox in module #3
+
+root expr#2
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#2
+  expr#2  match expr#0 with | pat#2 => expr#1
+pats
+  pat#0  bind box
+  pat#1  bind value
+  pat#2  constructor path#1 (pat#1)
+paths
+  path#0  box -> binding pat#0
+  path#1  Box -> unresolved
+  path#2  value -> binding pat#1
+```
+
+`fun swap`
+
+```
+BODY fun swap in module #3
+
+root expr#5
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  path path#2
+  expr#3  path path#3
+  expr#4  call expr#1 (expr#2, expr#3)
+  expr#5  match expr#0 with | pat#3 => expr#4
+pats
+  pat#0  bind pair
+  pat#1  bind fst
+  pat#2  bind snd
+  pat#3  constructor path#1 (pat#1, pat#2)
+paths
+  path#0  pair -> binding pat#0
+  path#1  Pair -> unresolved
+  path#2  snd -> binding pat#2
+  path#3  fst -> binding pat#1
+```
+
+`fun sum`
+
+```
+BODY fun sum in module #3
+
+root expr#4
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#2
+  expr#2  path path#3
+  expr#3  call expr#1 (expr#2)
+  expr#4  match expr#0 with | pat#2 => expr#3
+pats
+  pat#0  bind wrap
+  pat#1  bind box
+  pat#2  constructor path#1 (pat#1)
+paths
+  path#0  wrap -> binding pat#0
+  path#1  Wrap -> unresolved
+  path#2  unbox -> fun unbox
+  path#3  box -> binding pat#1
+```
+
+`fun main`
+
+```
+BODY fun main in module #3
+
+root expr#32
+exprs
+  expr#0  path path#0
+  expr#1  literal 3
+  expr#2  call expr#0 (expr#1)
+  expr#3  path path#1
+  expr#4  literal 1
+  expr#5  literal true
+  expr#6  call expr#3 (expr#4, expr#5)
+  expr#7  path path#2
+  expr#8  path path#3
+  expr#9  call expr#7 (expr#8)
+  expr#10  path path#4
+  expr#11  path path#0
+  expr#12  literal 5
+  expr#13  call expr#11 (expr#12)
+  expr#14  call expr#10 (expr#13)
+  expr#15  path path#5
+  expr#16  path path#6
+  expr#17  call expr#15 (expr#16)
+  expr#18  path path#7
+  expr#19  field expr#18 snd
+  expr#20  binary expr#17 + expr#19
+  expr#21  path path#8
+  expr#22  path path#9
+  expr#23  call expr#21 (expr#22)
+  expr#24  binary expr#20 + expr#23
+  expr#25  path path#10
+  expr#26  path path#11
+  expr#27  call expr#25 (expr#26)
+  expr#28  let pat#4 = expr#24 in expr#27
+  expr#29  let pat#3 = expr#14 in expr#28
+  expr#30  let pat#2 = expr#9 in expr#29
+  expr#31  let pat#1 = expr#6 in expr#30
+  expr#32  let pat#0 = expr#2 in expr#31
+pats
+  pat#0  bind box
+  pat#1  bind pair
+  pat#2  bind swapped
+  pat#3  bind wrapped
+  pat#4  bind total
+paths
+  path#0  Box -> unresolved
+  path#1  Pair -> unresolved
+  path#2  swap -> fun swap
+  path#3  pair -> binding pat#1
+  path#4  Wrap -> unresolved
+  path#5  unbox -> fun unbox
+  path#6  box -> binding pat#0
+  path#7  swapped -> binding pat#2
+  path#8  sum -> fun sum
+  path#9  wrapped -> binding pat#3
+  path#10  print-int -> use print-int
+  path#11  total -> binding pat#4
+```

@@ -1,0 +1,36 @@
+// What a type application is worth: a data type with parameters is applied to its arguments,
+// a parameter of an arrow kind takes another constructor as its argument, and a field of that
+// kind is a value of the applied parameter ([ADR-0034]).
+//
+// [adr-0034]: ../../docs/adr/0034-canonical-type-language.md
+
+//- /main.mlk
+pub data Box[a] (value: a)
+
+pub data Pair[a, b] (fst: a, snd: b)
+
+pub data Wrap[f : Type -> Type] (value: f[Int])
+
+pub fun unbox(box: Box[Int]): Int =
+    match box with
+    | Box(value) => value
+    end
+
+pub fun swap(pair: Pair[Int, Bool]): Pair[Bool, Int] =
+    match pair with
+    | Pair(fst, snd) => Pair(snd, fst)
+    end
+
+pub fun sum(wrap: Wrap[Box]): Int =
+    match wrap with
+    | Wrap(box) => unbox(box)
+    end
+
+#[entry]
+pub fun main(): Unit =
+    let box = Box(3) in
+    let pair = Pair(1, true) in
+    let swapped = swap(pair) in
+    let wrapped = Wrap(Box(5)) in
+    let total = unbox(box) + swapped.snd + sum(wrapped) in
+    print-int(total)

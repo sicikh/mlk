@@ -49,10 +49,25 @@ pub enum Ty {
     /// A parameter of the entity the type belongs to: the `a` of `forall a. a -> a`.
     ///
     /// It is the only variable a resolved type may hold: an inference variable is resolved or
-    /// generalized before anything is stored ([ADR-0017]).
+    /// generalized before anything is stored ([ADR-0017]). A parameter of a kind with arrows may
+    /// be applied, which is [`Ty::App`].
     ///
     /// [ADR-0017]: ../../docs/adr/0017-resolved-types.md
     Param(TypeVarId),
+
+    /// A parameter applied to type arguments: the `f` of `f[Int]`.
+    ///
+    /// The application is flat: `fun` is never an `App`, and `args` is not empty. A data type
+    /// applied to its arguments is a [`Ty::Adt`] instead, whose arguments belong to the data type
+    /// ([ADR-0034]).
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    App {
+        /// The parameter being applied.
+        fun: Box<Ty>,
+        /// The arguments, in the order they are applied.
+        args: Vec<Ty>,
+    },
 }
 
 impl Ty {
@@ -69,6 +84,28 @@ impl Ty {
         Self::Fn {
             params,
             ret: Box::new(ret),
+        }
+    }
+
+    /// A parameter applied to type arguments.
+    ///
+    /// Applying a data type writes the arguments into its own flat list, so the result is a
+    /// [`Ty::Adt`] and never an application of one ([ADR-0034]).
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    pub fn app(fun: Self, args: Vec<Self>) -> Self {
+        match fun {
+            Self::Adt { adt, args: mut own } => {
+                own.extend(args);
+
+                Self::Adt { adt, args: own }
+            },
+            fun => {
+                Self::App {
+                    fun: Box::new(fun),
+                    args,
+                }
+            },
         }
     }
 
@@ -134,6 +171,18 @@ impl fmt::Display for Ty {
                 }
             },
             Self::Param(var) => write!(f, "'{}", var.index),
+            Self::App { fun, args } => {
+                write!(f, "{fun}[")?;
+
+                for (index, arg) in args.iter().enumerate() {
+                    if index > 0 {
+                        f.write_str(", ")?;
+                    }
+                    write!(f, "{arg}")?;
+                }
+
+                f.write_str("]")
+            },
         }
     }
 }
@@ -221,5 +270,32 @@ mod tests {
         assert_eq!(params, [Ty::adt(adt("Int"))]);
         assert_eq!(ret, &Ty::adt(adt("Bool")));
         assert!(Ty::Error.as_function().is_none());
+    }
+
+    #[test]
+    fn an_applied_parameter_reads_with_its_arguments() {
+        let var = TypeVarId {
+            owner: mlkc_hir_def::TypeVarOwner::Entity(EntityLoc {
+                module: ModuleId(FileId::from_raw(0)),
+                item: mlkc_hir_def::ItemLoc::Adt(adt("Map").item),
+            }),
+            index: 0,
+        };
+
+        let applied = Ty::app(Ty::Param(var), vec![Ty::adt(adt("Int"))]);
+
+        assert_eq!(applied.to_string(), "'0[Int]");
+    }
+
+    #[test]
+    fn applying_a_data_type_extends_its_own_arguments() {
+        let map = Ty::adt(adt("Map"));
+        let int = Ty::adt(adt("Int"));
+        let boolean = Ty::adt(adt("Bool"));
+
+        assert_eq!(Ty::app(map, vec![int.clone(), boolean.clone()]), Ty::Adt {
+            adt: adt("Map"),
+            args: vec![int, boolean],
+        });
     }
 }

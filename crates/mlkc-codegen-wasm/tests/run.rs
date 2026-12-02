@@ -61,6 +61,13 @@ runs! {
     // Two modules of one project: a constructor built by the client, a closed type matched by
     // the client, an open type with a private alternative, and a type pattern.
     data: "data",
+
+    // A data type applied to its arguments: a boxed value, a pair that is swapped, and a
+    // higher-kinded parameter applied to a constructor, computed the same way by the
+    // interpreter and by the modules ([ADR-0034]).
+    //
+    // [adr-0034]: ../../docs/adr/0034-canonical-type-language.md
+    generics: "generics",
 }
 
 /// Runs the run `name`, and checks it against its snapshot.

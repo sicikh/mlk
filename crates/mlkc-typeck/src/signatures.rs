@@ -11,7 +11,7 @@
 //! [ADR-0017]: ../../docs/adr/0017-resolved-types.md
 
 use mlkc_hir_def::{
-    AdtLoc, EntityData, EntityLoc, FunctionLoc, ItemTree, Resolution, TypeRef, TypeVarId,
+    AdtLoc, EntityData, EntityLoc, FunctionLoc, ItemTree, Kind, Resolution, TypeRef, TypeVarId,
     TypeVarOwner, dump::TypePlace as DeclaredType,
 };
 use mlkc_hir_ty::{CheckDeps, ConstructorType, DataTypes, FieldType, ModuleTypes, Ty};
@@ -165,11 +165,16 @@ pub fn resolve_module_types(
                         })
                     })
                     .collect();
+                let parameter_kinds: Vec<Kind> = data
+                    .parameters
+                    .iter()
+                    .map(|parameter| parameter.kind.clone())
+                    .collect();
 
                 let mut header = Vec::with_capacity(data.fields.len());
 
                 for field in &data.fields {
-                    let (ty, errors) = resolver.type_of(&field.ty);
+                    let (ty, errors) = resolver.type_of_in(&field.ty, &parameter_kinds);
                     diagnostics.extend(elsewhere(errors, &place));
                     header.push(FieldType {
                         label: field.label.clone(),
@@ -183,7 +188,7 @@ pub fn resolve_module_types(
                     let mut fields = Vec::with_capacity(constructor.fields.len());
 
                     for field in &constructor.fields {
-                        let (ty, errors) = resolver.type_of(&field.ty);
+                        let (ty, errors) = resolver.type_of_in(&field.ty, &parameter_kinds);
                         diagnostics.extend(elsewhere(errors, &place));
                         fields.push(FieldType {
                             label: field.label.clone(),
@@ -256,7 +261,7 @@ mod tests {
 
     use mlkc_hir_def::{
         AdtLoc, EntityLoc, ItemLocLike, ItemTree, ModuleId, ModuleScope, Name, Prelude,
-        ProjectGraph, ProjectId, Resolution,
+        ProjectGraph, ProjectId, Resolution, TypeVarId, TypeVarOwner,
     };
     use mlkc_hir_ty::{Builtins, CheckDeps, Ty};
     use mlkc_lower::lower_module;
@@ -401,26 +406,72 @@ mod tests {
     }
 
     #[test]
-    fn a_data_type_applied_to_arguments_is_reported() {
-        let tree = module("fun f(x: Int[Bool]): Int = x\n");
+    fn a_data_type_is_applied_to_the_arguments_it_declares() {
+        let tree = module("data Pair[a, b] (fst: a, snd: b)\nfun f(x: Pair[Int, Bool]): Int = x\n");
         let (resolution, deps) = world(&tree);
         let (types, diagnostics) = resolve_module_types(&tree, &resolution, &deps);
-        assert_eq!(diagnostics.len(), 1);
-        assert!(matches!(
-            diagnostics[0].error(),
-            TypeError::TypeArguments { .. }
-        ));
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
 
-        let int = adt(&tree, "Int");
+        let pair = adt(&tree, "Pair");
+        let int = Ty::adt(adt(&tree, "Int"));
+        let boolean = Ty::adt(adt(&tree, "Bool"));
+
         assert_eq!(
             types.get(&entity(&tree, "f")),
             Some(&Ty::function(
                 vec![Ty::Adt {
-                    adt: int.clone(),
-                    args: vec![Ty::adt(adt(&tree, "Bool"))],
+                    adt: pair,
+                    args: vec![int.clone(), boolean],
                 }],
-                Ty::adt(int),
+                int,
             )),
         );
+    }
+
+    #[test]
+    fn an_application_of_the_wrong_arity_is_reported() {
+        let tree = module("data Pair[a, b] (fst: a, snd: b)\nfun f(x: Pair[Int]): Int = x\n");
+        let (resolution, deps) = world(&tree);
+        let (_, diagnostics) = resolve_module_types(&tree, &resolution, &deps);
+
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert!(matches!(diagnostics[0].error(), TypeError::TypeArity {
+            expected: 2,
+            found: 1,
+            ..
+        }));
+    }
+
+    #[test]
+    fn an_argument_of_the_wrong_kind_is_reported() {
+        let tree = module("data Box[f : Type -> Type] (value: f)\n");
+        let (resolution, deps) = world(&tree);
+        let (_, diagnostics) = resolve_module_types(&tree, &resolution, &deps);
+
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert!(matches!(
+            diagnostics[0].error(),
+            TypeError::KindMismatch { .. }
+        ));
+    }
+
+    #[test]
+    fn a_parameter_of_an_arrow_kind_is_applied() {
+        let tree = module("data Box[f : Type -> Type] (value: f[Int])\n");
+        let (resolution, deps) = world(&tree);
+        let (types, diagnostics) = resolve_module_types(&tree, &resolution, &deps);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+
+        let box_ = adt(&tree, "Box");
+        let param = Ty::Param(TypeVarId {
+            owner: TypeVarOwner::Entity(EntityLoc::from(box_.clone())),
+            index: 0,
+        });
+        let shape = types.data(&box_).expect("the shape of the data type");
+
+        assert_eq!(shape.constructors()[0].fields[0].ty, Ty::App {
+            fun: Box::new(param),
+            args: vec![Ty::adt(adt(&tree, "Int"))],
+        },);
     }
 }

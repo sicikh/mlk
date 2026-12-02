@@ -468,8 +468,9 @@ impl Checker<'_> {
             // The type of a mistake is what another report covers; the rest of the row still
             // has to cover what it can.
             Ty::Error => true,
-            // A function and a type parameter have no constructors to enumerate.
-            Ty::Fn { .. } | Ty::Param(_) => {
+            // A function, a type parameter, and an application have no constructors to
+            // enumerate.
+            Ty::Fn { .. } | Ty::Param(_) | Ty::App { .. } => {
                 !defaults.is_empty() && self.covers(&defaults, &tys[1..])
             },
             Ty::Adt { adt, args } => {
@@ -986,7 +987,7 @@ impl Checker<'_> {
                 args.is_empty()
                     && (adt == self.deps.builtins().int() || adt == self.deps.builtins().boolean())
             },
-            InferTy::Fn { .. } | InferTy::Param(_) => false,
+            InferTy::Fn { .. } | InferTy::Param(_) | InferTy::App { .. } => false,
         };
 
         if !supported {
@@ -1633,6 +1634,15 @@ fn substitute_params(ty: &Ty, params: &[Ty], args: &[Ty]) -> Ty {
                     .collect(),
                 ret: Box::new(substitute_params(ret, params, args)),
             }
+        },
+        Ty::App { fun, args: inner } => {
+            let fun = substitute_params(fun, params, args);
+            let inner = inner
+                .iter()
+                .map(|arg| substitute_params(arg, params, args))
+                .collect();
+
+            Ty::app(fun, inner)
         },
         Ty::Error => Ty::Error,
     }

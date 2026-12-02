@@ -10,7 +10,7 @@ use std::fmt;
 
 use mlkc_diagnostics::{Category, DiagKind, Diagnostic, Level};
 use mlkc_hir_def::{
-    ExprId, FunctionLoc, ItemLoc, Name, PatId, ResolveError, dump::TypePlace as DeclaredType,
+    ExprId, FunctionLoc, ItemLoc, Kind, Name, PatId, ResolveError, dump::TypePlace as DeclaredType,
 };
 use mlkc_hir_ty::Ty;
 use mlkc_span::Span;
@@ -159,6 +159,34 @@ pub enum TypeError {
     ///
     /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
     RefutablePattern,
+    /// A type constructor is applied to a number of arguments other than its arity.
+    ///
+    /// The written slots of an application number the declared arity exactly, and a partial
+    /// application is written with `_` ([ADR-0034]).
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    TypeArity {
+        /// The constructor the arguments are applied to.
+        ty: Ty,
+        /// How many arguments the constructor takes.
+        expected: usize,
+        /// How many the application supplies.
+        found: usize,
+    },
+    /// A type of one kind is written where a type of another kind belongs ([ADR-0034]).
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    KindMismatch {
+        /// The kind the place expects.
+        expected: Kind,
+        /// The kind of the type that is written there.
+        found: Kind,
+    },
+    /// A type of kind `Type` is applied to type arguments, and only a type constructor can be.
+    NotATypeConstructor {
+        /// The type the arguments are applied to.
+        ty: Ty,
+    },
 }
 
 impl TypeError {
@@ -254,6 +282,25 @@ impl TypeError {
             Self::RefutablePattern => {
                 "this pattern does not match every value of its type".to_owned()
             },
+            Self::TypeArity {
+                ty,
+                expected,
+                found,
+            } => {
+                format!(
+                    "the type `{ty}` takes {}, and the application supplies {}",
+                    count(*expected, "type argument"),
+                    count(*found, "type argument"),
+                )
+            },
+            Self::KindMismatch { expected, found } => {
+                format!("a type of kind `{found}` is where a type of kind `{expected}` belongs")
+            },
+            Self::NotATypeConstructor { ty } => {
+                format!(
+                    "`{ty}` is applied to type arguments, and only a type constructor takes them"
+                )
+            },
         }
     }
 
@@ -309,6 +356,19 @@ impl TypeError {
             Self::NoField { field, .. } => format!("no field `{field:?}`"),
             Self::DuplicateField { .. } => "this field is supplied twice".to_owned(),
             Self::MissingField { .. } => "this field is not supplied".to_owned(),
+            Self::TypeArity {
+                expected, found, ..
+            } => {
+                format!(
+                    "expected {}, found {}",
+                    count(*expected, "type argument"),
+                    count(*found, "type argument"),
+                )
+            },
+            Self::KindMismatch { expected, found } => {
+                format!("expected kind `{expected}`, found `{found}`")
+            },
+            Self::NotATypeConstructor { .. } => "this is not a type constructor".to_owned(),
         }
     }
 
@@ -388,6 +448,9 @@ impl DiagKind for TypeError {
             Self::MissingField { .. } => "20",
             Self::MixedArguments => "21",
             Self::RefutablePattern => "22",
+            Self::TypeArity { .. } => "23",
+            Self::KindMismatch { .. } => "24",
+            Self::NotATypeConstructor { .. } => "25",
         }
     }
 }

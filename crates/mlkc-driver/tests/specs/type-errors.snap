@@ -6,10 +6,8 @@ expression: snapshot
 
 ### Diagnostics
 
-typechecker[04]: the name `Int` is applied to type arguments  @274..283 (a adt takes no arguments)
-  note: the language has no generics yet
-typechecker[04]: the name `Int` is applied to type arguments  @286..295 (a adt takes no arguments)
-  note: the language has no generics yet
+typechecker[23]: the type `Int` takes 0 type arguments, and the application supplies 1 type argument  @274..283 (expected 0 type arguments, found 1 type argument)
+typechecker[23]: the type `Int` takes 0 type arguments, and the application supplies 1 type argument  @286..295 (expected 0 type arguments, found 1 type argument)
 typechecker[09]: a value of type `Int` is where a value of type `Unit` belongs  @22..23 (expected `Unit`, found `Int`)
 typechecker[09]: a value of type `String` is where a value of type `Int` belongs  @103..109 (expected `Int`, found `String`)
 typechecker[07]: the function takes 1 argument, and the call passes 0 arguments  @141..146 (expected 1 argument, found 0 arguments)

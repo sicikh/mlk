@@ -1,0 +1,106 @@
+---
+source: crates/mlkc-typeck/tests/project_spec.rs
+expression: snapshot
+---
+## `project::main`
+
+### Type Surface
+
+```
+MODULE TYPES
+  fun unbox: (Box[Int]) -> Int
+  fun swap: (Pair[Int, Bool]) -> Pair[Bool, Int]
+  fun sum: (Wrap[Box]) -> Int
+  fun main: () -> Unit
+  data Box = Box(value: '0)
+  data Pair = Pair(fst: '0, snd: '1)
+  data Wrap = Wrap(value: '0[Int])
+```
+
+### Checked Bodies
+
+`fun unbox`
+
+```
+CHECKED BODY
+  expr #0: Box[Int]
+  expr #1: Int
+  expr #2: Int
+  pat #0: Box[Int]
+  pat #1: Int
+  pat #2: Box[Int]
+```
+
+`fun swap`
+
+```
+CHECKED BODY
+  expr #0: Pair[Int, Bool]
+  expr #1: (Bool, Int) -> Pair[Bool, Int]
+  expr #2: Bool
+  expr #3: Int
+  expr #4: Pair[Bool, Int]
+  expr #5: Pair[Bool, Int]
+  pat #0: Pair[Int, Bool]
+  pat #1: Int
+  pat #2: Bool
+  pat #3: Pair[Int, Bool]
+```
+
+`fun sum`
+
+```
+CHECKED BODY
+  expr #0: Wrap[Box]
+  expr #1: (Box[Int]) -> Int
+  expr #2: Box[Int]
+  expr #3: Int
+  expr #4: Int
+  pat #0: Wrap[Box]
+  pat #1: Box[Int]
+  pat #2: Wrap[Box]
+```
+
+`fun main`
+
+```
+CHECKED BODY
+  expr #0: (Int) -> Box[Int]
+  expr #1: Int
+  expr #2: Box[Int]
+  expr #3: (Int, Bool) -> Pair[Int, Bool]
+  expr #4: Int
+  expr #5: Bool
+  expr #6: Pair[Int, Bool]
+  expr #7: (Pair[Int, Bool]) -> Pair[Bool, Int]
+  expr #8: Pair[Int, Bool]
+  expr #9: Pair[Bool, Int]
+  expr #10: (Box[Int]) -> Wrap[Box]
+  expr #11: (Int) -> Box[Int]
+  expr #12: Int
+  expr #13: Box[Int]
+  expr #14: Wrap[Box]
+  expr #15: (Box[Int]) -> Int
+  expr #16: Box[Int]
+  expr #17: Int
+  expr #18: Pair[Bool, Int]
+  expr #19: Int
+  expr #20: Int
+  expr #21: (Wrap[Box]) -> Int
+  expr #22: Wrap[Box]
+  expr #23: Int
+  expr #24: Int
+  expr #25: (Int) -> Unit
+  expr #26: Int
+  expr #27: Unit
+  expr #28: Unit
+  expr #29: Unit
+  expr #30: Unit
+  expr #31: Unit
+  expr #32: Unit
+  pat #0: Box[Int]
+  pat #1: Pair[Int, Bool]
+  pat #2: Pair[Bool, Int]
+  pat #3: Wrap[Box]
+  pat #4: Int
+```

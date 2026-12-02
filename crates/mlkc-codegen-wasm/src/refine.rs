@@ -121,17 +121,16 @@ impl AbiType {
 /// The refinement of a type the checker resolved.
 ///
 /// A data type that is one of the builtin data types ([`Builtins`]) refines to its
-/// representation; every other type is a word until the constructs that give it a shape are
-/// lowered. A function type is a word too: a closure is a reference, and what signature its
-/// code has is the refinement of the expression that made it ([`closure_shape_of_ty`]).
+/// representation; every other data type is a [`Refinement::Data`], whatever arguments it is
+/// applied to, because one plan of a data type serves every application of it ([ADR-0040]).
+/// A function type is a word: a closure is a reference, and what signature its code has is the
+/// refinement of the expression that made it ([`closure_shape_of_ty`]).
+///
+/// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
 pub(crate) fn of_ty(ty: &Ty, builtins: &Builtins) -> Refinement {
-    let Ty::Adt { adt, args } = ty else {
+    let Ty::Adt { adt, .. } = ty else {
         return Refinement::Word;
     };
-
-    if !args.is_empty() {
-        return Refinement::Word;
-    }
 
     if adt == builtins.int() {
         Refinement::Int

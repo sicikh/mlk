@@ -39,11 +39,35 @@ pub(crate) enum InferTy {
     /// A parameter of the entity being checked: a variable that never unifies with anything less
     /// general than itself.
     Param(TypeVarId),
+    /// A parameter applied to type arguments.
+    App {
+        /// The parameter being applied.
+        fun: Box<InferTy>,
+        /// The arguments.
+        args: Vec<InferTy>,
+    },
     /// A variable the check does not know yet.
     Var(VarId),
 }
 
 impl InferTy {
+    /// An application, with a data type's own argument list kept flat.
+    fn app(fun: Self, args: Vec<Self>) -> Self {
+        match fun {
+            Self::Adt { adt, args: mut own } => {
+                own.extend(args);
+
+                Self::Adt { adt, args: own }
+            },
+            fun => {
+                Self::App {
+                    fun: Box::new(fun),
+                    args,
+                }
+            },
+        }
+    }
+
     /// A resolved type, as the check sees it.
     pub(crate) fn of(ty: &Ty) -> Self {
         match ty {
@@ -61,6 +85,7 @@ impl InferTy {
                 }
             },
             Ty::Param(var) => Self::Param(var.clone()),
+            Ty::App { fun, args } => Self::app(Self::of(fun), args.iter().map(Self::of).collect()),
         }
     }
 
@@ -160,6 +185,44 @@ impl Engine {
             (ty, InferTy::Var(var)) => self.bind(var, &ty),
             (InferTy::Param(left), InferTy::Param(right)) if left == right => Ok(()),
             (
+                InferTy::App {
+                    fun: left,
+                    args: left_args,
+                },
+                InferTy::App {
+                    fun: right,
+                    args: right_args,
+                },
+            ) if left_args.len() == right_args.len() => {
+                self.unify(&left, &right)?;
+
+                for (left, right) in left_args.iter().zip(&right_args) {
+                    self.unify(left, right)?;
+                }
+
+                Ok(())
+            },
+            (
+                InferTy::App {
+                    fun: left,
+                    args: left_args,
+                },
+                InferTy::Adt {
+                    adt: right,
+                    args: right_args,
+                },
+            ) => self.unify_application(&left, &left_args, &right, &right_args),
+            (
+                InferTy::Adt {
+                    adt: left,
+                    args: left_args,
+                },
+                InferTy::App {
+                    fun: right,
+                    args: right_args,
+                },
+            ) => self.unify_application(&right, &right_args, &left, &left_args),
+            (
                 InferTy::Adt {
                     adt: left,
                     args: left_args,
@@ -192,6 +255,73 @@ impl Engine {
                 self.unify(&left_ret, &right_ret)
             },
             (expected, found) => Err(UnifyError::Mismatch { expected, found }),
+        }
+    }
+
+    /// Unifies an application of a variable with a data type applied to its own arguments.
+    ///
+    /// A constructor argument may be higher-kinded: the field of `Wrap[f : Type -> Type]` has
+    /// type `f[Int]`, and constructing a `Wrap[Box]` meets the application of a variable with
+    /// `Box[Int]`. The variable is the prefix of the data type's application then, and the
+    /// arguments the data type was applied to are the arguments of the application ([ADR-0034]).
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    fn unify_application(
+        &mut self,
+        fun: &InferTy,
+        args: &[InferTy],
+        adt: &EntityLoc<AdtLoc>,
+        adt_args: &[InferTy],
+    ) -> Result<(), UnifyError> {
+        let mismatch = || {
+            UnifyError::Mismatch {
+                expected: InferTy::App {
+                    fun: Box::new(fun.clone()),
+                    args: args.to_vec(),
+                },
+                found: InferTy::Adt {
+                    adt: adt.clone(),
+                    args: adt_args.to_vec(),
+                },
+            }
+        };
+
+        match self.repr(fun) {
+            InferTy::Var(var) => {
+                if adt_args.len() < args.len() {
+                    return Err(mismatch());
+                }
+
+                let split = adt_args.len() - args.len();
+                let (own, applied) = adt_args.split_at(split);
+
+                for (left, right) in args.iter().zip(applied) {
+                    self.unify(left, right)?;
+                }
+
+                self.bind(var, &InferTy::Adt {
+                    adt: adt.clone(),
+                    args: own.to_vec(),
+                })
+            },
+            InferTy::Adt {
+                adt: fun_adt,
+                args: mut own,
+            } => {
+                own.extend(args.iter().cloned());
+
+                self.unify(
+                    &InferTy::Adt {
+                        adt: fun_adt,
+                        args: own,
+                    },
+                    &InferTy::Adt {
+                        adt: adt.clone(),
+                        args: adt_args.to_vec(),
+                    },
+                )
+            },
+            _ => Err(mismatch()),
         }
     }
 
@@ -250,6 +380,15 @@ impl Engine {
 
                 Ok(())
             },
+            InferTy::App { fun, args } => {
+                self.occurs(var, fun, level)?;
+
+                for arg in args {
+                    self.occurs(var, arg, level)?;
+                }
+
+                Ok(())
+            },
             InferTy::Fn { params, ret } => {
                 for param in params {
                     self.occurs(var, param, level)?;
@@ -299,6 +438,12 @@ impl Engine {
                     adt,
                     args: args.iter().map(|arg| self.quantify(arg, params)).collect(),
                 }
+            },
+            InferTy::App { fun, args } => {
+                InferTy::app(
+                    self.quantify(&fun, params),
+                    args.iter().map(|arg| self.quantify(arg, params)).collect(),
+                )
             },
             InferTy::Fn { params: ps, ret } => {
                 InferTy::Fn {
@@ -353,6 +498,14 @@ impl Engine {
                         .collect(),
                 }
             },
+            InferTy::App { fun, args } => {
+                InferTy::app(
+                    self.substitute(&fun, params, fresh),
+                    args.iter()
+                        .map(|arg| self.substitute(arg, params, fresh))
+                        .collect(),
+                )
+            },
             InferTy::Fn { params: ps, ret } => {
                 InferTy::Fn {
                     params: ps
@@ -389,6 +542,13 @@ impl Engine {
                     self.params_of(arg, owner, params);
                 }
             },
+            InferTy::App { fun, args } => {
+                self.params_of(&fun, owner, params);
+
+                for arg in &args {
+                    self.params_of(arg, owner, params);
+                }
+            },
             InferTy::Fn { params: ps, ret } => {
                 for param in &ps {
                     self.params_of(param, owner, params);
@@ -409,6 +569,12 @@ impl Engine {
                     adt,
                     args: args.iter().map(|arg| self.zonk(arg)).collect(),
                 }
+            },
+            InferTy::App { fun, args } => {
+                Ty::app(
+                    self.zonk(&fun),
+                    args.iter().map(|arg| self.zonk(arg)).collect(),
+                )
             },
             InferTy::Fn { params, ret } => {
                 Ty::Fn {

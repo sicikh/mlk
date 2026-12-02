@@ -55,10 +55,10 @@ impl TypeRef {
 
     /// Resolves the type, with the parameters of the entity it is written in as type variables.
     ///
-    /// A path of one name that is a parameter of the data type is the type variable of that
-    /// parameter, and every other type is read the way [`TypeRef::resolve`] reads it. A
-    /// parameter applied to arguments is not a bare variable: the application is left for the
-    /// stage that holds the kinds ([ADR-0034]).
+    /// A path rooted at a single name that is a parameter of the data type is the type variable
+    /// of that parameter, and the arguments written at it are resolved with the same parameters,
+    /// because a parameter of an arrow kind may be applied ([ADR-0034]); every other type is
+    /// read the way [`TypeRef::resolve`] reads it.
     ///
     /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
     pub(crate) fn resolve_with(
@@ -68,12 +68,15 @@ impl TypeRef {
     ) {
         match self {
             Self::Path(path) => {
-                if path.root_args.is_empty()
-                    && path.segments.is_empty()
+                if path.segments.is_empty()
                     && let crate::path::PathRoot::Named(name) = &path.root
                     && let Some((_, var)) = vars.iter().find(|(param, _)| param == name)
                 {
                     path.anchor = crate::path::PathAnchor::TypeVar(var.clone());
+
+                    for arg in &mut path.root_args {
+                        arg.resolve_with(scope, vars);
+                    }
 
                     return;
                 }

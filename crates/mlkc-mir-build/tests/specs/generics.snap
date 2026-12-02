@@ -1,0 +1,199 @@
+---
+source: crates/mlkc-mir-build/tests/project_spec.rs
+expression: snapshot
+---
+## `project::main`
+
+### MIR
+
+`fun unbox`
+
+CFG form:
+
+```
+fun unbox (entry b0)
+  params: v0: Box[Int]
+  b0:
+    l0(box) = use v0
+    l2 = use l0
+    l3 = field Box::0.#0 (l2)
+    l4(value) = use l3
+    goto b3
+  b1:
+    return l1
+  b2:
+    unreachable
+  b3:
+    l5 = use l4
+    l1 = use l5
+    goto b1
+```
+
+SSA form:
+
+```
+fun unbox (entry b0)
+  params: v0: Box[Int]
+  b0:
+    v1 = field Box::0.#0 (v0)
+    goto b3
+  b1:
+    return v1
+  b2:
+    unreachable
+  b3:
+    goto b1
+```
+
+`fun swap`
+
+CFG form:
+
+```
+fun swap (entry b0)
+  params: v0: Pair[Int, Bool]
+  b0:
+    l0(pair) = use v0
+    l2 = use l0
+    l3 = field Pair::0.#0 (l2)
+    l4(fst) = use l3
+    goto b4
+  b1:
+    return l1
+  b2:
+    unreachable
+  b3:
+    l8 = use l6
+    l9 = use l4
+    l7 = data Pair::#0 (l8, l9)
+    l1 = use l7
+    goto b1
+  b4:
+    l5 = field Pair::0.#1 (l2)
+    l6(snd) = use l5
+    goto b3
+```
+
+SSA form:
+
+```
+fun swap (entry b0)
+  params: v0: Pair[Int, Bool]
+  b0:
+    v1 = field Pair::0.#0 (v0)
+    goto b4
+  b1:
+    return v3
+  b2:
+    unreachable
+  b3:
+    v3 = data Pair::#0 (v2, v1)
+    goto b1
+  b4:
+    v2 = field Pair::0.#1 (v0)
+    goto b3
+```
+
+`fun sum`
+
+CFG form:
+
+```
+fun sum (entry b0)
+  params: v0: Wrap[Box]
+  b0:
+    l0(wrap) = use v0
+    l2 = use l0
+    l3 = field Wrap::0.#0 (l2)
+    l4(box) = use l3
+    goto b3
+  b1:
+    return l1
+  b2:
+    unreachable
+  b3:
+    l6 = use l4
+    l5 = call fun unbox(l6)
+    l1 = use l5
+    goto b1
+```
+
+SSA form:
+
+```
+fun sum (entry b0)
+  params: v0: Wrap[Box]
+  b0:
+    v1 = field Wrap::0.#0 (v0)
+    goto b3
+  b1:
+    return v2
+  b2:
+    unreachable
+  b3:
+    v2 = call fun unbox(v1)
+    goto b1
+```
+
+`fun main`
+
+CFG form:
+
+```
+fun main (entry b0)
+  b0:
+    l2 = const 3
+    l1 = data Box::#0 (l2)
+    l3(box) = use l1
+    l6 = const 1
+    l7 = const true
+    l5 = data Pair::#0 (l6, l7)
+    l8(pair) = use l5
+    l11 = use l8
+    l10 = call fun swap(l11)
+    l12(swapped) = use l10
+    l16 = const 5
+    l15 = data Box::#0 (l16)
+    l14 = data Wrap::#0 (l15)
+    l17(wrapped) = use l14
+    l22 = use l3
+    l21 = call fun unbox(l22)
+    l24 = use l12
+    l23 = field Pair::0.#1 (l24)
+    l20 = prim int-add(l21, l23)
+    l26 = use l17
+    l25 = call fun sum(l26)
+    l19 = prim int-add(l20, l25)
+    l27(total) = use l19
+    l29 = use l27
+    l28 = call fun print-int(l29)
+    l18 = use l28
+    l13 = use l18
+    l9 = use l13
+    l4 = use l9
+    l0 = use l4
+    return l0
+```
+
+SSA form:
+
+```
+fun main (entry b0)
+  b0:
+    v0 = const 3
+    v1 = data Box::#0 (v0)
+    v2 = const 1
+    v3 = const true
+    v4 = data Pair::#0 (v2, v3)
+    v5 = call fun swap(v4)
+    v6 = const 5
+    v7 = data Box::#0 (v6)
+    v8 = data Wrap::#0 (v7)
+    v9 = call fun unbox(v1)
+    v10 = field Pair::0.#1 (v5)
+    v11 = prim int-add(v9, v10)
+    v12 = call fun sum(v8)
+    v13 = prim int-add(v11, v12)
+    v14 = call fun print-int(v13)
+    return v14
+```

@@ -74,7 +74,30 @@ ReturnType { ":" Type }
 
 FunBody { "=" Expr }
 
-AdtDecl { Visibility? kw<"data"> Name }
+AdtDecl { Visibility? kw<"data"> Name TypeParameters? AdtFields? AdtConstructors? }
+
+// The parameters a data type is applied to: `Result[ok, err]`. A parameter is a name and the
+// kind it stands for, which is `Type` when it is not written.
+TypeParameters { "[" (TypeParameter ("," TypeParameter)* ","?)? "]" }
+
+TypeParameter { Name TypeParameterKind? }
+
+TypeParameterKind { ":" Type }
+
+// The fields written after the name of a data declaration: the header when constructors
+// follow them, and the own fields of a short-form constructor when none does.
+AdtFields { "(" (AdtField ("," AdtField)* ","?)? ")" }
+
+AdtField { NamedField | Type }
+
+NamedField { Name ":" Type }
+
+// The constructors after the `=`: a leading bar is optional, and the bars between the
+// constructors are what separates them. A constructor may be private, and its fields are the
+// ones written in its own parentheses.
+AdtConstructors { "=" "|"? Constructor ("|" Constructor)* }
+
+Constructor { kw<"private">? Name AdtFields? }
 
 // An import: a tree of names the module takes from the paths of the project.
 //
@@ -157,7 +180,7 @@ LocalExpr { kw<"local"> ModuleItem* kw<"in"> Expr }
 // front of it.
 ModuleItem { Attribute* (FunDecl | AdtDecl | UseDecl) }
 
-PrimaryExpr { IfExpr | LetExpr | LambdaExpr | LocalExpr | Placeholder | Literal | PathExpr | ParenExpr }
+PrimaryExpr { IfExpr | MatchExpr | LetExpr | LambdaExpr | LocalExpr | Placeholder | Literal | PathExpr | ParenExpr }
 
 // A place for the value a pipeline passes: `x |> f(_)`. A place is a leaf of the expression
 // grammar, and the parser of the compiler reads one only among the arguments of the call on
@@ -180,9 +203,27 @@ IfArm { !if_tail kw<"elif"> Expr kw<"then"> Expr }
 
 ElseBranch { !if_tail kw<"else"> Expr }
 
-Pat { IdentPat | WildcardPat }
+// A match: the value, the arms it tries in order, and the `end` that closes it. The bar before
+// the first arm is optional, and an arm's body extends as far as it can.
+MatchExpr { kw<"match"> Expr kw<"with"> MatchArm* kw<"end"> }
 
-IdentPat { Name }
+MatchArm { "|"? Pat "=>" Expr }
+
+// A pattern: a wildcard, a binding or a nullary constructor path, a constructor written as
+// a call, a literal, or a pattern in parentheses.
+Pat { LiteralPat | ConstructorPat | PathPat | WildcardPat | ParenPat }
+
+LiteralPat { Literal }
+
+PathPat { Path }
+
+ConstructorPat { Path "(" (PatternArgument ("," PatternArgument)* ","?)? ")" }
+
+PatternArgument { NamedPatternArgument | Pat }
+
+NamedPatternArgument { Name "=" Pat }
+
+ParenPat { "(" Pat ")" }
 
 WildcardPat { kw<"_"> }
 

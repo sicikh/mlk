@@ -46,7 +46,7 @@ fn body_of(source: &str) -> LoweredBody {
     );
     let decl = module.bodies.first().expect("a function with a body");
 
-    lower_body(&module.item_tree, &decl.decl).expect("a body to be lowered")
+    lower_body(&module.item_tree, &decl.decl, &[]).expect("a body to be lowered")
 }
 
 #[test]

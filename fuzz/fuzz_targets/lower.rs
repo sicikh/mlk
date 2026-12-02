@@ -36,6 +36,6 @@ fuzz_target!(|data: &[u8]| {
     );
 
     for decl in &lowered.bodies {
-        let _ = lower_body(&lowered.item_tree, &decl.decl);
+        let _ = lower_body(&lowered.item_tree, &decl.decl, &[]);
     }
 });

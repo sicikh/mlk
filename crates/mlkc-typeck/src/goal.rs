@@ -11,13 +11,13 @@
 use std::collections::BTreeSet;
 
 use mlkc_hir_def::{ClassLoc, EntityLoc, ImplLoc, ModuleId, TypeVarId, TypeVarOwner};
-use mlkc_hir_ty::{CheckDeps, ClassApplication, Ty};
+use mlkc_hir_ty::{CheckDeps, ClassApplication, Evidence, Ty};
 
 /// What discharging a goal produced.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum GoalResult {
     /// One impl matches, and its context is discharged.
-    Solved,
+    Solved(Evidence),
     /// No impl matches.
     Unsatisfied,
     /// More than one impl matches, and no layer decides between them.
@@ -67,13 +67,13 @@ impl<'a> Solver<'a> {
     ) -> GoalResult {
         // A goal that holds a mistake is the mistake's, and it is already reported.
         if goal.args().iter().any(Ty::is_error) {
-            return GoalResult::Solved;
+            return GoalResult::Solved(Evidence::Error);
         }
 
         // A constraint of the enclosing function is a dictionary the caller supplies; it is
         // nearer than any impl, and it is chosen by name.
-        if self.assumptions.iter().any(|given| given == goal) {
-            return GoalResult::Solved;
+        if let Some(index) = self.assumptions.iter().position(|given| given == goal) {
+            return GoalResult::Solved(Evidence::Assumption(index));
         }
 
         if visiting.iter().any(|seen| seen == goal) {
@@ -110,18 +110,23 @@ impl<'a> Solver<'a> {
                 };
 
                 let mut usable = true;
+                let mut evidence = Vec::new();
 
                 for context in shape.constraints() {
                     let context = substitute_application(context, &bindings);
 
-                    if self.solve_goal(&context, visiting) == GoalResult::Unsatisfied {
-                        usable = false;
-                        break;
+                    match self.solve_goal(&context, visiting) {
+                        GoalResult::Solved(found) => evidence.push(found),
+                        GoalResult::Deferred => evidence.push(Evidence::Error),
+                        GoalResult::Unsatisfied | GoalResult::Ambiguous(_) => {
+                            usable = false;
+                            break;
+                        },
                     }
                 }
 
                 if usable {
-                    candidates.push(entity.clone());
+                    candidates.push((entity.clone(), evidence));
                 }
             }
         }
@@ -130,8 +135,24 @@ impl<'a> Solver<'a> {
 
         match candidates.len() {
             0 => GoalResult::Unsatisfied,
-            1 => GoalResult::Solved,
-            _ => GoalResult::Ambiguous(candidates),
+            1 => {
+                let (implementation, context) = candidates.pop().unwrap_or_else(|| {
+                    unreachable!("a candidate of one is a candidate");
+                });
+
+                GoalResult::Solved(Evidence::Impl {
+                    implementation,
+                    context,
+                })
+            },
+            _ => {
+                GoalResult::Ambiguous(
+                    candidates
+                        .into_iter()
+                        .map(|(implementation, _)| implementation)
+                        .collect(),
+                )
+            },
         }
     }
 
@@ -558,9 +579,9 @@ mod tests {
         let deps = CheckDeps::new(builtins).with_types(module(), std::sync::Arc::new(types));
         let solver = Solver::new(&deps, module(), &[]);
 
-        assert_eq!(
+        assert!(matches!(
             solver.solve(&ClassApplication::new(class, vec![Ty::adt(int)])),
-            GoalResult::Solved,
-        );
+            GoalResult::Solved(_),
+        ));
     }
 }

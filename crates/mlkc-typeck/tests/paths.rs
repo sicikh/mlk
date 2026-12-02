@@ -201,7 +201,7 @@ impl WorldBuilder {
             .bodies
             .iter()
             .filter_map(|decl| {
-                lower_body(&lowered.item_tree, &decl.decl)
+                lower_body(&lowered.item_tree, &decl.decl, &[])
                     .map(|lowered_body| (decl.owner.clone(), lowered_body.body))
             })
             .collect();

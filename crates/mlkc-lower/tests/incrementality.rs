@@ -108,7 +108,7 @@ fn body_of(lowered: &LoweredModule, name: &str) -> Body {
         })
         .unwrap_or_else(|| panic!("the module to declare a body of `{name}`"));
 
-    lower_body(&lowered.item_tree, &decl.decl)
+    lower_body(&lowered.item_tree, &decl.decl, &[])
         .expect("a declaration of the work list to declare a body")
         .body
 }

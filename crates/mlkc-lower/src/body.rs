@@ -31,7 +31,7 @@ use crate::{
 
 /// Lowers the body of `decl`, a function of the module `tree` describes, or nothing if the
 /// declaration declares no body.
-pub(crate) fn lower(tree: &ItemTree, decl: &FunDecl) -> Option<LoweredBody> {
+pub(crate) fn lower(tree: &ItemTree, decl: &FunDecl, members: &[Name]) -> Option<LoweredBody> {
     // A function that declares no body of its own has none: what it is is its signature, and a
     // caller that gets nothing does not have to tell the absence of a body from a missing
     // expression inside one.
@@ -39,6 +39,7 @@ pub(crate) fn lower(tree: &ItemTree, decl: &FunDecl) -> Option<LoweredBody> {
 
     let mut lowering = BodyLowering {
         tree,
+        members,
         builder: BodyBuilder::new(),
         names: Vec::new(),
         outer: None,
@@ -80,6 +81,13 @@ pub(crate) fn lower(tree: &ItemTree, decl: &FunDecl) -> Option<LoweredBody> {
     }
 
     path::written_names(body.syntax(), &bound, &mut names);
+
+    // A member of the class or the impl the body belongs to is a name of the body, not of the
+    // module: the body names its siblings directly ([ADR-0036]).
+    //
+    // [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    names.retain(|written| !members.contains(&written.name));
+
     diagnostics.extend(path::unresolved(&names, tree, tree.module().0));
 
     // A reader reads a body from its top, and what lowering found is read the same way: the
@@ -98,6 +106,9 @@ pub(crate) fn lower(tree: &ItemTree, decl: &FunDecl) -> Option<LoweredBody> {
 struct BodyLowering<'a> {
     /// The surface of the module the body is in, which a path of the body is anchored against.
     tree: &'a ItemTree,
+    /// The members of the class or the impl the body belongs to, which a member body names
+    /// directly.
+    members: &'a [Name],
     builder: BodyBuilder,
     /// The names the body declares, the innermost last, with what each of them denotes: a
     /// binding the body made, or a function declared inside it.
@@ -278,6 +289,7 @@ impl BodyLowering<'_> {
     /// [adr-0004]: ../../docs/adr/0004-module-system.md
     fn report_unresolved(&mut self, path: &PathSyntax, name: &Name) {
         if self.declares(name)
+            || self.members.contains(name)
             || self.tree.has_constructor(name)
             || path::names_a_name(self.tree, name)
         {
@@ -1186,12 +1198,12 @@ fun main(): Int = 1
         // has no body to lower: a caller is told what is there rather than handed a body that
         // is not.
         let add = declaration(&root, &lowered, "add");
-        assert!(crate::lower_body(&lowered.item_tree, &add).is_none());
+        assert!(crate::lower_body(&lowered.item_tree, &add, &[]).is_none());
         assert_eq!(lowered.item_tree.scope().len(), 2);
 
         // The declaration that declares one has it, and it is the body of the expression.
         let main = declaration(&root, &lowered, "main");
-        let body = crate::lower_body(&lowered.item_tree, &main).expect("a body");
+        let body = crate::lower_body(&lowered.item_tree, &main, &[]).expect("a body");
         assert!(body.diagnostics.is_empty());
         assert_eq!(body.body[body.body.root()], Expr::Literal(Literal::Int(1)),);
     }
@@ -1217,7 +1229,7 @@ fun main(): Int =
         );
 
         let main = declaration(&root, &lowered, "main");
-        let body = crate::lower_body(&lowered.item_tree, &main).expect("a body");
+        let body = crate::lower_body(&lowered.item_tree, &main, &[]).expect("a body");
 
         // What an expression may be rooted at is a binding of the body, a name of the module,
         // and a project the module may name; a name that is none of them is reported where it is
@@ -1257,7 +1269,7 @@ fun main(): Int =
         );
 
         let main = declaration(&root, &lowered, "main");
-        let body = crate::lower_body(&lowered.item_tree, &main).expect("a body");
+        let body = crate::lower_body(&lowered.item_tree, &main, &[]).expect("a body");
 
         // A binding the body made, a name of the module written where a path root is not read,
         // and a name of another namespace are names the body knows: what the names after one of
@@ -1288,7 +1300,7 @@ fun main(): Point =
         );
 
         let main = declaration(&root, &lowered, "main");
-        let body = crate::lower_body(&lowered.item_tree, &main).expect("a body");
+        let body = crate::lower_body(&lowered.item_tree, &main, &[]).expect("a body");
 
         // A type written in a body is a type like any other: a name of the module is what its
         // root is read as, and a name the module knows nothing of is reported where it is

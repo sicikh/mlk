@@ -89,7 +89,7 @@
 //! for decl in &lowered.bodies {
 //!     // The work list holds the declarations that declare a body, so every one of them has
 //!     // one; a declaration that declares none has no body to lower.
-//!     if let Some(lowered_body) = lower_body(tree, &decl.decl) {
+//!     if let Some(lowered_body) = lower_body(tree, &decl.decl, &[]) {
 //!         assert!(lowered_body.diagnostics.is_empty());
 //!     }
 //! }
@@ -222,6 +222,6 @@ pub fn lower_module(
 /// A declaration that declares no body --- a function of a prelude, or an external one --- has
 /// none here: there is no body to hold, and [`LoweredModule::bodies`] is the list of the
 /// declarations that declare one.
-pub fn lower_body(tree: &ItemTree, decl: &FunDecl) -> Option<LoweredBody> {
-    body::lower(tree, decl)
+pub fn lower_body(tree: &ItemTree, decl: &FunDecl, members: &[Name]) -> Option<LoweredBody> {
+    body::lower(tree, decl, members)
 }

@@ -155,7 +155,7 @@ fn an_import_is_read_as_what_the_resolution_resolved() {
 fn a_binding_is_answered_by_the_stage_that_owns_the_body() {
     let lowered = lowered();
     let decl = lowered.bodies.first().expect("a body to be declared");
-    let body = lower_body(&lowered.item_tree, &decl.decl).expect("a body to be lowered");
+    let body = lower_body(&lowered.item_tree, &decl.decl, &[]).expect("a body to be lowered");
     let pat = body.body.params()[0];
 
     assert!(matches!(body.body[pat], Pat::Bind(_)));

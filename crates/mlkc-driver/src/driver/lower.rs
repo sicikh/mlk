@@ -4,7 +4,8 @@ use std::sync::Arc;
 
 use mlkc_diagnostics::Diagnostic;
 use mlkc_hir_def::{
-    BodyEntityLoc, ItemLoc, ItemTree, ModuleId, Prelude, ProjectId, dump::TypePlace as DeclaredType,
+    BodyEntityLoc, BodyLoc, ImplBodyData, ItemLoc, ItemTree, MemberOwner, ModuleId, Name, Prelude,
+    ProjectId, dump::TypePlace as DeclaredType,
 };
 use mlkc_lower::{LoweredBody, LoweringDiag, lower_body, lower_module, syntax_at};
 use mlkc_rowan::AstNode;
@@ -78,7 +79,8 @@ impl Lowered {
             .bodies
             .iter()
             .filter_map(|decl| {
-                let body = lower_body(&lowered.item_tree, &decl.decl)?;
+                let members = member_names(&lowered.item_tree, &decl.owner);
+                let body = lower_body(&lowered.item_tree, &decl.decl, &members)?;
 
                 Some(ModuleBody {
                     owner: decl.owner.clone(),
@@ -161,6 +163,42 @@ impl ModuleBody {
     /// The body: its expressions, its patterns, its paths, and where they are written.
     pub fn body(&self) -> &LoweredBody {
         &self.body
+    }
+}
+
+/// The members of the class or impl a body belongs to, which the body names directly.
+///
+/// A function or a constant of the module declares no members: a bare name of its body is a
+/// name of the module, and the lowering reports one that is neither ([ADR-0036]).
+///
+/// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+fn member_names(tree: &ItemTree, owner: &BodyEntityLoc) -> Vec<Name> {
+    let BodyLoc::Member(member) = &owner.item else {
+        return Vec::new();
+    };
+
+    match &member.owner {
+        MemberOwner::Class(class) => {
+            class.item.data_in(tree).map_or_else(Vec::new, |data| {
+                data.members
+                    .iter()
+                    .map(|member| member.name.clone())
+                    .collect()
+            })
+        },
+        MemberOwner::Impl(implementation) => {
+            implementation
+                .item
+                .data_in(tree)
+                .map_or_else(Vec::new, |data| {
+                    match &data.body {
+                        ImplBodyData::Members(members) => {
+                            members.iter().map(|member| member.name.clone()).collect()
+                        },
+                        ImplBodyData::Entry(_) => Vec::new(),
+                    }
+                })
+        },
     }
 }
 

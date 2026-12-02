@@ -1685,7 +1685,9 @@ mod tests {
         let bodies = lowered
             .bodies
             .iter()
-            .filter_map(|decl| lower_hir(&tree, &decl.decl).map(|body| (decl.owner.clone(), body)))
+            .filter_map(|decl| {
+                lower_hir(&tree, &decl.decl, &[]).map(|body| (decl.owner.clone(), body))
+            })
             .collect();
 
         Fixture {

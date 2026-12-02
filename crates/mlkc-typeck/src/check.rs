@@ -22,7 +22,9 @@ use mlkc_hir_def::{
     MatchArm, Name, Pat, PatArg, PatId, PathAnchor, PathId, PatternMember, Resolution, SelectorLoc,
     TypeRef, TypeVarId, UnaryOp, ValueMember,
 };
-use mlkc_hir_ty::{CheckDeps, CheckedBody, ClassApplication, DataTypes, INT_MAX, INT_MIN, Ty};
+use mlkc_hir_ty::{
+    CheckDeps, CheckedBody, ClassApplication, DataTypes, Evidence, INT_MAX, INT_MIN, Ty,
+};
 use mlkc_stdx::FxIndexMap;
 use rustc_hash::FxHashMap;
 
@@ -47,6 +49,7 @@ pub fn check_body(
     deps: &CheckDeps,
 ) -> (CheckedBody, Vec<TypeDiag>) {
     let module = owner.module();
+    let info_owner = owner.clone();
     let mut checker = Checker {
         engine: Engine::new(owner.var_owner()),
         owner,
@@ -61,6 +64,8 @@ pub fn check_body(
         value_members: FxIndexMap::default(),
         pattern_members: FxIndexMap::default(),
         instantiations: FxHashMap::default(),
+        evidence: FxIndexMap::default(),
+        class_members: class_members(deps, &info_owner),
         diagnostics: Vec::new(),
     };
     checker.run();
@@ -136,6 +141,10 @@ struct Checker<'a> {
     pattern_members: FxIndexMap<PatId, PatternMember>,
     /// What every call instantiated its callee with, which its constraints are read through.
     instantiations: FxHashMap<ExprId, Instantiation>,
+    /// The dictionaries every call passes, in the order its constraints are declared.
+    evidence: FxIndexMap<ExprId, Vec<Evidence>>,
+    /// The methods the enclosing class or impl declares, which a member body names directly.
+    class_members: FxHashMap<Name, Ty>,
     /// What the check found, in the order of the body.
     diagnostics: Vec<TypeDiag>,
 }
@@ -744,6 +753,26 @@ impl Checker<'_> {
             | PathAnchor::Item(_)
             | PathAnchor::Use(_)
             | PathAnchor::Project(_) => {
+                // A member of the enclosing class is named directly in a body of the class:
+                // the dictionary of the class is the implicit one, and the method is a field
+                // of it ([ADR-0036]).
+                //
+                // [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+                if matches!(path.anchor, PathAnchor::Unresolved)
+                    && path.segments.is_empty()
+                    && path.root_args.is_empty()
+                    && let Some(name) = path.root.name()
+                    && let Some(ty) = self.class_members.get(name).cloned()
+                {
+                    if position == Position::Value {
+                        self.report(TypeError::NotAValue { name: name.clone() }, expr);
+
+                        return InferTy::Error;
+                    }
+
+                    return InferTy::of(&ty);
+                }
+
                 let (member, mut errors) = self.resolver.value_member(&path);
 
                 for error in errors.drain(..) {
@@ -912,24 +941,40 @@ impl Checker<'_> {
         };
 
         let assumptions = self.assumptions();
-        let goals: Vec<ClassApplication> = constraints
+        let goals: Vec<Option<ClassApplication>> = constraints
             .iter()
-            .filter_map(|constraint| self.constraint_goal(constraint, &instantiation))
+            .map(|constraint| self.constraint_goal(constraint, &instantiation))
             .collect();
+        let mut evidence = Vec::with_capacity(goals.len());
         let mut results = Vec::new();
 
         {
             let solver = crate::goal::Solver::new(self.deps, self.owner.module(), &assumptions);
 
             for goal in goals {
+                let Some(goal) = goal else {
+                    evidence.push(Evidence::Error);
+                    continue;
+                };
+
                 let result = solver.solve(&goal);
+
+                match &result {
+                    crate::goal::GoalResult::Solved(found) => evidence.push(found.clone()),
+                    _ => evidence.push(Evidence::Error),
+                }
+
                 results.push((goal, result));
             }
         }
 
+        if !evidence.is_empty() {
+            self.evidence.insert(callee, evidence);
+        }
+
         for (goal, result) in results {
             match result {
-                crate::goal::GoalResult::Solved | crate::goal::GoalResult::Deferred => {},
+                crate::goal::GoalResult::Solved(_) | crate::goal::GoalResult::Deferred => {},
                 crate::goal::GoalResult::Unsatisfied => {
                     self.report(TypeError::UnsatisfiedConstraint { goal }, callee);
                 },
@@ -1753,8 +1798,60 @@ impl Checker<'_> {
             checked.set_pattern_member(pat, member);
         }
 
+        for (expr, evidence) in self.evidence {
+            checked.set_evidence(expr, evidence);
+        }
+
         (checked, self.diagnostics)
     }
+}
+
+/// The methods the enclosing class or impl declares, by their names.
+///
+/// A body of a member names its siblings directly: the class's parameters are the body's, and
+/// the method type is the member's. An impl sees its own methods first, and the class's default
+/// methods, with the head's arguments substituted, after them ([ADR-0036]).
+///
+/// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+fn class_members(deps: &CheckDeps, owner: &BodyEntityLoc) -> FxHashMap<Name, Ty> {
+    let mut members = FxHashMap::default();
+    let BodyLoc::Member(member) = &owner.item else {
+        return members;
+    };
+    let Some(types) = deps.types(owner.module()) else {
+        return members;
+    };
+
+    match &member.owner {
+        mlkc_hir_def::MemberOwner::Class(class) => {
+            if let Some(shape) = types.class(class) {
+                for method in shape.methods() {
+                    members.insert(method.member().name.clone(), method.ty().clone());
+                }
+            }
+        },
+        mlkc_hir_def::MemberOwner::Impl(implementation) => {
+            for (loc, ty) in types.members() {
+                if matches!(&loc.owner, mlkc_hir_def::MemberOwner::Impl(entity) if entity == implementation)
+                {
+                    members.insert(loc.name.clone(), ty.clone());
+                }
+            }
+
+            if let Some(shape) = types.implementation(implementation)
+                && let Some(head) = shape.head()
+                && let Some(class) = types.class(head.class())
+            {
+                for method in class.methods() {
+                    members
+                        .entry(method.member().name.clone())
+                        .or_insert_with(|| method.ty().substitute(class.parameters(), head.args()));
+                }
+            }
+        },
+    }
+
+    members
 }
 
 /// One function declared inside a body, as the check of a `local` read it: the patterns of its
@@ -1805,7 +1902,7 @@ mod tests {
             .bodies
             .iter()
             .filter_map(|decl| {
-                lower_body(&lowered.item_tree, &decl.decl)
+                lower_body(&lowered.item_tree, &decl.decl, &[])
                     .map(|lowered_body| (decl.owner.clone(), lowered_body.body))
             })
             .collect();
@@ -1928,6 +2025,34 @@ mod tests {
         assert_eq!(
             checked.expr_type(body.root()),
             Some(&Ty::adt(adt(&std_tree, "Bool"))),
+        );
+    }
+
+    #[test]
+    fn a_default_method_calls_another_member_of_its_class() {
+        let (_, a, _) = ids();
+        let source = format!(
+            "{BUILTINS}\n\
+             pub class Eq[a] =\n    fun eq(x: a, y: a): Bool\n    \
+             fun neq(x: a, y: a): Bool = eq(x, y)\nend\n"
+        );
+        let (a_tree, a_bodies) = module(a, &source);
+        let a_resolution = resolution(&a_tree, &[]);
+        let base = deps(a, &a_tree, builtins(&a_tree));
+        let (a_types, diagnostics) = resolve_module_types(&a_tree, &a_resolution, &base);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let a_deps = base.with_types(a, Arc::new(a_types));
+
+        let (owner, body) = a_bodies
+            .iter()
+            .find(|(owner, _)| owner.item.name() == Some(&Name::new("neq")))
+            .expect("the body of `neq`");
+        let (checked, diagnostics) =
+            check_body(owner.clone(), &a_tree, body, &a_resolution, &a_deps);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(
+            checked.expr_type(body.root()),
+            Some(&Ty::adt(adt(&a_tree, "Bool"))),
         );
     }
 

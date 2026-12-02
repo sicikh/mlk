@@ -1,9 +1,33 @@
 //! The types of one checked body.
 
-use mlkc_hir_def::{ExprId, LocalDefId, PatId, PatternMember, ValueMember};
+use mlkc_hir_def::{EntityLoc, ExprId, ImplLoc, LocalDefId, PatId, PatternMember, ValueMember};
 use rustc_hash::FxHashMap;
 
 use crate::ty::Ty;
+
+/// Where a dictionary a call passes comes from ([ADR-0037]).
+///
+/// A dictionary is a value built statically: an impl is a record, or an alias of one, and its
+/// context supplies the dictionaries of its own fields. An assumption is a dictionary the
+/// enclosing declaration receives as a hidden parameter.
+///
+/// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Evidence {
+    /// The dictionary of an impl, with the dictionaries its context needs.
+    Impl {
+        /// The impl the dictionary is of.
+        implementation: EntityLoc<ImplLoc>,
+        /// The dictionaries of the impl's context, in the order the context declares them.
+        context: Vec<Evidence>,
+    },
+    /// The dictionary the enclosing declaration receives under a binder: its index in the
+    /// declaration's constraints.
+    Assumption(usize),
+    /// A dictionary the check could not build: a mistake, a goal with no impl, or one it
+    /// deferred. It absorbs what it meets.
+    Error,
+}
 
 /// What checking one body left behind: the type of every node of it.
 ///
@@ -24,6 +48,8 @@ pub struct CheckedBody {
     value_members: FxHashMap<ExprId, ValueMember>,
     /// What every pattern path that names a constructor or a type pattern denotes.
     pattern_members: FxHashMap<PatId, PatternMember>,
+    /// The dictionaries every call passes, in the order its constraints are declared.
+    evidence: FxHashMap<ExprId, Vec<Evidence>>,
 }
 
 impl CheckedBody {
@@ -55,6 +81,16 @@ impl CheckedBody {
     /// What a path expression denotes, where it names a constructor or a selector.
     pub fn value_member(&self, expr: ExprId) -> Option<&ValueMember> {
         self.value_members.get(&expr)
+    }
+
+    /// Records the dictionaries a call passes, in the order its constraints are declared.
+    pub fn set_evidence(&mut self, expr: ExprId, evidence: Vec<Evidence>) {
+        self.evidence.insert(expr, evidence);
+    }
+
+    /// The dictionaries a call passes, if the check recorded them.
+    pub fn evidence(&self, expr: ExprId) -> Option<&[Evidence]> {
+        self.evidence.get(&expr).map(Vec::as_slice)
     }
 
     /// Records what a pattern path denotes, where it names a constructor or a type pattern.

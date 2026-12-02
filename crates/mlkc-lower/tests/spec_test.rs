@@ -123,7 +123,7 @@ fn bodies(lowered: &LoweredModule) -> Vec<LoweredBody> {
         .bodies
         .iter()
         .map(|decl| {
-            lower_body(&lowered.item_tree, &decl.decl)
+            lower_body(&lowered.item_tree, &decl.decl, &[])
                 .expect("a declaration of the work list to declare a body")
         })
         .collect()

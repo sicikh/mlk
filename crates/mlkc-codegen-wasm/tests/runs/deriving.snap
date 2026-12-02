@@ -1,0 +1,19 @@
+---
+source: crates/mlkc-codegen-wasm/tests/run.rs
+expression: snapshot
+---
+Modules, in the order they are linked:
+- `std::core`
+- `std::prelude`
+- `std::runtime`
+- `app::main`
+
+Entry: `app::main::main`
+
+What the program printed:
+- true
+- false
+- true
+- false
+- true
+- false

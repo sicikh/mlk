@@ -1,0 +1,126 @@
+---
+source: crates/mlkc-typeck/tests/project_spec.rs
+expression: snapshot
+---
+## `project::main`
+
+### Type Surface
+
+```
+MODULE TYPES
+  fun same: ('0, '0) -> Bool
+  data Level = Low | High
+  data Box = Box(inner: '0)
+  data Nat = Zero | Succ(previous: Nat)
+  class Eq
+    parameter: Type
+    member eq: ('0, '0) -> Bool
+    member neq: ('0, '0) -> Bool [default]
+    required: eq
+  impl level-eq: Eq[Level]
+  impl box-eq: Eq[Box['0]]
+    context: Eq['0]
+  impl nat-eq: Eq[Nat]
+```
+
+### Checked Bodies
+
+`member class Eq::neq`
+
+```
+CHECKED BODY
+  expr #0: ('0, '0) -> Bool
+  expr #1: '0
+  expr #2: '0
+  expr #3: Bool
+  expr #4: Bool
+  expr #5: Bool
+  pat #0: '0
+  pat #1: '0
+```
+
+`fun same`
+
+```
+CHECKED BODY
+  expr #0: ('0, '0) -> Bool
+  expr #1: '0
+  expr #2: '0
+  expr #3: Bool
+  pat #0: '0
+  pat #1: '0
+```
+
+`member impl level-eq::eq`
+
+```
+CHECKED BODY
+  expr #0: Level
+  expr #1: Level
+  expr #2: Bool
+  expr #3: Bool
+  expr #4: Bool
+  expr #5: Level
+  expr #6: Bool
+  expr #7: Bool
+  expr #8: Bool
+  expr #9: Bool
+  pat #0: Level
+  pat #1: Level
+  pat #2: Level
+  pat #3: Level
+  pat #4: Level
+  pat #5: Level
+  pat #6: Level
+  pat #7: Level
+```
+
+`member impl box-eq::eq`
+
+```
+CHECKED BODY
+  expr #0: Box['0]
+  expr #1: '0
+  expr #2: Box['0]
+  expr #3: '0
+  expr #4: ('0, '0) -> Bool
+  expr #5: Bool
+  expr #6: Bool
+  expr #7: Bool
+  pat #0: Box['0]
+  pat #1: Box['0]
+  pat #2: '0
+  pat #3: Box['0]
+  pat #4: '0
+  pat #5: Box['0]
+```
+
+`member impl nat-eq::eq`
+
+```
+CHECKED BODY
+  expr #0: Nat
+  expr #1: Nat
+  expr #2: Bool
+  expr #4: Bool
+  expr #5: Bool
+  expr #6: Nat
+  expr #7: Nat
+  expr #8: Bool
+  expr #9: Nat
+  expr #10: (Nat, Nat) -> Bool
+  expr #11: Bool
+  expr #12: Bool
+  expr #13: Bool
+  pat #0: Nat
+  pat #1: Nat
+  pat #2: Nat
+  pat #3: Nat
+  pat #4: Nat
+  pat #5: Nat
+  pat #6: Nat
+  pat #7: Nat
+  pat #8: Nat
+  pat #9: Nat
+  pat #10: Nat
+```

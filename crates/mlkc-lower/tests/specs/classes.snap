@@ -50,6 +50,10 @@ ITEM TREE
   impl level-eq  @2.4
     visibility: public
     head: Eq[Level -> data Level] -> class Eq
+    member eq:
+    param: Level -> data Level
+    param: Level -> data Level
+    ret: Bool -> use Bool
   impl eq-color  @2.5
     visibility: public
     head: Eq[Color -> data Color] -> class Eq
@@ -274,4 +278,40 @@ paths
   path#0  below -> fun below
   path#1  Color::Red -> unresolved
   path#2  Color::Green -> unresolved
+```
+
+`member impl level-eq::eq`
+
+```
+BODY member impl level-eq::eq in module #3
+
+root expr#9
+params
+  pat#0
+  pat#1
+exprs
+  expr#0  path path#0
+  expr#1  path path#2
+  expr#2  literal true
+  expr#3  literal false
+  expr#4  match expr#1 with | pat#3 => expr#2 | pat#4 => expr#3
+  expr#5  path path#2
+  expr#6  literal false
+  expr#7  literal true
+  expr#8  match expr#5 with | pat#6 => expr#6 | pat#7 => expr#7
+  expr#9  match expr#0 with | pat#2 => expr#4 | pat#5 => expr#8
+pats
+  pat#0  bind x
+  pat#1  bind y
+  pat#2  path path#1
+  pat#3  path path#1
+  pat#4  path path#3
+  pat#5  path path#3
+  pat#6  path path#1
+  pat#7  path path#3
+paths
+  path#0  x -> binding pat#0
+  path#1  Level::Low -> unresolved
+  path#2  y -> binding pat#1
+  path#3  Level::High -> unresolved
 ```

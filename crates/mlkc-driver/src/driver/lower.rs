@@ -4,10 +4,11 @@ use std::sync::Arc;
 
 use mlkc_diagnostics::Diagnostic;
 use mlkc_hir_def::{
-    BodyEntityLoc, BodyLoc, ImplBodyData, ItemLoc, ItemTree, MemberOwner, ModuleId, Name, Prelude,
-    ProjectId, dump::TypePlace as DeclaredType,
+    AdtLoc, BodyEntityLoc, BodyLoc, EntityData, EntityLoc, ImplBodyData, ImplLoc, ItemLoc,
+    ItemLocLike, ItemTree, MemberLoc, MemberOwner, ModuleId, Name, Prelude, ProjectId, TypeRef,
+    dump::TypePlace as DeclaredType,
 };
-use mlkc_lower::{LoweredBody, LoweringDiag, lower_body, lower_module, syntax_at};
+use mlkc_lower::{LoweredBody, LoweringDiag, derive, lower_body, lower_module, syntax_at};
 use mlkc_rowan::AstNode;
 use mlkc_syntax::{AnyParameter, FunDecl, ModuleRoot, TextRange};
 use mlkc_vfs::{FileId, RelPath};
@@ -75,7 +76,7 @@ impl Lowered {
             })
             .collect();
 
-        let bodies: Vec<ModuleBody> = lowered
+        let mut bodies: Vec<ModuleBody> = lowered
             .bodies
             .iter()
             .filter_map(|decl| {
@@ -88,6 +89,65 @@ impl Lowered {
                 })
             })
             .collect();
+
+        // A derived impl has bodies no declaration writes: the clause generates them from the
+        // data type ([ADR-0039]).
+        //
+        // [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
+        for (item, _) in lowered.item_tree.entities() {
+            let Some(EntityData::Impl(data)) = lowered.item_tree.entity_data(item.clone()) else {
+                continue;
+            };
+
+            if !data.derived {
+                continue;
+            }
+
+            let Ok(implementation) = ImplLoc::try_from(item.clone()) else {
+                continue;
+            };
+            let implementation = EntityLoc {
+                module: lowered.item_tree.module(),
+                item: implementation,
+            };
+            let Some(data_name) = derived_data_name(data) else {
+                continue;
+            };
+            let Some((data_item, _)) = lowered
+                .item_tree
+                .entities()
+                .find(|(item, _)| item.name() == Some(&data_name))
+            else {
+                continue;
+            };
+            let Ok(adt) = AdtLoc::try_from(data_item.clone()) else {
+                continue;
+            };
+            let data = EntityLoc {
+                module: lowered.item_tree.module(),
+                item: adt,
+            };
+            let Some(member_name) =
+                derive::derived_member(&lowered.item_tree, &data, &implementation)
+            else {
+                continue;
+            };
+            let Some(body) = derive::lower_derived(&lowered.item_tree, &data, &implementation)
+            else {
+                continue;
+            };
+
+            bodies.push(ModuleBody {
+                owner: BodyEntityLoc {
+                    module: lowered.item_tree.module(),
+                    item: BodyLoc::Member(MemberLoc::new(
+                        MemberOwner::Impl(implementation),
+                        member_name,
+                    )),
+                },
+                body,
+            });
+        }
 
         // What the module says of its surface is reported before what its bodies say,
         // which is the order the module is read in.
@@ -164,6 +224,27 @@ impl ModuleBody {
     pub fn body(&self) -> &LoweredBody {
         &self.body
     }
+}
+
+/// The name of the data type a derived impl's head applies the class to.
+///
+/// The head a clause generates is `Class[Data[params]]`, so the data is the last argument of
+/// the class application ([ADR-0039]).
+///
+/// [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
+fn derived_data_name(data: &mlkc_hir_def::item_data::ImplData) -> Option<Name> {
+    let TypeRef::Path(path) = data.head.as_ref()? else {
+        return None;
+    };
+    let argument = match path.segments.last() {
+        Some(segment) => segment.args.last()?,
+        None => path.root_args.last()?,
+    };
+    let TypeRef::Path(application) = argument else {
+        return None;
+    };
+
+    application.root.name().cloned()
 }
 
 /// The names a body knows that are not names of the module: the members of the class or impl

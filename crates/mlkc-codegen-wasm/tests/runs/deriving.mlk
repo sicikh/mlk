@@ -1,0 +1,32 @@
+// What a `deriving` clause generates: a structural `Eq` for a nullary data type, for a data
+// type with a parameter (its context binds the element's dictionary), and for a recursive data
+// type (a field reads the member through the dictionary the body is called with)
+// ([ADR-0039]).
+
+//- /main.mlk
+
+pub class Eq[a] =
+    required eq
+    fun eq(x: a, y: a): Bool
+    fun neq(x: a, y: a): Bool = eq(x, y) == false
+end
+
+pub data Level = Low | High
+    deriving level-eq : Eq
+
+pub data Box[a] = Box(inner: a)
+    deriving box-eq : Eq
+
+pub data Nat = Zero | Succ(previous: Nat)
+    deriving nat-eq : Eq
+
+pub fun same[a]{eq-a : Eq[a]}(x: a, y: a): Bool = eq-a::eq(x, y)
+
+#[entry]
+pub fun main(): Unit =
+    let one = print-bool(same(Level::Low, Level::Low)) in
+    let two = print-bool(same(Level::Low, Level::High)) in
+    let three = print-bool(same(Box(Level::Low), Box(Level::Low))) in
+    let four = print-bool(same(Box(Level::Low), Box(Level::High))) in
+    let five = print-bool(same(Nat::Succ(Nat::Zero), Nat::Succ(Nat::Zero))) in
+    print-bool(same(Nat::Succ(Nat::Zero), Nat::Succ(Nat::Succ(Nat::Zero))))

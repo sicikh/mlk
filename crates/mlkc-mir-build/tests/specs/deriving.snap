@@ -1,0 +1,375 @@
+---
+source: crates/mlkc-mir-build/tests/project_spec.rs
+expression: snapshot
+---
+## `project::main`
+
+### MIR
+
+`member class Eq::neq`
+
+CFG form:
+
+```
+fun neq (entry b0)
+  params: v0: dict Eq['0], v1: '0, v2: '0
+  b0:
+    l0 = use v0
+    l1(x) = use v1
+    l2(y) = use v2
+    l5 = use l1
+    l6 = use l2
+    l4 = call Eq#0.l0(l0, l5, l6)
+    l7 = const false
+    l3 = prim bool-eq(l4, l7)
+    return l3
+```
+
+SSA form:
+
+```
+fun neq (entry b0)
+  params: v0: dict Eq['0], v1: '0, v2: '0
+  b0:
+    v3 = call Eq#0.v0(v0, v1, v2)
+    v4 = const false
+    v5 = prim bool-eq(v3, v4)
+    return v5
+```
+
+`fun same`
+
+CFG form:
+
+```
+fun same (entry b0)
+  params: v0: dict Eq['0], v1: '0, v2: '0
+  b0:
+    l0 = use v0
+    l1(x) = use v1
+    l2(y) = use v2
+    l4 = use l1
+    l5 = use l2
+    l3 = call Eq#0.l0(l0, l4, l5)
+    return l3
+```
+
+SSA form:
+
+```
+fun same (entry b0)
+  params: v0: dict Eq['0], v1: '0, v2: '0
+  b0:
+    v3 = call Eq#0.v0(v0, v1, v2)
+    return v3
+```
+
+`member impl level-eq::eq`
+
+CFG form:
+
+```
+fun eq (entry b0)
+  params: v0: dict Eq[Level], v1: '0, v2: '0
+  b0:
+    l0 = use v0
+    l1(x) = use v1
+    l2(y) = use v2
+    l4 = use l1
+    l5 = is-constructor Level::#0 (l4)
+    branch l5 -> b3, b4
+  b1:
+    return l3
+  b2:
+    unreachable
+  b3:
+    l7 = use l2
+    l8 = is-constructor Level::#0 (l7)
+    branch l8 -> b7, b8
+  b4:
+    l12 = is-constructor Level::#1 (l4)
+    branch l12 -> b10, b2
+  b5:
+    l3 = use l6
+    goto b1
+  b6:
+    unreachable
+  b7:
+    l9 = const true
+    l6 = use l9
+    goto b5
+  b8:
+    l10 = is-constructor Level::#1 (l7)
+    branch l10 -> b9, b6
+  b9:
+    l11 = const false
+    l6 = use l11
+    goto b5
+  b10:
+    l14 = use l2
+    l15 = is-constructor Level::#0 (l14)
+    branch l15 -> b13, b14
+  b11:
+    l3 = use l13
+    goto b1
+  b12:
+    unreachable
+  b13:
+    l16 = const false
+    l13 = use l16
+    goto b11
+  b14:
+    l17 = is-constructor Level::#1 (l14)
+    branch l17 -> b15, b12
+  b15:
+    l18 = const true
+    l13 = use l18
+    goto b11
+```
+
+SSA form:
+
+```
+fun eq (entry b0)
+  params: v0: dict Eq[Level], v1: '0, v2: '0
+  b0:
+    v3 = is-constructor Level::#0 (v1)
+    branch v3 -> b3, b4
+  b1(v15):
+    return v15
+  b2:
+    unreachable
+  b3:
+    v10 = is-constructor Level::#0 (v2)
+    branch v10 -> b7, b8
+  b4:
+    v4 = is-constructor Level::#1 (v1)
+    branch v4 -> b10, b2
+  b5(v14):
+    goto b1(v14)
+  b6:
+    unreachable
+  b7:
+    v13 = const true
+    goto b5(v13)
+  b8:
+    v11 = is-constructor Level::#1 (v2)
+    branch v11 -> b9, b6
+  b9:
+    v12 = const false
+    goto b5(v12)
+  b10:
+    v5 = is-constructor Level::#0 (v2)
+    branch v5 -> b13, b14
+  b11(v9):
+    goto b1(v9)
+  b12:
+    unreachable
+  b13:
+    v8 = const false
+    goto b11(v8)
+  b14:
+    v6 = is-constructor Level::#1 (v2)
+    branch v6 -> b15, b12
+  b15:
+    v7 = const true
+    goto b11(v7)
+```
+
+`member impl box-eq::eq`
+
+CFG form:
+
+```
+fun eq (entry b0)
+  params: v0: dict Eq[Box['0]], v1: '0, v2: '0
+  b0:
+    l0 = use v0
+    l1(x) = use v1
+    l2(y) = use v2
+    l4 = use l1
+    l5 = field Box::0.#0 (l4)
+    l6(x0-0) = use l5
+    goto b3
+  b1:
+    return l3
+  b2:
+    unreachable
+  b3:
+    l8 = use l2
+    l9 = field Box::0.#0 (l8)
+    l10(y0-0) = use l9
+    goto b6
+  b4:
+    l3 = use l7
+    goto b1
+  b5:
+    unreachable
+  b6:
+    l12 = use l6
+    l13 = use l10
+    l14 = dictionary-field Eq #2 (l0)
+    l11 = call Eq#0.l14(l14, l12, l13)
+    l7 = use l11
+    goto b4
+```
+
+SSA form:
+
+```
+fun eq (entry b0)
+  params: v0: dict Eq[Box['0]], v1: '0, v2: '0
+  b0:
+    v3 = field Box::0.#0 (v1)
+    goto b3
+  b1:
+    return v6
+  b2:
+    unreachable
+  b3:
+    v4 = field Box::0.#0 (v2)
+    goto b6
+  b4:
+    goto b1
+  b5:
+    unreachable
+  b6:
+    v5 = dictionary-field Eq #2 (v0)
+    v6 = call Eq#0.v5(v5, v3, v4)
+    goto b4
+```
+
+`member impl nat-eq::eq`
+
+CFG form:
+
+```
+fun eq (entry b0)
+  params: v0: dict Eq[Nat], v1: '0, v2: '0
+  b0:
+    l0 = use v0
+    l1(x) = use v1
+    l2(y) = use v2
+    l4 = use l1
+    l5 = is-constructor Nat::#0 (l4)
+    branch l5 -> b3, b4
+  b1:
+    return l3
+  b2:
+    unreachable
+  b3:
+    l7 = use l2
+    l8 = is-constructor Nat::#0 (l7)
+    branch l8 -> b7, b8
+  b4:
+    l14 = is-constructor Nat::#1 (l4)
+    branch l14 -> b12, b2
+  b5:
+    l3 = use l6
+    goto b1
+  b6:
+    unreachable
+  b7:
+    l9 = const true
+    l6 = use l9
+    goto b5
+  b8:
+    l10 = is-constructor Nat::#1 (l7)
+    branch l10 -> b10, b6
+  b9:
+    l13 = const false
+    l6 = use l13
+    goto b5
+  b10:
+    l11 = field Nat::1.#0 (l7)
+    l12(y1-0) = use l11
+    goto b9
+  b11:
+    l18 = use l2
+    l19 = is-constructor Nat::#0 (l18)
+    branch l19 -> b15, b16
+  b12:
+    l15 = field Nat::1.#0 (l4)
+    l16(x1-0) = use l15
+    goto b11
+  b13:
+    l3 = use l17
+    goto b1
+  b14:
+    unreachable
+  b15:
+    l20 = const false
+    l17 = use l20
+    goto b13
+  b16:
+    l21 = is-constructor Nat::#1 (l18)
+    branch l21 -> b18, b14
+  b17:
+    l25 = use l16
+    l26 = use l23
+    l24 = call Eq#0.l0(l0, l25, l26)
+    l17 = use l24
+    goto b13
+  b18:
+    l22 = field Nat::1.#0 (l18)
+    l23(y1-0) = use l22
+    goto b17
+```
+
+SSA form:
+
+```
+fun eq (entry b0)
+  params: v0: dict Eq[Nat], v1: '0, v2: '0
+  b0:
+    v3 = is-constructor Nat::#0 (v1)
+    branch v3 -> b3, b4
+  b1(v18):
+    return v18
+  b2:
+    unreachable
+  b3:
+    v12 = is-constructor Nat::#0 (v2)
+    branch v12 -> b7, b8
+  b4:
+    v4 = is-constructor Nat::#1 (v1)
+    branch v4 -> b12, b2
+  b5(v17):
+    goto b1(v17)
+  b6:
+    unreachable
+  b7:
+    v16 = const true
+    goto b5(v16)
+  b8:
+    v13 = is-constructor Nat::#1 (v2)
+    branch v13 -> b10, b6
+  b9:
+    v15 = const false
+    goto b5(v15)
+  b10:
+    v14 = field Nat::1.#0 (v2)
+    goto b9
+  b11:
+    v6 = is-constructor Nat::#0 (v2)
+    branch v6 -> b15, b16
+  b12:
+    v5 = field Nat::1.#0 (v1)
+    goto b11
+  b13(v11):
+    goto b1(v11)
+  b14:
+    unreachable
+  b15:
+    v10 = const false
+    goto b13(v10)
+  b16:
+    v7 = is-constructor Nat::#1 (v2)
+    branch v7 -> b18, b14
+  b17:
+    v9 = call Eq#0.v0(v0, v5, v8)
+    goto b13(v9)
+  b18:
+    v8 = field Nat::1.#0 (v2)
+    goto b17
+```

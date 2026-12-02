@@ -130,6 +130,16 @@ pub enum LoweringError {
         /// The escape as it is written: the backslash, and the character it escapes.
         escape: String,
     },
+    /// A `deriving` clause names a class the first version does not derive.
+    ///
+    /// The derivable set is closed: the compiler knows how to generate `Eq` and nothing else
+    /// yet ([ADR-0039]).
+    ///
+    /// [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
+    UnsupportedDerive {
+        /// The class the clause names.
+        class: Name,
+    },
     /// An integer literal does not fit the value the HIR holds it in.
     IntegerLiteralTooLarge {
         /// The literal as the module wrote it.
@@ -394,6 +404,9 @@ impl LoweringError {
             },
             Self::UnknownAttribute { name } => {
                 format!("the language has no attribute `{name:?}`")
+            },
+            Self::UnsupportedDerive { class } => {
+                format!("the compiler does not derive `{class:?}`")
             },
             Self::UnresolvedName { name } => {
                 format!("the name `{name:?}` is not a name of this module, and names no project")
@@ -713,6 +726,7 @@ impl DiagKind for LoweringError {
             Self::ImplMemberWithoutBody { .. } => "37",
             Self::ImplAssocWithoutEquation { .. } => "38",
             Self::DuplicateRequired { .. } => "39",
+            Self::UnsupportedDerive { .. } => "40",
         }
     }
 }

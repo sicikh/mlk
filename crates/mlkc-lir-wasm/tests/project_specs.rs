@@ -117,6 +117,9 @@ project_specs! {
     //
     // [adr-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
     classes: "classes",
+
+    // A derived `Eq` of a nullary, a parameterized, and a recursive data type ([ADR-0039]).
+    deriving: "deriving",
 }
 
 /// A project of the corpus without a test is a snapshot nobody looks at.

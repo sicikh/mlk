@@ -129,3 +129,27 @@ CHECKED BODY
   expr #2: Color
   expr #3: Bool
 ```
+
+`member impl level-eq::eq`
+
+```
+CHECKED BODY
+  expr #0: Level
+  expr #1: Level
+  expr #2: Bool
+  expr #3: Bool
+  expr #4: Bool
+  expr #5: Level
+  expr #6: Bool
+  expr #7: Bool
+  expr #8: Bool
+  expr #9: Bool
+  pat #0: Level
+  pat #1: Level
+  pat #2: Level
+  pat #3: Level
+  pat #4: Level
+  pat #5: Level
+  pat #6: Level
+  pat #7: Level
+```

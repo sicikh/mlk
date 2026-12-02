@@ -94,6 +94,12 @@ runs! {
     // [adr-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
     // [adr-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
     superclasses: "superclasses",
+
+    // What a `deriving` clause generates: a structural `Eq` for a nullary data type, for a
+    // data type with a parameter, and for a recursive data type ([ADR-0039]).
+    //
+    // [adr-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
+    deriving: "deriving",
 }
 
 /// Runs the run `name`, and checks it against its snapshot.

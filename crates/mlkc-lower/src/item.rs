@@ -724,7 +724,7 @@ impl ItemLowering<'_> {
             .map(|parameter| parameter.data.clone())
             .collect();
 
-        let data = EntityData::Adt(AdtData {
+        let adt_data = AdtData {
             attributes,
             visibility,
             parameters: parameters.clone(),
@@ -747,8 +747,51 @@ impl ItemLowering<'_> {
             open,
             type_pattern,
             derives,
-        });
+        };
 
+        // What each clause generates: the dictionaries the body needs, and the member it
+        // writes. The clause is read before the data type is an entity, and the generated body
+        // is lowered from the same declaration ([ADR-0039]).
+        //
+        // [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
+        let mut generated: Vec<(DeriveData, ConstraintListData, Vec<ImplMemberData>)> =
+            Vec::with_capacity(derived_impls.len());
+
+        for derive in &derived_impls {
+            let shape = crate::derive::Derived {
+                name: &data_name,
+                data: &adt_data,
+                class: &derive.class,
+                explicit: &derive.constraints.binders,
+            };
+
+            if !shape.is_supported() {
+                if let Some(class) = shape.class_name() {
+                    let error = LoweringError::UnsupportedDerive { class };
+                    let diagnostic =
+                        LoweringDiag::new(error, syntax::span(self.file, decl.syntax()));
+
+                    self.diagnostics.push(diagnostic);
+                }
+
+                continue;
+            }
+
+            let mut constraints = ConstraintListData {
+                binders: shape.context(),
+                equations: derive.constraints.equations.clone(),
+            };
+
+            constraints
+                .binders
+                .extend(derive.constraints.binders.iter().cloned());
+
+            let members: Vec<ImplMemberData> = shape.member().into_iter().collect();
+
+            generated.push((derive.clone(), constraints, members));
+        }
+
+        let data = EntityData::Adt(adt_data);
         let loc = self.entity(
             decl.syntax(),
             position.clone(),
@@ -757,7 +800,7 @@ impl ItemLowering<'_> {
         );
         let adt = AdtLoc::try_from(loc.item).expect("a data type is a data type");
 
-        for derive in &derived_impls {
+        for (derive, constraints, members) in generated {
             let head = derive_head(&derive.class, &data_name, &parameters);
 
             self.entity(
@@ -770,9 +813,9 @@ impl ItemLowering<'_> {
                     explicit: false,
                     derived: true,
                     parameters: parameters.clone(),
-                    constraints: derive.constraints.clone(),
+                    constraints,
                     head: Some(head),
-                    body: ImplBodyData::Members(Vec::new()),
+                    body: ImplBodyData::Members(members),
                 }),
             );
         }

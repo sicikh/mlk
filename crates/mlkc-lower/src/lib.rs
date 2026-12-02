@@ -105,6 +105,7 @@
 
 mod body;
 mod decl;
+pub mod derive;
 pub mod diagnostic;
 mod item;
 mod pat;

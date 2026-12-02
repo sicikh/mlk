@@ -1,0 +1,376 @@
+---
+source: crates/mlkc-lir-wasm/tests/project_spec.rs
+expression: snapshot
+---
+## `project::main`
+
+`member class Eq::neq`
+
+Eq::neq:
+```
+lir (entry b0) ret (ref i31)
+  params: v0: (ref #2), v1: eqref, v2: eqref, v3: eqref
+  locals: 4: (ref #2)
+  b0:
+    v4 = ref.cast (ref #9) v1
+    v5 = array.get #9.0 v4
+    v6(local 4) = ref.cast (ref #2) v5
+    v7 = struct.get #2.0 v6
+    v8 = call-ref #1 v7(v6, v1, v2, v3)
+    v9 = i32.const 0
+    v10 = i31.get_s v8
+    v11 = i32.eq v10, v9
+    v12 = ref.i31 v11
+    return v12
+```
+
+Structure:
+
+```
+  leaf b0
+  return v12
+```
+
+`fun same`
+
+same:
+```
+lir (entry b0) ret (ref i31)
+  params: v0: eqref, v1: eqref, v2: eqref
+  locals: 3: (ref #2)
+  b0:
+    v3 = ref.cast (ref #9) v0
+    v4 = array.get #9.0 v3
+    v5(local 3) = ref.cast (ref #2) v4
+    v6 = struct.get #2.0 v5
+    v7 = call-ref #1 v6(v5, v0, v1, v2)
+    return v7
+```
+
+Structure:
+
+```
+  leaf b0
+  return v7
+```
+
+`member impl level-eq::eq`
+
+level-eq::eq:
+```
+lir (entry b0) ret (ref i31)
+  params: v0: (ref #2), v1: eqref, v2: eqref, v3: eqref
+  locals: 4: (ref i31), 5: (ref i31), 6: (ref i31)
+  b0:
+    v7 = ref.cast (ref #3) v2
+    v8 = struct.get #3.0 v7
+    v9 = i31.get_s v8
+    v10 = i32.const 0
+    v11 = i32.eq v9, v10
+    branch v11 -> b3, b4
+  b1(v4(local 4): (ref i31)):
+    return v4
+  b2:
+    unreachable
+  b3:
+    v31 = ref.cast (ref #3) v3
+    v32 = struct.get #3.0 v31
+    v33 = i31.get_s v32
+    v34 = i32.const 0
+    v35 = i32.eq v33, v34
+    branch v35 -> b7, b8
+  b4:
+    v12 = ref.cast (ref #3) v2
+    v13 = struct.get #3.0 v12
+    v14 = i31.get_s v13
+    v15 = i32.const 1
+    v16 = i32.eq v14, v15
+    branch v16 -> b10, b2
+  b5(v5(local 5): (ref i31)):
+    goto b1(v5)
+  b6:
+    unreachable
+  b7:
+    v43 = i32.const 1
+    v44 = ref.i31 v43
+    goto b5(v44)
+  b8:
+    v36 = ref.cast (ref #3) v3
+    v37 = struct.get #3.0 v36
+    v38 = i31.get_s v37
+    v39 = i32.const 1
+    v40 = i32.eq v38, v39
+    branch v40 -> b9, b6
+  b9:
+    v41 = i32.const 0
+    v42 = ref.i31 v41
+    goto b5(v42)
+  b10:
+    v17 = ref.cast (ref #3) v3
+    v18 = struct.get #3.0 v17
+    v19 = i31.get_s v18
+    v20 = i32.const 0
+    v21 = i32.eq v19, v20
+    branch v21 -> b13, b14
+  b11(v6(local 6): (ref i31)):
+    goto b1(v6)
+  b12:
+    unreachable
+  b13:
+    v29 = i32.const 0
+    v30 = ref.i31 v29
+    goto b11(v30)
+  b14:
+    v22 = ref.cast (ref #3) v3
+    v23 = struct.get #3.0 v22
+    v24 = i31.get_s v23
+    v25 = i32.const 1
+    v26 = i32.eq v24, v25
+    branch v26 -> b15, b12
+  b15:
+    v27 = i32.const 1
+    v28 = ref.i31 v27
+    goto b11(v28)
+```
+
+Structure:
+
+```
+  block b1:
+    leaf b0
+    if v11:
+      block b5:
+        leaf b3
+        if v35:
+          leaf b7
+          params b5(v44)
+          br 1 -> b5
+        else:
+          leaf b8
+          if v40:
+            leaf b9
+            params b5(v42)
+            br 2 -> b5
+          else:
+            leaf b6
+            unreachable
+      leaf b5
+      params b1(v5)
+      br 1 -> b1
+    else:
+      leaf b4
+      if v16:
+        block b11:
+          leaf b10
+          if v21:
+            leaf b13
+            params b11(v30)
+            br 1 -> b11
+          else:
+            leaf b14
+            if v26:
+              leaf b15
+              params b11(v28)
+              br 2 -> b11
+            else:
+              leaf b12
+              unreachable
+        leaf b11
+        params b1(v6)
+        br 2 -> b1
+      else:
+        leaf b2
+        unreachable
+  leaf b1
+  return v4
+```
+
+`member impl box-eq::eq`
+
+box-eq::eq:
+```
+lir (entry b0) ret (ref i31)
+  params: v0: (ref #2), v1: eqref, v2: eqref, v3: eqref
+  locals: 4: eqref, 5: (ref #2), 6: (ref i31)
+  b0:
+    goto b3
+  b1:
+    return v10
+  b2:
+    unreachable
+  b3:
+    goto b6
+  b4:
+    goto b1
+  b5:
+    unreachable
+  b6:
+    v4 = ref.cast (ref #9) v1
+    v5(local 4) = array.get #9.2 v4
+    v6 = ref.cast (ref #9) v5
+    v7 = array.get #9.0 v6
+    v8(local 5) = ref.cast (ref #2) v7
+    v9 = struct.get #2.0 v8
+    v10(local 6) = call-ref #1 v9(v8, v5, v2, v3)
+    goto b4
+```
+
+Structure:
+
+```
+  leaf b0
+  leaf b3
+  leaf b6
+  leaf b4
+  leaf b1
+  return v10
+```
+
+`member impl nat-eq::eq`
+
+nat-eq::eq:
+```
+lir (entry b0) ret (ref i31)
+  params: v0: (ref #2), v1: eqref, v2: eqref, v3: eqref
+  locals: 4: (ref i31), 5: (ref i31), 6: (ref i31), 7: eqref, 8: eqref, 9: (ref #2), 10: eqref
+  b0:
+    v7 = ref.cast (ref #6) v2
+    v8 = struct.get #6.0 v7
+    v9 = i31.get_s v8
+    v10 = i32.const 0
+    v11 = i32.eq v9, v10
+    branch v11 -> b3, b4
+  b1(v4(local 4): (ref i31)):
+    return v4
+  b2:
+    unreachable
+  b3:
+    v38 = ref.cast (ref #6) v3
+    v39 = struct.get #6.0 v38
+    v40 = i31.get_s v39
+    v41 = i32.const 0
+    v42 = i32.eq v40, v41
+    branch v42 -> b7, b8
+  b4:
+    v12 = ref.cast (ref #6) v2
+    v13 = struct.get #6.0 v12
+    v14 = i31.get_s v13
+    v15 = i32.const 1
+    v16 = i32.eq v14, v15
+    branch v16 -> b12, b2
+  b5(v5(local 5): (ref i31)):
+    goto b1(v5)
+  b6:
+    unreachable
+  b7:
+    v52 = i32.const 1
+    v53 = ref.i31 v52
+    goto b5(v53)
+  b8:
+    v43 = ref.cast (ref #6) v3
+    v44 = struct.get #6.0 v43
+    v45 = i31.get_s v44
+    v46 = i32.const 1
+    v47 = i32.eq v45, v46
+    branch v47 -> b10, b6
+  b9:
+    v50 = i32.const 0
+    v51 = ref.i31 v50
+    goto b5(v51)
+  b10:
+    v48 = ref.cast (ref #8) v3
+    v49(local 10) = struct.get #8.1 v48
+    goto b9
+  b11:
+    v19 = ref.cast (ref #6) v3
+    v20 = struct.get #6.0 v19
+    v21 = i31.get_s v20
+    v22 = i32.const 0
+    v23 = i32.eq v21, v22
+    branch v23 -> b15, b16
+  b12:
+    v17 = ref.cast (ref #8) v2
+    v18(local 7) = struct.get #8.1 v17
+    goto b11
+  b13(v6(local 6): (ref i31)):
+    goto b1(v6)
+  b14:
+    unreachable
+  b15:
+    v36 = i32.const 0
+    v37 = ref.i31 v36
+    goto b13(v37)
+  b16:
+    v24 = ref.cast (ref #6) v3
+    v25 = struct.get #6.0 v24
+    v26 = i31.get_s v25
+    v27 = i32.const 1
+    v28 = i32.eq v26, v27
+    branch v28 -> b18, b14
+  b17:
+    v31 = ref.cast (ref #9) v1
+    v32 = array.get #9.0 v31
+    v33(local 9) = ref.cast (ref #2) v32
+    v34 = struct.get #2.0 v33
+    v35 = call-ref #1 v34(v33, v1, v18, v30)
+    goto b13(v35)
+  b18:
+    v29 = ref.cast (ref #8) v3
+    v30(local 8) = struct.get #8.1 v29
+    goto b17
+```
+
+Structure:
+
+```
+  block b1:
+    leaf b0
+    if v11:
+      block b5:
+        leaf b3
+        if v42:
+          leaf b7
+          params b5(v53)
+          br 1 -> b5
+        else:
+          leaf b8
+          if v47:
+            leaf b10
+            leaf b9
+            params b5(v51)
+            br 2 -> b5
+          else:
+            leaf b6
+            unreachable
+      leaf b5
+      params b1(v5)
+      br 1 -> b1
+    else:
+      leaf b4
+      if v16:
+        leaf b12
+        block b13:
+          leaf b11
+          if v23:
+            leaf b15
+            params b13(v37)
+            br 1 -> b13
+          else:
+            leaf b16
+            if v28:
+              leaf b18
+              leaf b17
+              params b13(v35)
+              br 2 -> b13
+            else:
+              leaf b14
+              unreachable
+        leaf b13
+        params b1(v6)
+        br 2 -> b1
+      else:
+        leaf b2
+        unreachable
+  leaf b1
+  return v4
+```

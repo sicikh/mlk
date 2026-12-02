@@ -494,6 +494,14 @@ impl Checker<'_> {
             .map(|row| row[1..].to_vec())
             .collect();
 
+        // A row whose head is irrefutable covers every value of the first column: if the rest
+        // of the row covers the rest of the columns, the matrix is covered, whatever the type
+        // enumerates. The check comes before the constructors are enumerated because a field of
+        // a recursive type would otherwise be expanded forever.
+        if !defaults.is_empty() && self.covers(&defaults, &tys[1..]) {
+            return true;
+        }
+
         let ty = &tys[0];
 
         match ty {

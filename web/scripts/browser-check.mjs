@@ -92,12 +92,35 @@ const STRAY = "fun main(): Unit =\n    x\nabc\n";
 
 /**
  * What is typed to check the rest of the keywords the language reads out of names:
- * an import renamed at the place it is written, under a declaration the module is known by.
- * A word the grammar knows is painted the colour of every other keyword, so `pub`, `use`
- * and `as` are asked to be the colour of `fun` (see `src/lib/highlight.ts`).
+ * an import renamed at the place it is written, a class and an impl with their `end`,
+ * and a `local` block. A word the grammar knows is painted the colour of every other
+ * keyword, so `pub`, `use`, `as`, `class`, `impl`, `end` and `local` are asked to be the
+ * colour of `fun` (see `src/lib/highlight.ts`).
  */
 const VISIBLE =
-    "use project::data::core as data\n\npub fun main(): Unit =\n    data->start()\n";
+    "use project::data::core as data\n\npub class Eq[a] =\n    required (eq)\n    fun eq(x: a, y: a): Bool = true\nend\n\npub impl int-eq : Eq[Int] =\n    fun eq(x: Int, y: Int): Bool = x == y\nend\n\npub fun main(): Unit =\n    local fun one(): Int = 1 in\n    data->start()\n";
+
+/**
+ * What the stage tabs are read on: the small program the editor used to open with.
+ *
+ * The editor opens with a tour of the language now, which is longer than the stage tabs
+ * want to read: the trees, the types, the MIR and the WASM of three bodies with one choice
+ * are the values the checks below are written against. The tour is painted before this is
+ * typed, and the tour's own keywords are asked about here as well.
+ */
+const FIB = `fun fib(n : Int) : Int =
+    fib-aux(n, 0, 1)
+
+fun fib-aux(n : Int, a : Int, b : Int) : Int =
+    if n == 0 then
+        a
+    else
+        fib-aux(n - 1, b, a + b)
+
+#[entry]
+pub fun main() : Unit =
+    print-int(fib(5))
+`;
 
 /**
  * What is typed into a buffer to watch what a read costs: the same module twice, with the body
@@ -750,6 +773,12 @@ const STEPS = {
 		content.dispatchEvent(new Event('input', { bubbles: true }));
 		return true`,
 
+    typeFib: `const content = document.querySelector('.cm-content');
+		content.focus();
+		content.textContent = ${JSON.stringify(FIB)};
+		content.dispatchEvent(new Event('input', { bubbles: true }));
+		return true`,
+
     typeEdited: `const content = document.querySelector('.cm-content');
 		content.focus();
 		content.textContent = ${JSON.stringify(EDITED)};
@@ -773,7 +802,11 @@ const STEPS = {
 			keyword: colour('fun'),
 			pub: colour('pub'),
 			use: colour('use'),
-			as: colour('as')
+			as: colour('as'),
+			class: colour('class'),
+			impl: colour('impl'),
+			end: colour('end'),
+			local: colour('local')
 		})`,
 
     bogus: `return JSON.stringify({
@@ -1063,6 +1096,10 @@ const WAITS = {
         what: "the words of the module",
         test: `return text(document.querySelector('.cm-content')).includes('as data')`,
     },
+    fib: {
+        what: "the program the stages are read on",
+        test: `return text(document.querySelector('.cm-content')).includes('fun fib')`,
+    },
     // The scroll is applied where the module has somewhere to go: a browser that lays the
     // view out with nothing to scroll has the whole of it in the DOM already.
     watEnd: {
@@ -1192,11 +1229,18 @@ const RUN = [
     // What the header holds, which is what a person reaches for from anywhere in the page.
     ["header", STEPS.header],
 
+    // The editor opens with the tour of the language, and the tour is painted before
+    // anything is typed into it.
+    ["painted", STEPS.painted],
+
+    // The stage tabs are read on a shorter program: the tour is what the editor opens with,
+    // and the trees, the types and the WASM of three bodies with one choice are what the
+    // checks are written against.
+    [null, STEPS.typeFib],
+    [null, null, WAITS.fib],
+
     [null, STEPS.showCst],
     ["cst", STEPS.cst, WAITS.cst],
-
-    // The editor paints the buffer in front, before anything is typed into it.
-    ["painted", STEPS.painted],
 
     // A pointer on a row of the tree marks the code that row stands for.
     ["hover", STEPS.hoverTree],
@@ -1784,7 +1828,7 @@ const allOf = (...matchers) =>
  * @typedef {{files: File[], saved: Saved[], lines: string[], entries: string[], manifest: Manifest}} Built
  * @typedef {{files: File[], saved: Saved[], lines: string[], entries: string[], main: string}} Sources
  * @typedef {{disabled: boolean, title: string}} Guard
- * @typedef {{keyword: string, pub: string, use: string, as: string}} Words
+ * @typedef {{keyword: string, pub: string, use: string, as: string, class: string, impl: string, end: string, local: string}} Words
  * @typedef {{keyword: string, if: string, then: string, else: string, number: string, truth: string}} ChoiceWords
  * @typedef {{classes: string[], code: string, message: string, number: string, caret: string, whole: string}} Diagnostic
  * @typedef {{object: boolean, shown: boolean}} Bogus
@@ -1946,12 +1990,16 @@ const CHECKS = [
         { painted: true, green: true },
     ],
     [
-        "the editor paints pub, use and as the way it paints fun",
+        "the editor paints pub, use, as, class, impl, end and local the way it paints fun",
         (page) => ({
             keyword: page.words.keyword,
             pub: page.words.pub,
             use: page.words.use,
             as: page.words.as,
+            class: page.words.class,
+            impl: page.words.impl,
+            end: page.words.end,
+            local: page.words.local,
         }),
         (page) => {
             const keyword = page.words.keyword;
@@ -1961,6 +2009,10 @@ const CHECKS = [
                 pub: keyword,
                 use: keyword,
                 as: keyword,
+                class: keyword,
+                impl: keyword,
+                end: keyword,
+                local: keyword,
             };
         },
     ],
@@ -2664,8 +2716,7 @@ const CHECKS = [
             sized: true,
             files: "app.zip",
             blob: true,
-            entries:
-                "app/main.wasm host.wasm manifest.json",
+            entries: "app/main.wasm host.wasm manifest.json",
             said: true,
         },
     ],
@@ -2697,8 +2748,7 @@ const CHECKS = [
             host: "host.wasm",
             module: "app::main",
             name: "main",
-            modules:
-                "app/main.wasm",
+            modules: "app/main.wasm",
             print: true,
         },
     ],

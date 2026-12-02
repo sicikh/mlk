@@ -40,7 +40,7 @@
 
 @skip { space | Comment }
 
-item { Attribute* (ModulePreamble | FunDecl | AdtDecl | UseDecl) }
+item { Attribute* (ModulePreamble | FunDecl | AdtDecl | TypeAliasDecl | UseDecl | ClassDecl | ImplDecl) }
 
 // The keywords are not tokens of their own.
 //
@@ -62,7 +62,7 @@ Attribute { "#" "[" Name "]" }
 // attributes it carries.
 Visibility { kw<"pub"> }
 
-FunDecl { Visibility? kw<"fun"> Name Parameters ReturnType? FunBody? }
+FunDecl { Visibility? kw<"fun"> Name TypeParameters? ConstraintList? Parameters ReturnType? FunBody? }
 
 Parameters { "(" (Parameter ("," Parameter)*)? ")" }
 
@@ -74,7 +74,63 @@ ReturnType { ":" Type }
 
 FunBody { "=" Expr }
 
-AdtDecl { Visibility? kw<"data"> Name TypeParameters? AdtFields? AdtConstructors? }
+AdtDecl { Visibility? kw<"data"> Name TypeParameters? AdtFields? AdtConstructors? DerivingClause? }
+
+// The impls a data declaration writes for itself: `deriving color-eq : Eq, color-show : Show`.
+// `deriving` is a contextual keyword: it is read here and a name everywhere else.
+DerivingClause { kw<"deriving"> DeriveEntry ("," DeriveEntry)* }
+
+DeriveEntry { (kw<"pub"> | kw<"private">)? Name ":" Type ConstraintList? }
+
+// A type alias: an honest name for a type, expanded where it is written.
+TypeAliasDecl { Visibility? kw<"type"> Name TypeParameters? "=" Type }
+
+// A class: the members a type implements, and the dictionaries of it.
+ClassDecl { Visibility? kw<"class"> Name TypeParameters? SuperclassList? "=" ClassMember* kw<"end"> }
+
+SuperclassList { ":" Type ("," Type)* }
+
+ClassMember { AssocTypeDecl | FunDecl | RequiredDecl }
+
+// An associated type, or the transparent alias under the class's namespace.
+AssocTypeDecl { kw<"type"> Name TypeParameters? ("=" Type)? }
+
+// The members an impl must provide even though the class gives them a default.
+RequiredDecl { kw<"required"> RequiredFormula }
+
+RequiredFormula { RequiredTerm (("," | "|") RequiredTerm)* }
+
+RequiredTerm { Name | RequiredGroup }
+
+RequiredGroup { "(" RequiredFormula ")" }
+
+// An impl: a named dictionary for a class, or an alias of one.
+ImplDecl { Visibility? kw<"explicit">? kw<"impl"> Name TypeParameters? ConstraintList? ":" Type "=" ImplBody }
+
+ImplBody { ImplMembers | ImplEntry }
+
+ImplMembers { ImplMember* kw<"end"> }
+
+ImplMember { AssocTypeDecl | FunDecl }
+
+// An impl alias: the entry it is another name for. It declares no `end`.
+ImplEntry { Name TypeArgs? DictionaryList? }
+
+// The constraints a function or an impl binds: `{show-a : Show[a], Index::Output[a, Int] = Int}`.
+ConstraintList { "{" (Constraint ("," Constraint)* ","?)? "}" }
+
+Constraint { ConstraintBinder | ConstraintEquation }
+
+ConstraintBinder { Name ":" Type }
+
+ConstraintEquation { Type "=" Type }
+
+// The dictionaries a call supplies, and the ones an entry binds: `{show-int, eq-a = eq-int}`.
+DictionaryList { "{" (DictionaryEntry ("," DictionaryEntry)* ","?)? "}" }
+
+DictionaryEntry { Name "=" Entry | Entry }
+
+Entry { Name TypeArgs? DictionaryList? }
 
 // The parameters a data type is applied to: `Result[ok, err]`. A parameter is a name and the
 // kind it stands for, which is `Type` when it is not written.
@@ -122,9 +178,13 @@ UseAlias { kw<"as"> Name }
 
 Name { identifier }
 
-// A type: a path, the type of a value to infer, a function type, or a list of types in
-// parentheses that groups one or is the parameters of the function the arrow introduces.
-Type { ArrowType | Path | InferType | GroupedType }
+// A type: a path, the type of a value to infer, an implementing type, a function type, or a
+// list of types in parentheses that groups one or is the parameters of the function the arrow
+// introduces.
+Type { ArrowType | ImplType | Path | InferType | GroupedType }
+
+// The type an `impl` argument hides: `fun show(x: impl Show): String`.
+ImplType { kw<"impl"> Type }
 
 // A function type: what the function takes, and what it gives back. An arrow associates to the
 // right, which is what the result being a `Type` says.
@@ -162,11 +222,11 @@ Expr { BinaryExpr | UnaryExpr | PostfixExpr }
 // produced, which is what reading the pipeline as one of the forms says.
 PostfixExpr { PrimaryExpr | CallExpr | UfcsCall | FieldExpr | PipeExpr }
 
-CallExpr { PostfixExpr !call "(" (Expr ("," Expr)* ","?)? ")" }
+CallExpr { PostfixExpr !call DictionaryList? "(" (Expr ("," Expr)* ","?)? ")" }
 
 // A call with the value written before the callee: `value->function(args)` is
 // `function(value, args)`. What stands after the arrow is a name or a path.
-UfcsCall { PostfixExpr !call "->" Path "(" (Expr ("," Expr)* ","?)? ")" }
+UfcsCall { PostfixExpr !call "->" Path DictionaryList? "(" (Expr ("," Expr)* ","?)? ")" }
 
 // A field read: the value, and the name of the field.
 FieldExpr { PostfixExpr !call "." Name }
@@ -189,7 +249,7 @@ LocalExpr { kw<"local"> ModuleItem* kw<"in"> Expr }
 
 // An item of a module, as a `local` writes one: a declaration, with the attributes it carries in
 // front of it.
-ModuleItem { Attribute* (FunDecl | AdtDecl | UseDecl) }
+ModuleItem { Attribute* (FunDecl | AdtDecl | TypeAliasDecl | UseDecl | ClassDecl | ImplDecl) }
 
 PrimaryExpr { IfExpr | MatchExpr | LetExpr | LambdaExpr | LocalExpr | Placeholder | Literal | PathExpr | ParenExpr }
 

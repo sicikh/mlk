@@ -3,21 +3,7 @@ import { getStyleTags, tags, type Tag } from "@lezer/highlight";
 import { describe, expect, it } from "vitest";
 
 import { mlkLanguage, mlkLanguageSupport } from "./highlight";
-
-/** The program the editor opens with, which the grammar has to know. */
-const STARTER = `fun fib(n : Int) : Int =
-    fib-aux(n, 0, 1)
-
-fun fib-aux(n : Int, a : Int, b : Int) : Int =
-    if n == 0 then
-        a
-    else
-        fib-aux(n - 1, b, a + b)
-
-#[entry]
-pub fun main() : Unit =
-    print-int(fib(5))
-`;
+import { STARTER } from "./starter";
 
 /** The tags the deepest node covering `at` is painted with. */
 function tagsAt(source: string, at: number) {
@@ -65,6 +51,44 @@ describe("the colours of the language", () => {
         const source = `#[entry]\npub fun main() : Unit =\n    let x = 1 in\n    x\n`;
 
         for (const word of ["pub", "fun", "let", "in"])
+            expect(tagsAt(source, wordAt(source, word))).toContain(
+                tags.keyword,
+            );
+    });
+
+    it("paints the words a class and an impl are written with", () => {
+        const source = `class Eq[a] =
+    required (eq)
+    fun eq(x: a, y: a): Bool = true
+end
+
+impl int-eq : Eq[Int] =
+    fun eq(x: Int, y: Int): Bool = x == y
+end
+
+fun one(): Int =
+    local fun two(): Int = 2 in
+    two()
+`;
+
+        for (const word of ["class", "required", "end", "impl", "local"])
+            expect(tagsAt(source, wordAt(source, word))).toContain(
+                tags.keyword,
+            );
+    });
+
+    it("paints the words a data type derives and a match is written with", () => {
+        const source = `data Color = Red | Green | Blue
+    deriving color-eq : Eq
+
+fun name(color: Color): String =
+    match color with
+    | Color::Red => "red"
+    | _ => "other"
+    end
+`;
+
+        for (const word of ["deriving", "match", "with", "end"])
             expect(tagsAt(source, wordAt(source, word))).toContain(
                 tags.keyword,
             );

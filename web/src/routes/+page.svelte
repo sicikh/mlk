@@ -13,6 +13,7 @@
     import MirView from "#lib/components/MirView.svelte";
     import Splitter from "#lib/components/Splitter.svelte";
     import StatsView from "#lib/components/StatsView.svelte";
+    import { STARTER } from "#lib/starter.js";
     import TreeView from "#lib/components/TreeView.svelte";
     import TypeView from "#lib/components/TypeView.svelte";
     import WatView from "#lib/components/WatView.svelte";
@@ -78,32 +79,12 @@
     }
 
     /**
-     * The buffers the editor opens with: modules that parse cleanly,
-     * so the trees have something to show before anybody types.
+     * The buffers the editor opens with: the tour of the language in one module.
      */
-    const STARTER: Buffer[] = [
-        {
-            path: "/main.mlk",
-            // The names of the prelude are the module's without it writing them: `Int`, `Unit`
-            // and `print-int` are imports the compiler makes (`#[no-prelude]` refuses them).
-            text: `fun fib(n : Int) : Int =
-    fib-aux(n, 0, 1)
-
-fun fib-aux(n : Int, a : Int, b : Int) : Int =
-    if n == 0 then
-        a
-    else
-        fib-aux(n - 1, b, a + b)
-
-#[entry]
-pub fun main() : Unit =
-    print-int(fib(5))
-`,
-        },
-    ];
+    const STARTER_BUFFERS: Buffer[] = [{ path: "/main.mlk", text: STARTER }];
 
     /** The name of the buffer the editor opens with. */
-    const FIRST = STARTER[0].path;
+    const FIRST = STARTER_BUFFERS[0].path;
 
     /** The views of what the compiler makes of the buffer on the right. */
     type Tab =
@@ -128,7 +109,7 @@ pub fun main() : Unit =
      */
     type View = "files" | "code" | "inspector" | "console";
 
-    let buffers = $state<Buffer[]>(STARTER);
+    let buffers = $state<Buffer[]>(STARTER_BUFFERS);
     let active = $state(FIRST);
 
     /**
@@ -141,7 +122,7 @@ pub fun main() : Unit =
     let library = $state<StdFile[]>([]);
 
     /** The buffers open in the editor, in the order of their tabs: opening is not reading. */
-    let open = $state<string[]>(STARTER.map((it) => it.path));
+    let open = $state<string[]>(STARTER_BUFFERS.map((it) => it.path));
 
     /**
      * What has been read of the active buffer.

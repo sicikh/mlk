@@ -2490,6 +2490,225 @@ mod tests {
     }
 
     #[test]
+    fn the_counters_cross_the_boundary_as_misses_stales_and_drops() {
+        let mut driver = WasmDriver::new();
+        driver.register_library();
+        driver.set_text(
+            "/main.mlk",
+            Some("fun main(): Int =\n    let x = 1 in\n    x\n".to_owned()),
+        );
+
+        // The first read of a buffer is a miss of every pass that makes a value of it, and
+        // nothing of a first read is a stale read or a drop.
+        let _ = driver
+            .diagnostics_of("/main.mlk")
+            .expect("the file to diagnose");
+        let first = Stats::of(&mut driver.driver);
+        let parse = row(&first, "parse", "/main.mlk");
+
+        assert_eq!(parse.misses, 1);
+        assert!(first.rows.iter().any(|it| it.misses > 0));
+        assert!(
+            first
+                .rows
+                .iter()
+                .all(|it| it.stales == 0 && it.dropped == 0)
+        );
+
+        // A second read of the same text is a hit, and nothing is read again.
+        let _ = driver
+            .diagnostics_of("/main.mlk")
+            .expect("the file to diagnose");
+        let second = Stats::of(&mut driver.driver);
+        let parse = row(&second, "parse", "/main.mlk");
+
+        assert_eq!(parse.misses, 0);
+        assert!(parse.hits > 0);
+
+        // An edit is a stale read of what the text makes, and a pass that ran over the same
+        // value keeps it: the surface of the module and the check of the body are the ones
+        // the driver held.
+        driver.set_text(
+            "/main.mlk",
+            Some("fun main(): Int =\n    let x = 2 in\n    x\n".to_owned()),
+        );
+        let _ = driver
+            .diagnostics_of("/main.mlk")
+            .expect("the file to diagnose");
+        let edited = Stats::of(&mut driver.driver);
+
+        assert_eq!(row(&edited, "parse", "/main.mlk").stales, 1);
+        assert!(edited.rows.iter().any(|it| it.stales > 0));
+        assert!(edited.rows.iter().any(|it| it.kept > 0));
+        assert!(edited.rows.iter().all(|it| it.dropped == 0));
+
+        // A file that goes is what a drop is: the values built from it go with it.
+        driver.set_text("/main.mlk", None);
+        let gone = Stats::of(&mut driver.driver);
+
+        assert!(row(&gone, "lower", "/main.mlk").dropped >= 1);
+        assert!(row(&gone, "interface", "/main.mlk").dropped >= 1);
+        assert!(row(&gone, "check", "/main.mlk: main").dropped >= 1);
+    }
+
+    const STARTER: &str = r#"// MLK in one file.
+//
+// A module is a list of declarations. The standard library is the prelude: `Int`,
+// `Bool`, `String`, `Unit`, `Option`, `Result`, `List`, the classes `Eq`, `Ord` and
+// `Show`, and the printing functions are in scope without an import.
+
+// A function: its name, its parameters, an optional result type, and `= expr`.
+fun double(value: Int): Int =
+    value * 2
+
+// `if` is an expression; `elif` and `else` are its other arms.
+fun absolute(value: Int): Int =
+    if value < 0 then -value else value
+
+// A recursive function: the classic Fibonacci, with the two numbers the recursion
+// carries kept in the arguments.
+fun fib(n : Int) : Int =
+    fib-aux(n, 0, 1)
+
+fun fib-aux(n : Int, a : Int, b : Int) : Int =
+    if n == 0 then
+        a
+    else
+        fib-aux(n - 1, b, a + b)
+
+// A data type: constructors with fields, and a `deriving` clause for `Eq` and `Show`.
+// The compiler writes the impls, so values of the type can be compared and shown.
+data Color = Red | Green | Blue
+    deriving color-eq : Eq,
+             color-show : Show
+
+// Pattern matching reads a value apart. The leading bar is optional.
+fun color-name(color: Color): String =
+    match color with
+    | Color::Red => "red"
+    | Color::Green => "green"
+    | Color::Blue => "blue"
+    end
+
+// A generic data type. A derived impl takes the parameters of the type with it.
+data Box[a] = Box(value: a)
+    deriving box-eq : Eq,
+             box-show : Show
+
+// A function may bind a class it needs: the dictionary is passed where the call is.
+fun show-box[a]{show-a : Show[a]}(box: Box[a]): String =
+    string-append("Box(", string-append(Show::show{show-a}(box.value), ")"))
+
+// A class of its own: `size` is required, `is-empty` has a default.
+class Size[a] =
+    required (size)
+    fun size(x: a): Int = 0
+    fun is-empty(x: a): Bool = size(x) == 0
+end
+
+data Bag = Bag(count: Int)
+
+// An impl fills the required member.
+impl size-bag : Size[Bag] =
+    fun size(bag: Bag): Int = bag.count
+end
+
+// A function with an `impl` argument hides the type behind the class.
+fun describe-size(x: impl Size): String =
+    if Size::is-empty{x}(x) then "empty" else "not empty"
+
+// A type alias names a type without adding one.
+type Count = Int
+
+// A local function is visible in the expression after `in`.
+fun square-plus-one(value: Count): Int =
+    local
+        fun square(x: Int): Int = x * x
+    in
+        square(value) + 1
+
+// A lambda is a function written where a value belongs.
+fun add-one(value: Int): Int =
+    let add = fn(x: Int) => x + value in
+    add(1)
+
+// A pipeline passes a value into the place written `_` among the arguments.
+fun pipeline(value: Int): Int =
+    value |> double(_) |> absolute(_)
+
+// A list is a data type from the library: `Nil` ends it and `Cons` holds the head.
+fun total(values: List[Int]): Int =
+    match values with
+    | List::Nil => 0
+    | List::Cons(head, tail) => head + total(tail)
+    end
+
+// An `Option` is a value that may be absent, and a `Result` one that may be an error.
+fun first-plus-one(values: List[Int]): Int =
+    match values with
+    | List::Nil => 0
+    | List::Cons(head, _) =>
+        let found = Option::Some(head) in
+        match found with
+        | Option::Some(value) => value + 1
+        | Option::None => 0
+        end
+    end
+
+// A local impl is a dictionary visible in its block only.
+fun local-show(): String =
+    local impl show-local : Show[Color] =
+        fun show(x: Color): String = "a color"
+    end in
+    Show::show{show-local}(Color::Red)
+
+// Every program that runs starts at the `#[entry]` function.
+#[entry]
+pub fun main(): Unit =
+    let five = print-int(fib(5)) in
+    let red = print-bool(color-name(Color::Red) == "red") in
+    let boxed = print-bool(show-box(Box(42)) == "Box(42)") in
+    let sized = print-bool(describe-size(Bag(0)) == "empty") in
+    let summed = print-int(total(List::Cons(1, List::Cons(2, List::Cons(3, List::Nil))))) in
+    let summed-again = print-int(first-plus-one(List::Cons(41, List::Nil))) in
+    let piped = print-int(pipeline(-21)) in
+    let squared = print-int(square-plus-one(9)) in
+    let added = print-int(add-one(41)) in
+    print-bool(local-show() == "a color")
+"#;
+
+    #[test]
+    fn starter_is_a_program_the_language_accepts() {
+        let mut driver = WasmDriver::new();
+        driver.register_library();
+        driver.set_text("/main.mlk", Some(STARTER.to_owned()));
+
+        let diagnostics = driver
+            .diagnostics_of("/main.mlk")
+            .expect("the starter to be diagnosed");
+
+        assert!(
+            diagnostics.is_empty(),
+            "the starter is a program the language accepts: {}",
+            serde_json::to_string(&diagnostics).unwrap_or_default(),
+        );
+
+        // The tour links as well: every module it reaches is whole, the entry is declared,
+        // and no host function it imports is one a host cannot implement.
+        let run = driver.program_of().expect("the starter to build");
+        let entry = run.entry.as_ref().expect("the program to declare an entry");
+
+        assert_eq!(entry.module, "app::main");
+        assert_eq!(entry.name, "main");
+        assert!(run.problems.is_empty(), "{:?}", run.problems);
+        assert!(
+            run.diagnostics.is_empty(),
+            "{}",
+            serde_json::to_string(&run.diagnostics).unwrap_or_default(),
+        );
+    }
+
+    #[test]
     fn a_pass_the_driver_ran_crosses_the_boundary_timed() {
         let mut driver = WasmDriver::new();
         driver.register_library();

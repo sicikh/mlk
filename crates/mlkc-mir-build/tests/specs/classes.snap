@@ -982,6 +982,78 @@ fun below-local-red::less (entry b0)
     return v3
 ```
 
+`fun read-index`
+
+CFG form:
+
+```
+fun read-index (entry b0)
+  params: v0: dict Index['0, Int], v1: '0
+  b0:
+    l0 = use v0
+    l1(x) = use v1
+    l3 = use l1
+    l4 = const 0
+    l2 = call Index#0.l0(l0, l3, l4)
+    return l2
+```
+
+SSA form:
+
+```
+fun read-index (entry b0)
+  params: v0: dict Index['0, Int], v1: '0
+  b0:
+    v2 = const 0
+    v3 = call Index#0.v0(v0, v1, v2)
+    return v3
+```
+
+`fun boxed-index`
+
+CFG form:
+
+```
+fun boxed-index (entry b0)
+  params: v0: String
+  b0:
+    l0(value) = use v0
+    l2 = impl#0::m#1 as a value
+    l3 = dictionary Index (l2)
+    l6 = use l0
+    l5 = data data#0::#0 (l6)
+    l4 = call fun read-index(l3, l5)
+    l1 = use l4
+    return l1
+fun boxed-index::get (entry b0)
+  params: v0: dict Index, v1: data#0, v2: Int
+  b0:
+    l0 = use v0
+    l1(box) = use v1
+    l2(key) = use v2
+    l4 = use l1
+    l3 = field data#0::0.#0 (l4)
+    return l3
+```
+
+SSA form:
+
+```
+fun boxed-index (entry b0)
+  params: v0: String
+  b0:
+    v1 = impl#0::m#1 as a value
+    v2 = dictionary Index (v1)
+    v3 = data data#0::#0 (v0)
+    v4 = call fun read-index(v2, v3)
+    return v4
+fun boxed-index::get (entry b0)
+  params: v0: dict Index, v1: data#0, v2: Int
+  b0:
+    v3 = field data#0::0.#0 (v1)
+    return v3
+```
+
 `member impl level-eq::eq`
 
 CFG form:

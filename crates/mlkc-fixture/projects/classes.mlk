@@ -178,3 +178,21 @@ pub fun below-local-red(): Bool =
         fun less(x: Color, y: Color): Bool = true
     end in
     Less::eq{less-local}(Color::Red, Color::Green)
+
+// A local impl of a class with associated types is sealed to the body by a local data type:
+// the head names a type nothing outside the block can name, so the equation the impl writes
+// cannot disagree with one of a public impl ([ADR-0036]).
+//
+// [adr-0036]: ../../../../docs/adr/0036-classes-impls-associated-types.md
+pub fun read-index[a]{index : Index[a, Int], Index::Output[a, Int] = String}(x: a): String =
+    index::get(x, 0)
+
+pub fun boxed-index(value: String): String =
+    local
+        data Box = Box(value: String)
+        impl index-box : Index[Box, Int] =
+            type Output = String
+            fun get(box: Box, key: Int): String = box.value
+        end
+    in
+        read-index{index-box}(Box(value))

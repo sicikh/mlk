@@ -108,8 +108,8 @@ pub mod walk;
 pub use crate::{
     body::{
         BinaryOp, Body, BodyBuilder, Expr, ExprId, IfArm, LambdaParam, Literal, LocalAdtData,
-        LocalFunctionData, LocalImplData, LocalImplMemberData, MatchArm, Pat, PatArg, PatId,
-        UnaryOp,
+        LocalFunctionData, LocalImplAssocData, LocalImplData, LocalImplMemberData, MatchArm, Pat,
+        PatArg, PatId, UnaryOp,
     },
     body_source_map::BodySourceMap,
     closure::{Closure, Read},

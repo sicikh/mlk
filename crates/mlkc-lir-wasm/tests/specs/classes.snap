@@ -12,8 +12,8 @@ lir (entry b0) ret (ref i31)
   params: v0: (ref #8), v1: eqref, v2: eqref, v3: eqref
   locals: 4: (ref #8)
   b0:
-    v4 = ref.cast (ref #20) v1
-    v5 = array.get #20.1 v4
+    v4 = ref.cast (ref #22) v1
+    v5 = array.get #22.1 v4
     v6(local 4) = ref.cast (ref #8) v5
     v7 = struct.get #8.0 v6
     v8 = call-ref #7 v7(v6, v1, v2, v3)
@@ -39,8 +39,8 @@ lir (entry b0) ret (ref i31)
   params: v0: (ref #8), v1: eqref, v2: eqref, v3: eqref
   locals: 4: (ref #8)
   b0:
-    v4 = ref.cast (ref #20) v1
-    v5 = array.get #20.0 v4
+    v4 = ref.cast (ref #22) v1
+    v5 = array.get #22.0 v4
     v6(local 4) = ref.cast (ref #8) v5
     v7 = struct.get #8.0 v6
     v8 = call-ref #7 v7(v6, v1, v2, v3)
@@ -86,8 +86,8 @@ lir (entry b0) ret (ref i31)
   b0:
     v2 = i32.const 7
     v3(local 2) = ref.i31 v2
-    v4 = ref.cast (ref #21) v0
-    v5 = array.get #21.0 v4
+    v4 = ref.cast (ref #23) v0
+    v5 = array.get #23.0 v4
     v6(local 3) = ref.cast (ref #10) v5
     v7 = struct.get #10.0 v6
     v8 = call-ref #9 v7(v6, v0, v1, v3)
@@ -112,7 +112,7 @@ lir (entry b0) ret (ref i31)
   b0:
     v1 = ref.func $2
     v2 = struct.new #10(v1)
-    v3 = array.new #21(v2)
+    v3 = array.new #23(v2)
     v4 = call $3(v3, v0)
     return v4
 ```
@@ -152,8 +152,8 @@ lir (entry b0) ret eqref
   b0:
     v2 = i32.const 0
     v3(local 2) = ref.i31 v2
-    v4 = ref.cast (ref #21) v0
-    v5 = array.get #21.0 v4
+    v4 = ref.cast (ref #23) v0
+    v5 = array.get #23.0 v4
     v6(local 3) = ref.cast (ref #10) v5
     v7 = struct.get #10.0 v6
     v8 = call-ref #9 v7(v6, v0, v1, v3)
@@ -177,7 +177,7 @@ lir (entry b0) ret eqref
   b0:
     v1 = ref.func $5
     v2 = struct.new #10(v1)
-    v3 = array.new #21(v2)
+    v3 = array.new #23(v2)
     v4 = call $6(v3, v0)
     return v4
 ```
@@ -199,8 +199,8 @@ lir (entry b0) ret (ref i31)
   b0:
     v2 = i32.const 0
     v3(local 2) = ref.i31 v2
-    v4 = ref.cast (ref #21) v0
-    v5 = array.get #21.0 v4
+    v4 = ref.cast (ref #23) v0
+    v5 = array.get #23.0 v4
     v6(local 3) = ref.cast (ref #10) v5
     v7 = struct.get #10.0 v6
     v8 = call-ref #9 v7(v6, v0, v1, v3)
@@ -225,7 +225,7 @@ lir (entry b0) ret (ref i31)
   b0:
     v1 = ref.func $2
     v2 = struct.new #10(v1)
-    v3 = array.new #21(v2)
+    v3 = array.new #23(v2)
     v4 = call $8(v3, v0)
     return v4
 ```
@@ -245,8 +245,8 @@ lir (entry b0) ret (ref i31)
   params: v0: (ref #8), v1: eqref, v2: eqref, v3: eqref
   locals: 4: (ref i31)
   b0:
-    v5 = ref.cast (ref #13) v2
-    v6 = struct.get #13.0 v5
+    v5 = ref.cast (ref #15) v2
+    v6 = struct.get #15.0 v5
     v7 = i31.get_s v6
     v8 = i32.const 0
     v9 = i32.eq v7, v8
@@ -288,8 +288,8 @@ lir (entry b0) ret eqref
   params: v0: (ref #12), v1: eqref, v2: eqref
   locals: 3: eqref
   b0:
-    v4 = ref.cast (ref #13) v2
-    v5 = struct.get #13.0 v4
+    v4 = ref.cast (ref #15) v2
+    v5 = struct.get #15.0 v4
     v6 = i31.get_s v5
     v7 = i32.const 0
     v8 = i32.eq v6, v7
@@ -329,8 +329,8 @@ lir (entry b0) ret eqref
   params: v0: eqref, v1: eqref
   locals: 2: (ref #12)
   b0:
-    v2 = ref.cast (ref #23) v0
-    v3 = array.get #23.0 v2
+    v2 = ref.cast (ref #25) v0
+    v3 = array.get #25.0 v2
     v4(local 2) = ref.cast (ref #12) v3
     v5 = struct.get #12.0 v4
     v6 = call-ref #11 v5(v4, v0, v1)
@@ -353,13 +353,13 @@ lir (entry b0) ret eqref
   b0:
     v0 = i32.const 0
     v1 = ref.i31 v0
-    v2 = struct.new #14(v1)
+    v2 = struct.new #16(v1)
     v3 = ref.func $11
     v4 = struct.new #12(v3)
-    v5 = array.new #23(v4)
+    v5 = array.new #25(v4)
     v6 = ref.func $17
     v7 = struct.new #12(v6)
-    v8 = array.new #23(v7, v5)
+    v8 = array.new #25(v7, v5)
     v9 = call $12(v8, v2)
     return v9
 ```
@@ -380,10 +380,10 @@ lir (entry b0) ret eqref
   b0:
     v0 = i32.const 0
     v1 = ref.i31 v0
-    v2 = struct.new #14(v1)
+    v2 = struct.new #16(v1)
     v3 = ref.func $11
     v4 = struct.new #12(v3)
-    v5 = array.new #23(v4)
+    v5 = array.new #25(v4)
     v6 = call $12(v5, v2)
     return v6
 ```
@@ -404,10 +404,10 @@ lir (entry b0) ret eqref
   b0:
     v0 = i32.const 0
     v1 = ref.i31 v0
-    v2 = struct.new #14(v1)
+    v2 = struct.new #16(v1)
     v3 = ref.func $11
     v4 = struct.new #12(v3)
-    v5 = array.new #23(v4)
+    v5 = array.new #25(v4)
     v6 = call $12(v5, v2)
     return v6
 ```
@@ -446,10 +446,10 @@ lir (entry b0) ret eqref
   params: v0: (ref #12), v1: eqref, v2: eqref
   locals: 3: eqref, 4: (ref #12)
   b0:
-    v3 = ref.cast (ref #23) v1
-    v4(local 3) = array.get #23.1 v3
-    v5 = ref.cast (ref #23) v4
-    v6 = array.get #23.0 v5
+    v3 = ref.cast (ref #25) v1
+    v4(local 3) = array.get #25.1 v3
+    v5 = ref.cast (ref #25) v4
+    v6 = array.get #25.0 v5
     v7(local 4) = ref.cast (ref #12) v6
     v8 = struct.get #12.0 v7
     v9 = call-ref #11 v8(v7, v4, v2)
@@ -473,7 +473,7 @@ lir (entry b0) ret eqref
   b0:
     v2 = ref.func $17
     v3 = struct.new #12(v2)
-    v4 = array.new #23(v3, v0)
+    v4 = array.new #25(v3, v0)
     v5 = call $12(v4, v1)
     return v5
 ```
@@ -494,13 +494,13 @@ lir (entry b0) ret eqref
   b0:
     v0 = i32.const 0
     v1 = ref.i31 v0
-    v2 = struct.new #14(v1)
+    v2 = struct.new #16(v1)
     v3 = ref.func $11
     v4 = struct.new #12(v3)
-    v5 = array.new #23(v4)
+    v5 = array.new #25(v4)
     v6 = ref.func $17
     v7 = struct.new #12(v6)
-    v8 = array.new #23(v7, v5)
+    v8 = array.new #25(v7, v5)
     v9 = call $18(v8, v2)
     return v9
 ```
@@ -541,10 +541,10 @@ lir (entry b0) ret eqref
   b0:
     v1 = ref.func $11
     v2 = struct.new #12(v1)
-    v3 = array.new #23(v2)
+    v3 = array.new #25(v2)
     v4 = ref.func $17
     v5 = struct.new #12(v4)
-    v6 = array.new #23(v5, v3)
+    v6 = array.new #25(v5, v3)
     v7 = call $12(v6, v0)
     return v7
 ```
@@ -566,10 +566,10 @@ lir (entry b0) ret eqref
   b0:
     v2 = ref.func $20
     v3 = struct.new #12(v2)
-    v4 = array.new #23(v3, v0)
+    v4 = array.new #25(v3, v0)
     v5 = ref.func $17
     v6 = struct.new #12(v5)
-    v7 = array.new #23(v6, v4)
+    v7 = array.new #25(v6, v4)
     v8 = call $12(v7, v1)
     return v8
 ```
@@ -589,8 +589,8 @@ lir (entry b0) ret eqref
   params: v0: eqref, v1: eqref
   locals: 2: (ref #12)
   b0:
-    v2 = ref.cast (ref #23) v0
-    v3 = array.get #23.0 v2
+    v2 = ref.cast (ref #25) v0
+    v3 = array.get #25.0 v2
     v4(local 2) = ref.cast (ref #12) v3
     v5 = struct.get #12.0 v4
     v6 = call-ref #11 v5(v4, v0, v1)
@@ -613,13 +613,13 @@ lir (entry b0) ret eqref
   b0:
     v0 = i32.const 0
     v1 = ref.i31 v0
-    v2 = struct.new #14(v1)
+    v2 = struct.new #16(v1)
     v3 = ref.func $11
     v4 = struct.new #12(v3)
-    v5 = array.new #23(v4)
+    v5 = array.new #25(v4)
     v6 = ref.func $17
     v7 = struct.new #12(v6)
-    v8 = array.new #23(v7, v5)
+    v8 = array.new #25(v7, v5)
     v9 = call $23(v8, v2)
     return v9
 ```
@@ -659,8 +659,8 @@ lir (entry b0) ret (ref i31)
   params: v0: eqref, v1: eqref, v2: eqref
   locals: 3: (ref #8)
   b0:
-    v3 = ref.cast (ref #22) v0
-    v4 = array.get #22.1 v3
+    v3 = ref.cast (ref #24) v0
+    v4 = array.get #24.1 v3
     v5(local 3) = ref.cast (ref #8) v4
     v6 = struct.get #8.0 v5
     v7 = call-ref #7 v6(v5, v0, v1, v2)
@@ -683,18 +683,18 @@ lir (entry b0) ret (ref i31)
   b0:
     v0 = i32.const 0
     v1 = ref.i31 v0
-    v2 = struct.new #14(v1)
+    v2 = struct.new #16(v1)
     v3 = i32.const 1
     v4 = ref.i31 v3
-    v5 = struct.new #15(v4)
+    v5 = struct.new #17(v4)
     v6 = ref.func $10
     v7 = struct.new #8(v6)
     v8 = ref.func $1
     v9 = struct.new #8(v8)
-    v10 = array.new #20(v7, v9)
+    v10 = array.new #22(v7, v9)
     v11 = ref.func $25
     v12 = struct.new #8(v11)
-    v13 = array.new #22(v10, v12)
+    v13 = array.new #24(v10, v12)
     v14 = call $26(v13, v2, v5)
     return v14
 ```
@@ -718,13 +718,13 @@ lir (entry b0) ret (ref i31)
     v3 = struct.new #8(v2)
     v4 = ref.func $1
     v5 = struct.new #8(v4)
-    v6 = array.new #20(v3, v5)
+    v6 = array.new #22(v3, v5)
     v7 = ref.func $25
     v8 = struct.new #8(v7)
-    v9 = array.new #22(v6, v8)
-    v10(local 2) = array.get #22.0 v9
-    v11 = ref.cast (ref #20) v10
-    v12 = array.get #20.0 v11
+    v9 = array.new #24(v6, v8)
+    v10(local 2) = array.get #24.0 v9
+    v11 = ref.cast (ref #22) v10
+    v12 = array.get #22.0 v11
     v13(local 3) = ref.cast (ref #8) v12
     v14 = struct.get #8.0 v13
     v15 = call-ref #7 v14(v13, v10, v0, v1)
@@ -747,10 +747,10 @@ lir (entry b0) ret eqref
   b0:
     v0 = ref.func $30
     v1 = struct.new #12(v0)
-    v2 = array.new #23(v1)
+    v2 = array.new #25(v1)
     v3 = i32.const 0
     v4 = ref.i31 v3
-    v5 = struct.new #14(v4)
+    v5 = struct.new #16(v4)
     v6 = call $12(v2, v5)
     return v6
 ```
@@ -784,15 +784,15 @@ Structure:
 describe-local-red-entry:
 ```
 lir (entry b0) ret eqref
-  locals: 0: (ref #23), 1: (ref #14), 2: (ref #12)
+  locals: 0: (ref #25), 1: (ref #16), 2: (ref #12)
   b0:
     v0 = ref.func $32
     v1 = struct.new #12(v0)
-    v2(local 0) = array.new #23(v1)
+    v2(local 0) = array.new #25(v1)
     v3 = i32.const 0
     v4 = ref.i31 v3
-    v5(local 1) = struct.new #14(v4)
-    v6 = array.get #23.0 v2
+    v5(local 1) = struct.new #16(v4)
+    v6 = array.get #25.0 v2
     v7(local 2) = ref.cast (ref #12) v6
     v8 = struct.get #12.0 v7
     v9 = call-ref #11 v8(v7, v2, v5)
@@ -828,25 +828,25 @@ Structure:
 below-local-red:
 ```
 lir (entry b0) ret (ref i31)
-  locals: 0: (ref #14), 1: (ref #15), 2: eqref, 3: (ref #8)
+  locals: 0: (ref #16), 1: (ref #17), 2: eqref, 3: (ref #8)
   b0:
     v0 = ref.func $10
     v1 = struct.new #8(v0)
     v2 = ref.func $1
     v3 = struct.new #8(v2)
-    v4 = array.new #20(v1, v3)
+    v4 = array.new #22(v1, v3)
     v5 = ref.func $34
     v6 = struct.new #8(v5)
-    v7 = array.new #22(v4, v6)
+    v7 = array.new #24(v4, v6)
     v8 = i32.const 0
     v9 = ref.i31 v8
-    v10(local 0) = struct.new #14(v9)
+    v10(local 0) = struct.new #16(v9)
     v11 = i32.const 1
     v12 = ref.i31 v11
-    v13(local 1) = struct.new #15(v12)
-    v14(local 2) = array.get #22.0 v7
-    v15 = ref.cast (ref #20) v14
-    v16 = array.get #20.0 v15
+    v13(local 1) = struct.new #17(v12)
+    v14(local 2) = array.get #24.0 v7
+    v15 = ref.cast (ref #22) v14
+    v16 = array.get #22.0 v15
     v17(local 3) = ref.cast (ref #8) v16
     v18 = struct.get #8.0 v17
     v19 = call-ref #7 v18(v17, v14, v10, v13)
@@ -878,6 +878,69 @@ Structure:
   return v5
 ```
 
+`fun read-index`
+
+read-index:
+```
+lir (entry b0) ret eqref
+  params: v0: eqref, v1: eqref
+  locals: 2: (ref i31), 3: (ref #10)
+  b0:
+    v2 = i32.const 0
+    v3(local 2) = ref.i31 v2
+    v4 = ref.cast (ref #23) v0
+    v5 = array.get #23.0 v4
+    v6(local 3) = ref.cast (ref #10) v5
+    v7 = struct.get #10.0 v6
+    v8 = call-ref #9 v7(v6, v0, v1, v3)
+    return v8
+```
+
+Structure:
+
+```
+  leaf b0
+  return v8
+```
+
+`fun boxed-index`
+
+boxed-index:
+```
+lir (entry b0) ret eqref
+  params: v0: eqref
+  locals: 
+  b0:
+    v1 = ref.func $37
+    v2 = struct.new #14(v1)
+    v3 = array.new #23(v2)
+    v4 = call $35(v3, v0)
+    return v4
+```
+
+Structure:
+
+```
+  leaf b0
+  return v4
+```
+
+boxed-index::get:
+```
+lir (entry b0) ret eqref
+  params: v0: (ref #14), v1: eqref, v2: eqref, v3: (ref i31)
+  locals: 
+  b0:
+    return v2
+```
+
+Structure:
+
+```
+  leaf b0
+  return v2
+```
+
 `member impl level-eq::eq`
 
 level-eq::eq:
@@ -886,8 +949,8 @@ lir (entry b0) ret (ref i31)
   params: v0: (ref #8), v1: eqref, v2: eqref, v3: eqref
   locals: 4: (ref i31), 5: (ref i31), 6: (ref i31)
   b0:
-    v7 = ref.cast (ref #17) v2
-    v8 = struct.get #17.0 v7
+    v7 = ref.cast (ref #19) v2
+    v8 = struct.get #19.0 v7
     v9 = i31.get_s v8
     v10 = i32.const 0
     v11 = i32.eq v9, v10
@@ -897,15 +960,15 @@ lir (entry b0) ret (ref i31)
   b2:
     unreachable
   b3:
-    v31 = ref.cast (ref #17) v3
-    v32 = struct.get #17.0 v31
+    v31 = ref.cast (ref #19) v3
+    v32 = struct.get #19.0 v31
     v33 = i31.get_s v32
     v34 = i32.const 0
     v35 = i32.eq v33, v34
     branch v35 -> b7, b8
   b4:
-    v12 = ref.cast (ref #17) v2
-    v13 = struct.get #17.0 v12
+    v12 = ref.cast (ref #19) v2
+    v13 = struct.get #19.0 v12
     v14 = i31.get_s v13
     v15 = i32.const 1
     v16 = i32.eq v14, v15
@@ -919,8 +982,8 @@ lir (entry b0) ret (ref i31)
     v44 = ref.i31 v43
     goto b5(v44)
   b8:
-    v36 = ref.cast (ref #17) v3
-    v37 = struct.get #17.0 v36
+    v36 = ref.cast (ref #19) v3
+    v37 = struct.get #19.0 v36
     v38 = i31.get_s v37
     v39 = i32.const 1
     v40 = i32.eq v38, v39
@@ -930,8 +993,8 @@ lir (entry b0) ret (ref i31)
     v42 = ref.i31 v41
     goto b5(v42)
   b10:
-    v17 = ref.cast (ref #17) v3
-    v18 = struct.get #17.0 v17
+    v17 = ref.cast (ref #19) v3
+    v18 = struct.get #19.0 v17
     v19 = i31.get_s v18
     v20 = i32.const 0
     v21 = i32.eq v19, v20
@@ -945,8 +1008,8 @@ lir (entry b0) ret (ref i31)
     v30 = ref.i31 v29
     goto b11(v30)
   b14:
-    v22 = ref.cast (ref #17) v3
-    v23 = struct.get #17.0 v22
+    v22 = ref.cast (ref #19) v3
+    v23 = struct.get #19.0 v22
     v24 = i31.get_s v23
     v25 = i32.const 1
     v26 = i32.eq v24, v25

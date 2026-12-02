@@ -8,6 +8,7 @@ expression: snapshot
 
 ```
 MODULE TYPES
+  fun unsealed-local: (Person) -> Int
   data Person = Person
   data List = Nil | Cons(head: '0, tail: List['0])
   data Secret = Secret
@@ -53,6 +54,15 @@ CHECKED BODY
 CHECKED BODY
   expr #0: String
   pat #0: Secret
+```
+
+`fun unsealed-local`
+
+```
+CHECKED BODY
+  expr #0: Int
+  expr #1: Int
+  pat #0: Person
 ```
 
 ## `project::rogue`

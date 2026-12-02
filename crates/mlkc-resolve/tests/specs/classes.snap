@@ -63,6 +63,10 @@ SCOPE
     value: fun describe-local-red-entry in module #3 (public)
   below-local-red
     value: fun below-local-red in module #3 (public)
+  read-index
+    value: fun read-index in module #3 (public)
+  boxed-index
+    value: fun boxed-index in module #3 (public)
   Int
     ty: data Int in module #0 (private)
   Unit

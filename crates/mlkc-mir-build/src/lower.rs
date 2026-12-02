@@ -197,8 +197,8 @@ pub fn lower_body(
             continue;
         };
 
-        for (index, member) in data.members.iter().enumerate() {
-            let id = LocalMemberId::new(implementation, index as u32);
+        for member in &data.members {
+            let id = LocalMemberId::new(implementation, member.index);
             let Some(checked_member) = local.member(id) else {
                 continue;
             };
@@ -2641,8 +2641,8 @@ impl Lowerer<'_, '_> {
                 self.body[implementation]
                     .members
                     .iter()
-                    .position(|member| member.name == method.member().name)
-                    .map(|index| LocalMemberId::new(implementation, index as u32))
+                    .find(|member| member.name == method.member().name)
+                    .map(|member| LocalMemberId::new(implementation, member.index))
             })
             .collect();
         let mut fields =

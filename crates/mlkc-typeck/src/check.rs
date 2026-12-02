@@ -17,11 +17,11 @@
 //! [ADR-0017]: ../../docs/adr/0017-resolved-types.md
 
 use mlkc_hir_def::{
-    AdtRef, BinaryOp, Body, BodyEntityLoc, BodyLoc, ClassLoc, ConstructorLoc, DictionaryEntryData,
-    EntityLoc, Expr, ExprId, IfArm, ImplLoc, ItemKind, ItemLoc, ItemLocLike, ItemTree, LambdaParam,
-    Literal, LocalAdtId, LocalDefId, LocalFunctionId, LocalImplId, LocalMemberId, MatchArm, Name,
-    Namespace, Pat, PatArg, PatId, PathAnchor, PathData, PathId, PatternMember, Resolution,
-    SelectorLoc, TypeRef, TypeVarId, TypeVarOwner, UnaryOp, ValueMember,
+    AdtRef, AssocLoc, BinaryOp, Body, BodyEntityLoc, BodyLoc, ClassLoc, ConstructorLoc,
+    DictionaryEntryData, EntityLoc, Expr, ExprId, IfArm, ImplLoc, ItemKind, ItemLoc, ItemLocLike,
+    ItemTree, LambdaParam, Literal, LocalAdtId, LocalDefId, LocalFunctionId, LocalImplId,
+    LocalMemberId, MatchArm, Name, Namespace, Pat, PatArg, PatId, PathAnchor, PathData, PathId,
+    PatternMember, Resolution, SelectorLoc, TypeRef, TypeVarId, TypeVarOwner, UnaryOp, ValueMember,
 };
 use mlkc_hir_ty::{
     CheckDeps, CheckedBody, ClassApplication, ConstraintEquation, DataTypes, DictionaryMethod,
@@ -79,6 +79,7 @@ pub fn check_body(
         local_impls: Vec::new(),
         local_impls_checked: FxIndexMap::default(),
         local_assumptions: Vec::new(),
+        local_impl_self: None,
         class_members: class_members(deps, &info_owner, &givens),
         binder_names: binder_names(tree, &info_owner),
         givens,
@@ -344,6 +345,14 @@ struct Checker<'a> {
     ///
     /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
     local_assumptions: Vec<ClassApplication>,
+    /// The local impl whose declaration is being checked, whose equations apply to the
+    /// signatures and bodies of its own members ([ADR-0036]).
+    ///
+    /// It is not in the layer of [`Self::local_impls`] until its members are checked: the
+    /// context and the superclass goals of the impl are searched without it.
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    local_impl_self: Option<crate::goal::LocalImplApplication>,
     /// The methods the enclosing class or impl declares, which a member body names directly.
     class_members: FxHashMap<Name, (mlkc_hir_def::MemberLoc, Ty)>,
     /// The names of the constraint binders of the enclosing declaration, in declaration order,
@@ -439,7 +448,152 @@ impl Checker<'_> {
     /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
     /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
     fn normalize_given(&self, ty: Ty) -> Ty {
-        normalize_type(self.deps, &self.givens, ty)
+        let ty = normalize_type(self.deps, &self.givens, ty);
+
+        self.reduce_locals(ty, &mut Vec::new())
+    }
+
+    /// The normal form of a type under the equations of the local impls in scope ([ADR-0036]).
+    ///
+    /// A local impl is not in any module's table, so the canonical surfaces do not reduce the
+    /// projection it equations: the layer of the block does, by matching the head the way
+    /// search does ([ADR-0037]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn reduce_locals(
+        &self,
+        ty: Ty,
+        stack: &mut Vec<(LocalImplId, EntityLoc<AssocLoc>, Vec<Ty>)>,
+    ) -> Ty {
+        match ty {
+            Ty::Project { class, assoc, args } => {
+                let args: Vec<Ty> = args
+                    .into_iter()
+                    .map(|arg| self.reduce_locals(arg, stack))
+                    .collect();
+
+                self.local_equation(&class, &assoc, &args, stack)
+                    .unwrap_or(Ty::Project { class, assoc, args })
+            },
+            Ty::Adt { adt, args } => {
+                Ty::Adt {
+                    adt,
+                    args: args
+                        .into_iter()
+                        .map(|arg| self.reduce_locals(arg, stack))
+                        .collect(),
+                }
+            },
+            Ty::Fn { params, ret } => {
+                Ty::Fn {
+                    params: params
+                        .into_iter()
+                        .map(|param| self.reduce_locals(param, stack))
+                        .collect(),
+                    ret: Box::new(self.reduce_locals(*ret, stack)),
+                }
+            },
+            Ty::App { fun, args } => {
+                Ty::app(
+                    self.reduce_locals(*fun, stack),
+                    args.into_iter()
+                        .map(|arg| self.reduce_locals(arg, stack))
+                        .collect(),
+                )
+            },
+            Ty::Dict { class, args } => {
+                Ty::Dict {
+                    class,
+                    args: args
+                        .into_iter()
+                        .map(|arg| self.reduce_locals(arg, stack))
+                        .collect(),
+                }
+            },
+            Ty::Lam { kind, body, .. } => Ty::lam(kind, self.reduce_locals(*body, stack)),
+            other => other,
+        }
+    }
+
+    /// The equation a local impl in scope gives a projection, applied to its arguments.
+    ///
+    /// A projection that would read itself stays as it is, the way the canonical reducer
+    /// treats one ([ADR-0038]).
+    ///
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    fn local_equation(
+        &self,
+        class: &EntityLoc<ClassLoc>,
+        assoc: &EntityLoc<AssocLoc>,
+        args: &[Ty],
+        stack: &mut Vec<(LocalImplId, EntityLoc<AssocLoc>, Vec<Ty>)>,
+    ) -> Option<Ty> {
+        let applications = self
+            .local_impls
+            .iter()
+            .rev()
+            .chain(self.local_impl_self.iter());
+
+        for application in applications {
+            if application.head.class() != class {
+                continue;
+            }
+
+            let Some(equation) = application
+                .equations
+                .iter()
+                .find(|equation| equation.assoc() == assoc)
+            else {
+                continue;
+            };
+
+            let arity = application.head.args().len();
+
+            if args.len() < arity {
+                continue;
+            }
+
+            let (subject, own) = args.split_at(arity);
+
+            if equation.parameters().len() != own.len() {
+                continue;
+            }
+
+            let projection = (application.implementation, assoc.clone(), args.to_vec());
+
+            if stack.contains(&projection) {
+                continue;
+            }
+
+            let owns = |var: &TypeVarId| matches!(&var.owner, TypeVarOwner::Local(LocalDefId::Impl(id)) if *id == application.implementation);
+            let Some(bindings) =
+                mlkc_hir_ty::match_arguments(application.head.args(), subject, &owns)
+            else {
+                continue;
+            };
+            let parameters = &application.parameters;
+            let values: Vec<Ty> = parameters
+                .iter()
+                .map(|parameter| {
+                    bindings
+                        .iter()
+                        .find(|(var, _)| &Ty::Param(var.clone()) == parameter)
+                        .map_or_else(|| parameter.clone(), |(_, bound)| bound.clone())
+                })
+                .collect();
+            let reduced = equation.ty().substitute(parameters, &values);
+            let reduced = reduced.substitute(equation.parameters(), own);
+            let reduced = normalize_type(self.deps, &self.givens, reduced);
+
+            stack.push(projection);
+            let reduced = self.reduce_locals(reduced, stack);
+            stack.pop();
+
+            return Some(reduced);
+        }
+
+        None
     }
 
     /// Checks the body: its parameters against the signature, and its root against the result.
@@ -3281,7 +3435,7 @@ impl Checker<'_> {
         }
 
         for id in impls {
-            let Some(checked) = self.local_impl(expr, id) else {
+            let Some(checked) = self.local_impl(expr, id, &datas) else {
                 continue;
             };
 
@@ -3347,6 +3501,7 @@ impl Checker<'_> {
         &mut self,
         place: ExprId,
         id: LocalImplId,
+        datas: &[LocalAdtId],
     ) -> Option<mlkc_hir_ty::CheckedLocalImpl> {
         let data = self.body[id].clone();
         let (parameters, parameter_kinds) = crate::signatures::parameters_of(
@@ -3370,10 +3525,17 @@ impl Checker<'_> {
             .cloned()?;
 
         // A local impl of an associated-type class needs a head sealed to the body, which
-        // only a local data type gives ([ADR-0036]).
+        // only a local data type of the same block gives: a type parameter or a module type
+        // could be instantiated to a type whose public impl has a different equation
+        // ([ADR-0036]).
         //
         // [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
-        if !class_shape.associates().is_empty() {
+        let sealed = head
+            .args()
+            .iter()
+            .any(|arg| first_local(arg, datas).is_some());
+
+        if !class_shape.associates().is_empty() && !sealed {
             self.report(
                 TypeError::LocalImplOfAssociatedClass {
                     implementation: data.name.clone(),
@@ -3400,12 +3562,96 @@ impl Checker<'_> {
             }
         }
 
+        let mut pending: Vec<PendingEquation> = Vec::new();
+
+        for associate in &data.associates {
+            let Some(class_assoc) = class_shape
+                .associates()
+                .iter()
+                .find(|candidate| candidate.assoc().item.name == associate.name)
+            else {
+                self.report(
+                    TypeError::LocalImplAssocNotInClass {
+                        implementation: data.name.clone(),
+                        member: associate.name.clone(),
+                    },
+                    place,
+                );
+
+                continue;
+            };
+
+            let Some(ty) = &associate.ty else {
+                self.report(
+                    TypeError::LocalImplAssocWithoutEquation {
+                        implementation: data.name.clone(),
+                        member: associate.name.clone(),
+                    },
+                    place,
+                );
+
+                continue;
+            };
+
+            if class_assoc.parameters().len() != associate.parameters.len() {
+                continue;
+            }
+
+            let owner = TypeVarOwner::LocalMember(LocalMemberId::new(id, associate.index));
+            let (own_parameters, own_kinds) =
+                crate::signatures::parameters_of(owner, &associate.parameters);
+            let (resolved, mut errors) =
+                self.resolver
+                    .type_of_member(ty, &parameter_kinds, &own_kinds);
+
+            for error in errors.drain(..) {
+                self.report(error, place);
+            }
+
+            pending.push((
+                class_assoc.assoc().clone(),
+                own_parameters,
+                own_kinds,
+                resolved,
+            ));
+        }
+
+        // The equations apply to the signatures and the bodies of the impl's own members,
+        // before the impl is a layer of the block: a member writes the type a projection of
+        // the impl reduces to ([ADR-0036]).
+        //
+        // [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+        let mut application = crate::goal::LocalImplApplication {
+            implementation: id,
+            name: data.name.clone(),
+            head: head.clone(),
+            parameters: parameters.clone(),
+            constraints: constraints.clone(),
+            equations: Vec::new(),
+        };
+        let saved_self = self.local_impl_self.take();
+        self.local_impl_self = Some(application.clone());
+
+        let mut equations: Vec<mlkc_hir_ty::AssocEquation> = Vec::with_capacity(pending.len());
+
+        for (assoc, own_parameters, own_kinds, resolved) in pending {
+            equations.push(mlkc_hir_ty::AssocEquation::new(
+                assoc,
+                own_parameters,
+                own_kinds,
+                self.normalize_given(resolved),
+            ));
+        }
+
+        application.equations.clone_from(&equations);
+        self.local_impl_self = Some(application);
+
         let mut members = FxHashMap::default();
         let mut provided: Vec<(LocalMemberId, Name)> = Vec::new();
         let mut bodies = Vec::new();
 
-        for (index, member) in data.members.iter().enumerate() {
-            let member_id = LocalMemberId::new(id, index as u32);
+        for member in &data.members {
+            let member_id = LocalMemberId::new(id, member.index);
             let (member_params, member_kinds) = crate::signatures::parameters_of(
                 TypeVarOwner::LocalMember(member_id),
                 &member.parameters,
@@ -3484,6 +3730,7 @@ impl Checker<'_> {
             let expected = method
                 .ty()
                 .substitute(class_shape.parameters(), head.args());
+            let expected = self.normalize_given(expected);
             let expected = rename_member_params(&expected, method.member(), member_id);
 
             if !found.is_error() && found != expected {
@@ -3517,9 +3764,11 @@ impl Checker<'_> {
             members.insert(
                 member_id,
                 mlkc_hir_ty::CheckedLocalMember::new(
-                    method
-                        .ty()
-                        .substitute(class_shape.parameters(), head.args()),
+                    self.normalize_given(
+                        method
+                            .ty()
+                            .substitute(class_shape.parameters(), head.args()),
+                    ),
                     member_constraints,
                 ),
             );
@@ -3624,12 +3873,17 @@ impl Checker<'_> {
             });
         }
 
-        self.local_impls.push(crate::goal::LocalImplApplication {
-            implementation: id,
-            name: data.name.clone(),
-            head: head.clone(),
-            constraints: constraints.clone(),
-        });
+        self.local_impls
+            .push(self.local_impl_self.clone().unwrap_or_else(|| {
+                crate::goal::LocalImplApplication {
+                    implementation: id,
+                    name: data.name.clone(),
+                    head: head.clone(),
+                    parameters: parameters.clone(),
+                    constraints: constraints.clone(),
+                    equations: equations.clone(),
+                }
+            }));
 
         let assumptions_mark = self.local_assumptions.len();
         let names_mark = self.binder_names.len();
@@ -3658,11 +3912,14 @@ impl Checker<'_> {
         self.local_assumptions.truncate(assumptions_mark);
         self.binder_names.truncate(names_mark);
 
+        self.local_impl_self = saved_self;
+
         Some(mlkc_hir_ty::CheckedLocalImpl::new(
             head,
             parameters,
             context,
             superclasses,
+            equations,
             members,
         ))
     }
@@ -4207,6 +4464,12 @@ impl Checker<'_> {
         (checked, self.diagnostics)
     }
 }
+
+/// An equation a local impl writes, before its type is normalized: the associated type, the
+/// equation's own parameters and kinds, and the type as resolved ([ADR-0036]).
+///
+/// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+type PendingEquation = (EntityLoc<AssocLoc>, Vec<Ty>, Vec<mlkc_hir_def::Kind>, Ty);
 
 /// The first data type `ty` names that one of `locals` declares, at any depth.
 ///

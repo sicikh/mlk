@@ -15,6 +15,8 @@ SCOPE
     ty: data List in module #3 (public)
   Secret
     ty: data Secret in module #3 (private)
+  unsealed-local
+    value: fun unsealed-local in module #3 (public)
   Int
     ty: data Int in module #0 (private)
   Unit

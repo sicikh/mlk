@@ -78,6 +78,10 @@ fun show (entry b0)
     return v2
 ```
 
+`fun unsealed-local`
+
+Not lowered: the front end reported a mistake.
+
 ## `project::rogue`
 
 ### MIR

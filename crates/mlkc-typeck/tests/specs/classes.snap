@@ -31,6 +31,8 @@ MODULE TYPES
   fun describe-local-red: () -> String
   fun describe-local-red-entry: () -> String
   fun below-local-red: () -> Bool
+  fun read-index: ('0) -> String
+  fun boxed-index: (String) -> String
   data Counter = Counter
   data List = Nil | Cons(head: '0, tail: List['0])
   data Color = Red | Green | Blue
@@ -409,6 +411,34 @@ CHECKED BODY
   expr #5: Bool
   pat #0: Color
   pat #1: Color
+```
+
+`fun read-index`
+
+```
+CHECKED BODY
+  expr #0: ('0, Int) -> String
+  expr #1: '0
+  expr #2: Int
+  expr #3: String
+  pat #0: '0
+```
+
+`fun boxed-index`
+
+```
+CHECKED BODY
+  expr #0: data#0
+  expr #1: String
+  expr #2: (data#0) -> String
+  expr #3: (String) -> data#0
+  expr #4: String
+  expr #5: data#0
+  expr #6: String
+  expr #7: String
+  pat #0: String
+  pat #1: data#0
+  pat #2: Int
 ```
 
 `member impl level-eq::eq`

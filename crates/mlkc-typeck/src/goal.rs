@@ -94,8 +94,12 @@ pub(crate) struct LocalImplApplication {
     pub name: mlkc_hir_def::Name,
     /// The class application of the head, over the impl's own parameters.
     pub head: ClassApplication,
+    /// The impl's parameters, as the variables the head is written over.
+    pub parameters: Vec<Ty>,
     /// The context the impl binds, over its own parameters.
     pub constraints: Vec<ClassApplication>,
+    /// The equations the impl writes for the associated types of its class.
+    pub equations: Vec<mlkc_hir_ty::AssocEquation>,
 }
 
 impl<'a> Solver<'a> {

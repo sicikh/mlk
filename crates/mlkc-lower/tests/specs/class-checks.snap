@@ -64,6 +64,10 @@ ITEM TREE
     head: Index[Person -> data Person, Int -> use Int] -> class Index
     member Output:
     equation: Int -> use Int
+  fun unsealed-local  @2.10
+    visibility: public
+    param: Person -> data Person
+    ret: Int -> use Int
   use Int  prelude
     path: std::prelude::Int
     visibility: private
@@ -136,6 +140,21 @@ params
   pat#0
 exprs
   expr#0  literal "secret"
+pats
+  pat#0  bind x
+```
+
+`fun unsealed-local`
+
+```
+BODY fun unsealed-local in module #3
+
+root expr#1
+params
+  pat#0
+exprs
+  expr#0  literal 0
+  expr#1  local (impl#0) in expr#0
 pats
   pat#0  bind x
 ```

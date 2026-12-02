@@ -46,6 +46,19 @@ impl index-person : Index[Person, Int] =
     type Output = Int
 end
 
+
+// A local impl of an associated-type class needs a head sealed to the body: a module type is
+// not sealed, and the equation could disagree with one a public impl writes ([ADR-0036]).
+//
+// [adr-0036]: ../../../../docs/adr/0036-classes-impls-associated-types.md
+pub fun unsealed-local(x: Person): Int =
+    local
+        impl index-person-local : Index[Person, Int] =
+            type Output = Int
+        end
+    in
+        0
+
 //- /shapes.mlk
 
 use project::main::Show

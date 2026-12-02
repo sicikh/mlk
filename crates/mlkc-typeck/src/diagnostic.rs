@@ -537,6 +537,24 @@ pub enum TypeError {
         /// The data type.
         data: mlkc_hir_def::Name,
     },
+    /// A local impl provides an associated type its class does not declare.
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    LocalImplAssocNotInClass {
+        /// The impl.
+        implementation: mlkc_hir_def::Name,
+        /// The associated type.
+        member: mlkc_hir_def::Name,
+    },
+    /// A local impl leaves an associated type of its class without an equation.
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    LocalImplAssocWithoutEquation {
+        /// The impl.
+        implementation: mlkc_hir_def::Name,
+        /// The associated type.
+        member: mlkc_hir_def::Name,
+    },
     /// The entry of an alias leaves a parameter of its target free ([ADR-0036]).
     ///
     /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
@@ -772,6 +790,24 @@ impl TypeError {
                 format!(
                     "the block gives back a value of `{data:?}`, which is declared inside it and \
                      cannot leave"
+                )
+            },
+            Self::LocalImplAssocNotInClass {
+                implementation,
+                member,
+            } => {
+                format!(
+                    "`{implementation:?}` is an impl declared in a `local`, and its class has no \
+                     associated type `{member:?}`"
+                )
+            },
+            Self::LocalImplAssocWithoutEquation {
+                implementation,
+                member,
+            } => {
+                format!(
+                    "`{implementation:?}` is an impl declared in a `local`, and it gives no \
+                     equation for `{member:?}`"
                 )
             },
             Self::ImplMemberNotInClass {
@@ -1193,6 +1229,10 @@ impl TypeError {
             Self::LocalNameShadowed { .. } => "the name is already visible here".to_owned(),
             Self::InferenceHere => "a type belongs here".to_owned(),
             Self::LocalDataEscapes { .. } => "the data type cannot leave the block".to_owned(),
+            Self::LocalImplAssocNotInClass { .. } => {
+                "the class has no such associated type".to_owned()
+            },
+            Self::LocalImplAssocWithoutEquation { .. } => "this equation is missing".to_owned(),
         }
     }
 
@@ -1399,6 +1439,8 @@ impl TypeError {
             | Self::LocalImplMissingMember { .. }
             | Self::LocalMemberMissingType { .. }
             | Self::LocalNameShadowed { .. }
+            | Self::LocalImplAssocNotInClass { .. }
+            | Self::LocalImplAssocWithoutEquation { .. }
             | Self::InferenceHere => Vec::new(),
             Self::UnsatisfiedRequired { .. } => {
                 vec![
@@ -1510,6 +1552,8 @@ impl DiagKind for TypeError {
             Self::LocalNameShadowed { .. } => "71",
             Self::InferenceHere => "72",
             Self::LocalDataEscapes { .. } => "73",
+            Self::LocalImplAssocNotInClass { .. } => "74",
+            Self::LocalImplAssocWithoutEquation { .. } => "75",
         }
     }
 }

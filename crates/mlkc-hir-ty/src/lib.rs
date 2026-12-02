@@ -46,7 +46,7 @@ pub mod ty;
 pub use crate::{
     alias_types::AliasType,
     builtins::{BuiltinFunction, BuiltinFunctions, Builtins},
-    canonical::{CanonicalTypes, canonical_types, match_impl_arguments},
+    canonical::{CanonicalTypes, canonical_types, match_arguments, match_impl_arguments},
     checked::{CheckedBody, CheckedLocalImpl, CheckedLocalMember, DictionaryMethod, Evidence},
     class_types::{
         AssocType, ClassApplication, ClassMethodType, ClassType, ConstraintEquation, RequiredType,

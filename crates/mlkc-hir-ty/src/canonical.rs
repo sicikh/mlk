@@ -361,6 +361,24 @@ pub fn match_impl_arguments(
     goal: &[Ty],
     implementation: &EntityLoc<ImplLoc>,
 ) -> Option<Vec<(TypeVarId, Ty)>> {
+    let owner = EntityLoc::from(implementation.clone());
+    let owns = |var: &TypeVarId| matches!(&var.owner, TypeVarOwner::Entity(declared) if declared == &owner);
+
+    match_arguments(pattern, goal, &owns)
+}
+
+/// One-way matching of a list of patterns against a goal, where `owns` says which parameters
+/// are the pattern's own ([ADR-0037]).
+///
+/// A parameter of the pattern binds the subterm at its first occurrence, and every later
+/// occurrence is checked against what it bound. A parameter the pattern does not own is rigid.
+///
+/// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+pub fn match_arguments(
+    pattern: &[Ty],
+    goal: &[Ty],
+    owns: &dyn Fn(&TypeVarId) -> bool,
+) -> Option<Vec<(TypeVarId, Ty)>> {
     if pattern.len() != goal.len() {
         return None;
     }
@@ -368,7 +386,7 @@ pub fn match_impl_arguments(
     let mut bindings = Vec::new();
 
     for (pattern, goal) in pattern.iter().zip(goal) {
-        if !match_type(pattern, goal, implementation, &mut bindings) {
+        if !match_type(pattern, goal, owns, &mut bindings) {
             return None;
         }
     }
@@ -382,11 +400,11 @@ pub fn match_impl_arguments(
 fn match_type(
     pattern: &Ty,
     goal: &Ty,
-    implementation: &EntityLoc<ImplLoc>,
+    owns: &dyn Fn(&TypeVarId) -> bool,
     bindings: &mut Vec<(TypeVarId, Ty)>,
 ) -> bool {
     match pattern {
-        Ty::Param(var) if matches!(&var.owner, TypeVarOwner::Entity(owner) if owner == &EntityLoc::from(implementation.clone())) => {
+        Ty::Param(var) if owns(var) => {
             match bindings.iter().find(|(bound, _)| bound == var) {
                 Some((_, bound)) => bound == goal,
                 None => {
@@ -415,7 +433,7 @@ fn match_type(
                 && pattern_args
                     .iter()
                     .zip(goal_args)
-                    .all(|(pattern, goal)| match_type(pattern, goal, implementation, bindings))
+                    .all(|(pattern, goal)| match_type(pattern, goal, owns, bindings))
         },
         Ty::Project {
             class,
@@ -437,7 +455,7 @@ fn match_type(
                 && pattern_args
                     .iter()
                     .zip(goal_args)
-                    .all(|(pattern, goal)| match_type(pattern, goal, implementation, bindings))
+                    .all(|(pattern, goal)| match_type(pattern, goal, owns, bindings))
         },
         Ty::Dict {
             class,
@@ -456,7 +474,7 @@ fn match_type(
                 && pattern_args
                     .iter()
                     .zip(goal_args)
-                    .all(|(pattern, goal)| match_type(pattern, goal, implementation, bindings))
+                    .all(|(pattern, goal)| match_type(pattern, goal, owns, bindings))
         },
         Ty::App {
             fun,
@@ -470,12 +488,12 @@ fn match_type(
                 return false;
             };
 
-            match_type(fun, goal_fun, implementation, bindings)
+            match_type(fun, goal_fun, owns, bindings)
                 && pattern_args.len() == goal_args.len()
                 && pattern_args
                     .iter()
                     .zip(goal_args)
-                    .all(|(pattern, goal)| match_type(pattern, goal, implementation, bindings))
+                    .all(|(pattern, goal)| match_type(pattern, goal, owns, bindings))
         },
         Ty::Fn {
             params: pattern_params,
@@ -493,8 +511,8 @@ fn match_type(
                 && pattern_params
                     .iter()
                     .zip(goal_params)
-                    .all(|(pattern, goal)| match_type(pattern, goal, implementation, bindings))
-                && match_type(pattern_ret, goal_ret, implementation, bindings)
+                    .all(|(pattern, goal)| match_type(pattern, goal, owns, bindings))
+                && match_type(pattern_ret, goal_ret, owns, bindings)
         },
         Ty::Lam { binder, kind, body } => {
             let Ty::Lam {
@@ -508,7 +526,7 @@ fn match_type(
 
             binder == goal_binder
                 && kind == goal_kind
-                && match_type(body, goal_body, implementation, bindings)
+                && match_type(body, goal_body, owns, bindings)
         },
     }
 }

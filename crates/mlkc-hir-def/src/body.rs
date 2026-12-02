@@ -397,8 +397,32 @@ pub struct LocalImplData {
     pub head: TypeRef,
     /// The context the impl binds, as written.
     pub constraints: ConstraintListData,
+    /// The associated types the impl provides, in the order it declares them.
+    pub associates: Vec<LocalImplAssocData>,
     /// The methods the impl provides, in the order it declares them.
     pub members: Vec<LocalImplMemberData>,
+}
+
+/// An associated type an impl declared inside a body provides ([ADR-0036], [ADR-0038]).
+///
+/// The equation is the type the projection reduces to; a class may declare an associated type
+/// with parameters of its own, and the equation binds them.
+///
+/// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+/// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalImplAssocData {
+    /// The place of the member among the impl's members, in declaration order.
+    ///
+    /// It is the index of the type variables the associated type's own parameters are owned
+    /// by, and it shares its space with the methods of the impl.
+    pub index: u32,
+    /// The name the associated type is declared under.
+    pub name: Name,
+    /// The associated type's own parameters, in the order they are declared.
+    pub parameters: Vec<TypeParameterData>,
+    /// The type the projection reduces to, as written; `None` when the impl writes none.
+    pub ty: Option<TypeRef>,
 }
 
 /// A method an impl declared inside a body provides ([ADR-0038]).
@@ -406,6 +430,11 @@ pub struct LocalImplData {
 /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LocalImplMemberData {
+    /// The place of the member among the impl's members, in declaration order.
+    ///
+    /// It is the index of the member's id, and it shares its space with the associated types
+    /// of the impl.
+    pub index: u32,
     /// The name the member is declared under.
     pub name: Name,
     /// The type parameters of the member, in the order they are declared.
@@ -977,9 +1006,22 @@ impl BodyBuilder {
             data.constraints.resolve(scope, &vars);
             data.constraints.anchor_locals(&locals);
 
-            for (index, member) in data.members.iter_mut().enumerate() {
+            for associate in &mut data.associates {
                 let owner =
-                    TypeVarOwner::LocalMember(LocalMemberId::new(implementation, index as u32));
+                    TypeVarOwner::LocalMember(LocalMemberId::new(implementation, associate.index));
+                let mut associate_vars = vars.clone();
+
+                associate_vars.extend(parameters(&associate.parameters, owner));
+
+                if let Some(ty) = &mut associate.ty {
+                    ty.resolve_with(scope, &associate_vars);
+                    ty.anchor_locals(&locals);
+                }
+            }
+
+            for member in &mut data.members {
+                let owner =
+                    TypeVarOwner::LocalMember(LocalMemberId::new(implementation, member.index));
                 let mut member_vars = vars.clone();
 
                 member_vars.extend(parameters(&member.parameters, owner));

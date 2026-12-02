@@ -212,19 +212,7 @@ pub enum LoweringError {
         /// The impl.
         implementation: Name,
     },
-    /// An impl declared inside a body provides an associated type.
-    ///
-    /// A local impl of a class with associated types needs a head sealed to the body, which a
-    /// local data type provides; local data is not read yet ([ADR-0035], [ADR-0036]).
-    ///
-    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
-    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
-    LocalImplAssocType {
-        /// The impl.
-        implementation: Name,
-        /// The associated type.
-        member: Name,
-    },
+
     /// A data type declared inside a body writes an attribute.
     ///
     /// What an attribute of the language says is about an item of a module, and a local data
@@ -587,15 +575,7 @@ impl LoweringError {
                      rather than writing its members"
                 )
             },
-            Self::LocalImplAssocType {
-                implementation,
-                member,
-            } => {
-                format!(
-                    "`{implementation:?}` is an impl declared in a `local`, and it provides the \
-                     associated type `{member:?}`"
-                )
-            },
+
             Self::LocalDataAttribute { data, attribute } => {
                 format!(
                     "`{data:?}` is a data type declared in a `local`, and it carries \
@@ -952,7 +932,6 @@ impl DiagKind for LoweringError {
             Self::LocalImplVisibility { .. } => "46",
             Self::LocalImplExplicit { .. } => "47",
             Self::LocalImplAlias { .. } => "48",
-            Self::LocalImplAssocType { .. } => "49",
             Self::LocalDataAttribute { .. } => "50",
             Self::LocalDataVisibility { .. } => "51",
             Self::LocalPrivateConstructor { .. } => "52",

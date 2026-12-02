@@ -6,60 +6,19 @@ expression: snapshot
 
 `member impl show-person::show`
 
-show-person::show:
-```
-lir (entry b0) ret eqref
-  params: v0: (ref #1), v1: eqref, v2: eqref
-  locals: 
-  b0:
-    v3 = str "person"
-    return v3
-```
-
-Structure:
-
-```
-  leaf b0
-  return v3
-```
+Not lowered: the module of the body is not whole.
 
 `member impl show-list::show`
 
-show-list::show:
-```
-lir (entry b0) ret eqref
-  params: v0: (ref #1), v1: eqref, v2: eqref
-  locals: 
-  b0:
-    v3 = str "list"
-    return v3
-```
-
-Structure:
-
-```
-  leaf b0
-  return v3
-```
+Not lowered: the module of the body is not whole.
 
 `member impl show-secret::show`
 
-show-secret::show:
-```
-lir (entry b0) ret eqref
-  params: v0: (ref #1), v1: eqref, v2: eqref
-  locals: 
-  b0:
-    v3 = str "secret"
-    return v3
-```
+Not lowered: the module of the body is not whole.
 
-Structure:
+`fun unsealed-local`
 
-```
-  leaf b0
-  return v3
-```
+Not lowered: the module of the body is not whole.
 
 ## `project::rogue`
 

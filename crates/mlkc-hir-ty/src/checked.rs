@@ -270,6 +270,8 @@ pub struct CheckedLocalImpl {
     context: Vec<Evidence>,
     /// The dictionaries of the class's superclasses, in declaration order.
     superclasses: Vec<Evidence>,
+    /// The equations the impl writes for its class's associated types.
+    equations: Vec<crate::impl_types::AssocEquation>,
     /// The type of every member the impl provides, by its id.
     members: FxHashMap<LocalMemberId, CheckedLocalMember>,
 }
@@ -309,6 +311,7 @@ impl CheckedLocalImpl {
         parameters: Vec<Ty>,
         context: Vec<Evidence>,
         superclasses: Vec<Evidence>,
+        equations: Vec<crate::impl_types::AssocEquation>,
         members: FxHashMap<LocalMemberId, CheckedLocalMember>,
     ) -> Self {
         Self {
@@ -316,8 +319,14 @@ impl CheckedLocalImpl {
             parameters,
             context,
             superclasses,
+            equations,
             members,
         }
+    }
+
+    /// The equations the impl writes for its class's associated types.
+    pub fn equations(&self) -> &[crate::impl_types::AssocEquation] {
+        &self.equations
     }
 
     /// The class application of the head, over the impl's own parameters.

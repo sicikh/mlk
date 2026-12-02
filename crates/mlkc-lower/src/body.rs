@@ -8,9 +8,9 @@
 use mlkc_hir_def::{
     Attributes, BinaryOp, BodyBuilder, BodySourceMap, ConstraintListData, ConstructorData, Expr,
     ExprId, IfArm, ItemKind, ItemTree, LambdaParam, Literal, LocalAdtData, LocalAdtId, LocalDefId,
-    LocalFunctionData, LocalImplData, LocalImplId, LocalImplMemberData, LocalMemberId, MatchArm,
-    Name, Namespace, Pat, PatArg, PatId, PathAnchor, PathData, TypeParameterData, TypeRef, UnaryOp,
-    Visibility,
+    LocalFunctionData, LocalImplAssocData, LocalImplData, LocalImplId, LocalImplMemberData,
+    LocalMemberId, MatchArm, Name, Namespace, Pat, PatArg, PatId, PathAnchor, PathData,
+    TypeParameterData, TypeRef, UnaryOp, Visibility,
 };
 use mlkc_intern::Interned;
 use mlkc_rowan::{AstNode, AstSeparatedList};
@@ -1044,8 +1044,8 @@ impl BodyLowering<'_> {
     /// the member. A member body reads its own parameters only, as a function declared in a
     /// `local` does.
     ///
-    /// A local impl of a class with associated types needs a local data type to seal the
-    /// equation, and local data is not read yet: an associated-type member is reported.
+    /// An associated type of a local impl is the equation the impl writes; whether the head is
+    /// sealed to the body is the check's to say, because only the resolved head shows it.
     ///
     /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
     /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
@@ -1065,9 +1065,11 @@ impl BodyLowering<'_> {
             ty::type_ref(Some(head), file, &mut self.diagnostics)
         });
 
+        let mut associates = Vec::new();
         let mut members = Vec::new();
         let mut bodies = Vec::new();
         let mut seen: Vec<Name> = Vec::new();
+        let mut index: u32 = 0;
 
         if let Ok(ImplBodySyntax::ImplMembers(list)) = decl.body() {
             for node in list.members().syntax().children() {
@@ -1077,13 +1079,38 @@ impl BodyLowering<'_> {
 
                 match member {
                     ImplMemberSyntax::AssocTypeDecl(assoc) => {
-                        let error = LoweringError::LocalImplAssocType {
-                            implementation: implementation.clone(),
-                            member: name(assoc.name()),
-                        };
-                        let diagnostic = LoweringDiag::new(error, span(file, assoc.syntax()));
+                        let member_name = name(assoc.name());
 
-                        self.diagnostics.push(diagnostic);
+                        if seen.contains(&member_name) {
+                            let error = LoweringError::DuplicateImplMember {
+                                implementation: implementation.clone(),
+                                name: member_name,
+                            };
+                            let diagnostic = LoweringDiag::new(error, span(file, assoc.syntax()));
+
+                            self.diagnostics.push(diagnostic);
+
+                            continue;
+                        }
+
+                        seen.push(member_name.clone());
+
+                        let parameters =
+                            ty::parameters(assoc.parameters(), file, &mut self.diagnostics);
+                        let ty = assoc.equation().and_then(|equation| {
+                            match equation.ty() {
+                                Ok(ty) => Some(ty::type_ref(Some(ty), file, &mut self.diagnostics)),
+                                Err(_) => None,
+                            }
+                        });
+
+                        associates.push(LocalImplAssocData {
+                            index,
+                            name: member_name,
+                            parameters,
+                            ty,
+                        });
+                        index += 1;
                     },
                     ImplMemberSyntax::FunDecl(function) => {
                         let member_name = name(function.name());
@@ -1145,16 +1172,18 @@ impl BodyLowering<'_> {
                             );
                         }
 
-                        let index = members.len() as u32;
+                        let member_index = index;
+                        index += 1;
 
                         members.push(LocalImplMemberData {
+                            index: member_index,
                             name: member_name.clone(),
                             parameters,
                             signature,
                             constraints,
                             params,
                         });
-                        bodies.push((index, function, member_name, bound));
+                        bodies.push((member_index, function, member_name, bound));
                     },
                     ImplMemberSyntax::BogusImplMember(_) => {},
                 }
@@ -1171,6 +1200,7 @@ impl BodyLowering<'_> {
             parameters,
             head,
             constraints,
+            associates,
             members,
         });
 

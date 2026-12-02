@@ -180,7 +180,11 @@ fn param_names(body: &Body, params: &[PatId]) -> Vec<Option<Name>> {
         .map(|pat| {
             match &body[*pat] {
                 Pat::Bind(name) => Some(name.clone()),
-                Pat::Missing | Pat::Wildcard => None,
+                Pat::Missing
+                | Pat::Wildcard
+                | Pat::Literal(_)
+                | Pat::Path(_)
+                | Pat::Constructor { .. } => None,
             }
         })
         .collect()
@@ -295,7 +299,11 @@ impl Lowerer<'_, '_> {
             let ty = self.checked.pat_type(*pat).cloned().unwrap_or(Ty::Error);
             let name = match &self.body[*pat] {
                 Pat::Bind(name) => Some(name.clone()),
-                Pat::Wildcard | Pat::Missing => {
+                Pat::Wildcard
+                | Pat::Missing
+                | Pat::Literal(_)
+                | Pat::Path(_)
+                | Pat::Constructor { .. } => {
                     ice!(
                         "the lowering met a lambda that captures a pattern that binds no name, \
                          and the free-variable analysis collected it"
@@ -517,6 +525,11 @@ impl Lowerer<'_, '_> {
 
                 Rvalue::Use(Operand::Local(value))
             },
+            // A `match` is a choice between blocks, which the check does not read yet; a body
+            // the check reported about is not lowered.
+            Expr::Match { .. } => {
+                ice!("the lowering met a `match`, and the check accepted it")
+            },
         }
     }
 
@@ -686,6 +699,12 @@ impl Lowerer<'_, '_> {
             Pat::Wildcard => {},
             Pat::Missing => {
                 ice!("the lowering met a pattern that is not there, and the body checks clean")
+            },
+            Pat::Literal(_) | Pat::Path(_) | Pat::Constructor { .. } => {
+                ice!(
+                    "the lowering met a pattern that is not a binding or a wildcard, and the \
+                     check accepted it"
+                )
             },
         }
     }

@@ -1,35 +1,23 @@
-//! A pattern as a body wrote it.
+//! What a pattern is written as.
+//!
+//! A pattern is lowered into the body it belongs to: a binding is a name, a literal is
+//! a value, and a constructor pattern is a path and the patterns of its arguments. What a
+//! binding is is a node of the body's arena, which is why the lowering of one lives in
+//! [`BodyLowering`](crate::body), and what is read here is what a pattern says before it is
+//! a node of a body.
 
-use mlkc_hir_def::{Name, Pat};
-use mlkc_syntax::{Pat as PatSyntax, Path as PathSyntax};
-
-use crate::syntax;
-
-/// A pattern as it is written.
-pub(crate) fn pat(pattern: &PatSyntax) -> Pat {
-    match pattern {
-        // A pattern written as a path binds the name it is when the path is one name; a path
-        // that is qualified or names something of a type is a constructor or a type pattern,
-        // which the HIR learns in a later stage.
-        PatSyntax::PathPat(path) => {
-            path.path()
-                .ok()
-                .and_then(|path| binding_name(&path))
-                .map_or(Pat::Missing, Pat::Bind)
-        },
-        PatSyntax::WildcardPat(_) => Pat::Wildcard,
-        // A pattern in parentheses is the pattern it holds.
-        PatSyntax::ParenPat(paren) => paren.pat().map_or(Pat::Missing, |inner| pat(&inner)),
-        // A literal, a constructor, and a pattern the parser could not read bind nothing: a
-        // reader of the HIR does not have to care how it broke.
-        PatSyntax::LiteralPat(_) | PatSyntax::ConstructorPat(_) | PatSyntax::BogusPat(_) => {
-            Pat::Missing
-        },
-    }
-}
+use mlkc_hir_def::Name;
+use mlkc_rowan::AstSeparatedList;
+use mlkc_syntax::{Pat as PatSyntax, Path as PathSyntax, PatternArgument};
 
 /// The name a path binds, if the path is one name.
-fn binding_name(path: &PathSyntax) -> Option<Name> {
+///
+/// A binding is written as a path of one lowercase or caseless name; a qualified path names
+/// a constructor or a type pattern, and an uppercase name names a constructor or a type
+/// pattern as well ([ADR-0035]).
+///
+/// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+pub(crate) fn binding_name(path: &PathSyntax) -> Option<Name> {
     if path.qualifier().is_some() {
         return None;
     }
@@ -37,36 +25,46 @@ fn binding_name(path: &PathSyntax) -> Option<Name> {
     let segment = path.segment().ok()?;
     let root = segment.root().ok()?;
     let name = root.as_name()?;
+    let name = crate::syntax::name_of(name);
 
-    Some(syntax::name_of(name))
+    if !is_cased(&name) { Some(name) } else { None }
 }
 
-/// A pattern at a position that may hold none, or one the parser could not read.
-pub(crate) fn at(pattern: Option<PatSyntax>) -> Pat {
-    match pattern {
-        Some(pattern) => pat(&pattern),
-        None => Pat::Missing,
-    }
-}
-
-/// The name a pattern binds, if it binds one.
+/// Whether a name begins with an uppercase letter.
 ///
-/// A pattern that binds no name --- the wildcard, or one the parser could not read --- binds
-/// nothing, and a name that is not there is not one a reader is told about either.
+/// A constructor begins with an uppercase letter and a binding does not; a name whose first
+/// letter has no case is caseless, and a caseless name is a binding.
+fn is_cased(name: &Name) -> bool {
+    name.as_str().chars().next().is_some_and(char::is_uppercase)
+}
+
+/// The first name a pattern binds, if it binds one.
+///
+/// A parameter is a pattern, and a pattern that destructures may bind several names: what
+/// a name of a parameter is read for --- a message about the parameter, a duplicate --- is
+/// the first name the pattern binds, in the order the pattern is written.
 pub(crate) fn name(pattern: &PatSyntax) -> Option<Name> {
-    match pat(pattern) {
-        Pat::Bind(name) if !name.is_missing() => Some(name),
-        Pat::Bind(_) | Pat::Wildcard | Pat::Missing => None,
-    }
-}
+    match pattern {
+        PatSyntax::PathPat(path) => path.path().ok().and_then(|path| binding_name(&path)),
+        PatSyntax::ConstructorPat(constructor) => {
+            for argument in constructor.arguments().iter().filter_map(|arg| arg.ok()) {
+                match argument {
+                    PatternArgument::NamedPatternArgument(named) => {
+                        if let Some(name) = named.pat().ok().and_then(|pat| name(&pat)) {
+                            return Some(name);
+                        }
+                    },
+                    PatternArgument::Pat(pat) => {
+                        if let Some(name) = name(&pat) {
+                            return Some(name);
+                        }
+                    },
+                }
+            }
 
-/// The names a pattern binds, in the order they are written.
-///
-/// A pattern that binds no name --- the wildcard, or one the parser could not read --- binds
-/// nothing, and so does a name that is not there: a body cannot refer to it.
-pub(crate) fn bindings(pat: &Pat) -> Vec<Name> {
-    match pat {
-        Pat::Bind(name) if !name.is_missing() => vec![name.clone()],
-        Pat::Bind(_) | Pat::Wildcard | Pat::Missing => Vec::new(),
+            None
+        },
+        PatSyntax::ParenPat(paren) => paren.pat().ok().and_then(|pat| name(&pat)),
+        PatSyntax::LiteralPat(_) | PatSyntax::WildcardPat(_) | PatSyntax::BogusPat(_) => None,
     }
 }

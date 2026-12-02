@@ -337,7 +337,18 @@ impl<'w, 'a> Resolver<'w, 'a> {
                         .map(|ty| (None, ty))
                         .collect()
                 },
-                EntityData::Adt(_) | EntityData::Use(_) => Vec::new(),
+                EntityData::Adt(data) => {
+                    data.fields
+                        .iter()
+                        .chain(
+                            data.constructors
+                                .iter()
+                                .flat_map(|constructor| constructor.fields.iter()),
+                        )
+                        .map(|field| (None, &field.ty))
+                        .collect()
+                },
+                EntityData::Use(_) => Vec::new(),
             };
 
             for (place, ty) in types {

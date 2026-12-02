@@ -131,6 +131,17 @@ pub enum Expr {
         /// An `if` without one selects no value: its arms are `Unit`, and so it is.
         otherwise: Option<ExprId>,
     },
+    /// A choice between the arms a value is matched against: the value, and the arms in the
+    /// order they are written.
+    ///
+    /// The arms are tried in order, and the value is evaluated once. What the patterns of the
+    /// arms bind is visible in the body of an arm and nowhere else.
+    Match {
+        /// The value the patterns are matched against.
+        scrutinee: ExprId,
+        /// The arms, in the order they are written.
+        arms: Vec<MatchArm>,
+    },
 }
 
 /// One `elif` arm of an [`Expr::If`]: its own condition and the expression it selects.
@@ -139,6 +150,15 @@ pub struct IfArm {
     /// The condition, which is a `Bool`.
     pub cond: ExprId,
     /// The expression selected when the condition holds.
+    pub body: ExprId,
+}
+
+/// One arm of an [`Expr::Match`]: the pattern, and the expression it selects.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MatchArm {
+    /// The pattern the scrutinee is matched against.
+    pub pat: PatId,
+    /// The expression selected when the pattern matches.
     pub body: ExprId,
 }
 
@@ -244,6 +264,44 @@ pub enum Pat {
     Wildcard,
     /// A name the pattern binds.
     Bind(Name),
+    /// A literal the value is compared with: `0`, `"text"`, `true`.
+    Literal(Literal),
+    /// A path: a nullary constructor or a nullary type pattern.
+    ///
+    /// What the path denotes is decided by what it names: a constructor of a data type, or the
+    /// type pattern of a data type whose single constructor is private. A path of one lowercase
+    /// name is a binding, and it is a [`Pat::Bind`] rather than a pattern of this shape.
+    Path(PathId),
+    /// A constructor pattern, or a type pattern written as a call.
+    Constructor {
+        /// The path naming the constructor or the type.
+        path: PathId,
+        /// The arguments, positional or named, in the order they are written.
+        args: Vec<PatArg>,
+    },
+}
+
+/// One argument of a [`Pat::Constructor`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PatArg {
+    /// A pattern of a field the constructor declares by position.
+    Positional(PatId),
+    /// A pattern of a field the constructor declares by this name.
+    Named {
+        /// The label the argument names.
+        name: Name,
+        /// The pattern matched against the field.
+        pat: PatId,
+    },
+}
+
+impl PatArg {
+    /// The pattern of the argument.
+    pub fn pat(&self) -> PatId {
+        match self {
+            Self::Positional(pat) | Self::Named { pat, .. } => *pat,
+        }
+    }
 }
 
 /// A literal.
@@ -498,12 +556,35 @@ impl BodyBuilder {
     /// Panics if `body` or a node it reaches is not an expression of this builder: the
     /// analysis walks a body its lowering built, where every field holds a node of the body.
     pub fn captures(&self, body: ExprId, params: &[PatId]) -> Vec<PatId> {
-        let mut bound: FxHashSet<PatId> = params.iter().copied().collect();
+        let mut bound: FxHashSet<PatId> = FxHashSet::default();
         let mut captures = Vec::new();
+
+        for param in params {
+            self.bind_pattern(*param, &mut bound);
+        }
 
         self.free_variables(body, &mut bound, &mut captures);
 
         captures
+    }
+
+    /// Adds the patterns a pattern binds to the bindings in scope.
+    ///
+    /// A pattern binds the names at its leaves: a binding is one, and the arguments of a
+    /// constructor pattern are where the bindings of a destructuring pattern are written.
+    fn bind_pattern(&self, pat: PatId, bound: &mut FxHashSet<PatId>) {
+        match &self.pats[pat] {
+            Pat::Bind(_) => {
+                bound.insert(pat);
+            },
+            Pat::Constructor { args, .. } => {
+                for arg in args {
+                    self.bind_pattern(arg.pat(), bound);
+                }
+            },
+            // A wildcard, a literal, a path, and a pattern that is missing bind nothing.
+            Pat::Missing | Pat::Wildcard | Pat::Literal(_) | Pat::Path(_) => {},
+        }
     }
 
     /// Collects the bindings of `expr` that `bound` does not hold, and the bindings nested
@@ -543,7 +624,7 @@ impl BodyBuilder {
             Expr::Unary { operand, .. } => self.free_variables(*operand, bound, captures),
             Expr::Let { pat, expr, body } => {
                 self.free_variables(*expr, bound, captures);
-                bound.insert(*pat);
+                self.bind_pattern(*pat, bound);
                 self.free_variables(*body, bound, captures);
             },
             Expr::If {
@@ -582,6 +663,17 @@ impl BodyBuilder {
             // nothing of it is free in the body that holds the `local`. The expression after the
             // `in` is read the way the body of a `let` is.
             Expr::Local { body, .. } => self.free_variables(*body, bound, captures),
+            Expr::Match { scrutinee, arms } => {
+                self.free_variables(*scrutinee, bound, captures);
+
+                for arm in arms {
+                    // What an arm binds is visible in the arm and nowhere else: the next arm
+                    // is matched against the value with the bindings it had before.
+                    let mut arm_bound = bound.clone();
+                    self.bind_pattern(arm.pat, &mut arm_bound);
+                    self.free_variables(arm.body, &mut arm_bound, captures);
+                }
+            },
         }
     }
 

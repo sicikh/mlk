@@ -209,6 +209,11 @@ spec_tests! {
     // repeated constructor name, an own field that repeats a header label, a positional field
     // where a name belongs, and a constructor whose name is not cased.
     broken_data: "invalid/data.mlk",
+
+    // A match: the value, the arms in the order they are written, and what each pattern binds
+    // for the body of its arm. The patterns are literals, wildcards, bindings, and constructor
+    // patterns, written positionally or by the name of a field.
+    match_expr: "valid/match.mlk",
 }
 
 /// A fixture without a test is a snapshot nobody looks at.

@@ -1,0 +1,194 @@
+---
+source: crates/mlkc-lower/tests/spec_test.rs
+expression: snapshot
+---
+## Input
+
+```mlk
+// A match: the value, the arms tried in order, and what each pattern binds. The patterns are
+// literals, wildcards, bindings, and constructor patterns, written positionally or by the name
+// of a field; an arm binds its names for the body of the arm only.
+
+pub data Option[a] = None | Some(a)
+
+pub data Shape = Rect(width: Int, height: Int) | Circle(radius: Int)
+
+fun unwrapped(value: Option[Int]): Int =
+    match value with
+    | None => 0
+    | Some(x) => x
+    end
+
+fun described(value: Shape): String =
+    match value with
+    | Rect(width = 0, height = _) => "flat"
+    | Rect(width, height) => "rect"
+    | Circle(radius) => "circle"
+    end
+
+fun zero-or-more(value: Int): Int =
+    match value with
+    | 0 => 0
+    | _ => value
+    end
+
+fun text(value: String): String =
+    match value with
+    | "a" => "first"
+    | _ => value
+    end
+
+```
+
+## Item Tree
+
+```
+MODULE #0 project::match
+
+ITEM TREE
+  data Option  @2.0
+    visibility: public
+    constructor: None
+    constructor: Some
+    field #0: a -> unresolved
+  data Shape  @2.1
+    visibility: public
+    constructor: Rect
+    field width: Int -> use Int
+    field height: Int -> use Int
+    constructor: Circle
+    field radius: Int -> use Int
+  fun unwrapped  @2.2
+    visibility: private
+    param: Option[Int -> use Int] -> data Option
+    ret: Int -> use Int
+  fun described  @2.3
+    visibility: private
+    param: Shape -> data Shape
+    ret: String -> use String
+  fun zero-or-more  @2.4
+    visibility: private
+    param: Int -> use Int
+    ret: Int -> use Int
+  fun text  @2.5
+    visibility: private
+    param: String -> use String
+    ret: String -> use String
+  use Int  prelude
+    path: std::prelude::Int
+    visibility: private
+  use Unit  prelude
+    path: std::prelude::Unit
+    visibility: private
+  use String  prelude
+    path: std::prelude::String
+    visibility: private
+  use Bool  prelude
+    path: std::prelude::Bool
+    visibility: private
+  use print-int  prelude
+    path: std::prelude::print-int
+    visibility: private
+  use print-bool  prelude
+    path: std::prelude::print-bool
+    visibility: private
+```
+
+## Bodies
+
+```
+BODY fun unwrapped in module #0
+
+root expr#3
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  literal 0
+  expr#2  path path#3
+  expr#3  match expr#0 with | pat#1 => expr#1 | pat#3 => expr#2
+pats
+  pat#0  bind value
+  pat#1  path path#1
+  pat#2  bind x
+  pat#3  constructor path#2 (pat#2)
+paths
+  path#0  value -> binding pat#0
+  path#1  None -> unresolved
+  path#2  Some -> unresolved
+  path#3  x -> binding pat#2
+```
+
+```
+BODY fun described in module #0
+
+root expr#4
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  literal "flat"
+  expr#2  literal "rect"
+  expr#3  literal "circle"
+  expr#4  match expr#0 with | pat#3 => expr#1 | pat#6 => expr#2 | pat#8 => expr#3
+pats
+  pat#0  bind value
+  pat#1  literal 0
+  pat#2  _
+  pat#3  constructor path#1 (width = pat#1, height = pat#2)
+  pat#4  bind width
+  pat#5  bind height
+  pat#6  constructor path#1 (pat#4, pat#5)
+  pat#7  bind radius
+  pat#8  constructor path#2 (pat#7)
+paths
+  path#0  value -> binding pat#0
+  path#1  Rect -> unresolved
+  path#2  Circle -> unresolved
+```
+
+```
+BODY fun zero-or-more in module #0
+
+root expr#3
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  literal 0
+  expr#2  path path#0
+  expr#3  match expr#0 with | pat#1 => expr#1 | pat#2 => expr#2
+pats
+  pat#0  bind value
+  pat#1  literal 0
+  pat#2  _
+paths
+  path#0  value -> binding pat#0
+```
+
+```
+BODY fun text in module #0
+
+root expr#3
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  literal "first"
+  expr#2  path path#0
+  expr#3  match expr#0 with | pat#1 => expr#1 | pat#2 => expr#2
+pats
+  pat#0  bind value
+  pat#1  literal "a"
+  pat#2  _
+paths
+  path#0  value -> binding pat#0
+```
+
+## Lowering Diagnostics
+
+No diagnostics.
+
+## Parse Diagnostics
+
+No diagnostics.

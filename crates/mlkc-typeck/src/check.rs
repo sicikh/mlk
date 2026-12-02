@@ -197,6 +197,14 @@ impl Checker<'_> {
             } => self.if_expr(cond, then_, &arms, otherwise),
             Expr::Lambda { params, body, .. } => self.lambda(&params, body),
             Expr::Local { items, body } => self.local_expr(expr, &items, body),
+            // A match is a choice between blocks: what its patterns cover is the usefulness
+            // analysis of [ADR-0035], which the check does not hold yet.
+            //
+            // [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+            Expr::Match { .. } => {
+                self.report(TypeError::MatchNotChecked, expr);
+                InferTy::Error
+            },
         };
 
         self.record_expr(expr, ty.clone());
@@ -833,6 +841,14 @@ impl Checker<'_> {
             Pat::Bind(_) => {
                 self.record_pat(pat, scheme.ty.clone());
                 self.bindings.insert(pat, scheme.clone());
+            },
+            // A literal and a constructor pattern are refutable, and what they cover is read
+            // by the usefulness analysis of [ADR-0035], which the check does not hold yet.
+            //
+            // [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+            Pat::Literal(_) | Pat::Path(_) | Pat::Constructor { .. } => {
+                self.report_at(TypeError::PatternNotChecked, TypePlace::Pat(pat));
+                self.record_pat(pat, InferTy::Error);
             },
         }
     }

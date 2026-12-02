@@ -1,0 +1,32 @@
+// A match: the value, the arms tried in order, and what each pattern binds. The patterns are
+// literals, wildcards, bindings, and constructor patterns, written positionally or by the name
+// of a field; an arm binds its names for the body of the arm only.
+
+pub data Option[a] = None | Some(a)
+
+pub data Shape = Rect(width: Int, height: Int) | Circle(radius: Int)
+
+fun unwrapped(value: Option[Int]): Int =
+    match value with
+    | None => 0
+    | Some(x) => x
+    end
+
+fun described(value: Shape): String =
+    match value with
+    | Rect(width = 0, height = _) => "flat"
+    | Rect(width, height) => "rect"
+    | Circle(radius) => "circle"
+    end
+
+fun zero-or-more(value: Int): Int =
+    match value with
+    | 0 => 0
+    | _ => value
+    end
+
+fun text(value: String): String =
+    match value with
+    | "a" => "first"
+    | _ => value
+    end

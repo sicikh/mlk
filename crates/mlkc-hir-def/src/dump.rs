@@ -23,7 +23,7 @@
 use std::fmt::{self, Write as _};
 
 use crate::{
-    body::{Body, Expr, ExprId, Literal, Pat, PatId},
+    body::{Body, Expr, ExprId, Literal, Pat, PatArg, PatId},
     def_map::{ModuleScope, PerNs, ProjectDefMap},
     id::{BodyEntityLoc, EntityLoc, ItemLoc, LocalConstId, LocalFunctionId, ModuleId},
     item_data::{Attributes, EntityData, FieldData, ModuleAttributes, Signature, Visibility},
@@ -626,6 +626,14 @@ fn expr_node(body: &Body, module: ModuleId, id: ExprId) -> Node {
                 children.push(expr_node(body, module, *otherwise));
             }
         },
+        Expr::Match { scrutinee, arms } => {
+            children.push(expr_node(body, module, *scrutinee));
+
+            for arm in arms {
+                children.push(pat_node(body, arm.pat));
+                children.push(expr_node(body, module, arm.body));
+            }
+        },
     }
 
     let mut node = Node::marked(
@@ -1076,6 +1084,15 @@ fn expr_text(expr: &Expr, module: ModuleId) -> String {
 
             text
         },
+        Expr::Match { scrutinee, arms } => {
+            let mut text = format!("match {} with", expr_ref(*scrutinee));
+
+            for arm in arms {
+                let _ = write!(text, " | {} => {}", pat_ref(arm.pat), expr_ref(arm.body));
+            }
+
+            text
+        },
     }
 }
 
@@ -1085,6 +1102,26 @@ fn pat_text(pat: &Pat) -> String {
         Pat::Missing => "missing".to_owned(),
         Pat::Wildcard => "_".to_owned(),
         Pat::Bind(name) => format!("bind {name:?}"),
+        Pat::Literal(Literal::Int(value)) => format!("literal {value}"),
+        Pat::Literal(Literal::Bool(value)) => format!("literal {value}"),
+        Pat::Literal(Literal::Str(value)) => {
+            let value: &str = value;
+            format!("literal {value:?}")
+        },
+        Pat::Path(path) => format!("path {}", path_ref(*path)),
+        Pat::Constructor { path, args } => {
+            let args: Vec<String> = args
+                .iter()
+                .map(|arg| {
+                    match arg {
+                        PatArg::Positional(pat) => pat_ref(*pat),
+                        PatArg::Named { name, pat } => format!("{name:?} = {}", pat_ref(*pat)),
+                    }
+                })
+                .collect();
+
+            format!("constructor {} ({})", path_ref(*path), args.join(", "))
+        },
     }
 }
 

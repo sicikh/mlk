@@ -58,7 +58,7 @@ params
 exprs
   expr#0  literal 1
 pats
-  pat#0  missing
+  pat#0  literal 1
 ```
 
 ```

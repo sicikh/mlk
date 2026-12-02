@@ -1,6 +1,6 @@
 //! What a declaration says about a function: its parameters, and the type of its result.
 
-use mlkc_hir_def::{Name, ParamData, Pat, Signature, TypeRef, Visibility};
+use mlkc_hir_def::{Name, ParamData, Signature, TypeRef, Visibility};
 use mlkc_rowan::AstNode;
 use mlkc_syntax::{AnyParameter, Attribute, AttributeList, FunDecl, Parameter, SyntaxToken};
 use mlkc_vfs::FileId;
@@ -101,18 +101,6 @@ fn parameter_of(
     });
 
     ParamData { ty }
-}
-
-/// The pattern a parameter is written as, or a pattern that is not there.
-///
-/// A parameter is a pattern rather than a name: a function that ignores an argument writes
-/// the wildcard where a function that uses it writes a name, and a parameter the parser could
-/// not read is a pattern that is missing rather than a name that is.
-pub(crate) fn pattern(parameter: &Option<Parameter>) -> Pat {
-    match parameter {
-        Some(parameter) => pat::at(parameter.pat().ok()),
-        None => Pat::Missing,
-    }
 }
 
 /// The name a parameter binds, if it binds one.

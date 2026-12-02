@@ -125,6 +125,19 @@ pub enum TypeError {
         /// Which parameter is not written, or `None` for the result.
         parameter: Option<usize>,
     },
+    /// A `match` is written, and the check does not read one yet.
+    ///
+    /// The HIR holds the value, the patterns, and the arms of a match; what a pattern means
+    /// against the type of the value, and which values the arms cover, is the usefulness
+    /// analysis of [ADR-0035], which the check does not hold yet.
+    ///
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+    MatchNotChecked,
+    /// A pattern is written that the check does not read yet: a literal, or a constructor.
+    ///
+    /// A binding and a wildcard are what the check binds today; a pattern that compares a value
+    /// or destructures one is a later stage.
+    PatternNotChecked,
 }
 
 impl TypeError {
@@ -204,6 +217,8 @@ impl TypeError {
                  the type of its result",
                 )
             },
+            Self::MatchNotChecked => "the check does not read a `match` yet".to_owned(),
+            Self::PatternNotChecked => "the check does not read this pattern yet".to_owned(),
         }
     }
 
@@ -251,7 +266,10 @@ impl TypeError {
             Self::LocalFunctionMissingType {
                 parameter: None, ..
             } => "the type of this result is not written".to_owned(),
-            Self::Unresolved { .. } | Self::MissingSignature => String::new(),
+            Self::Unresolved { .. }
+            | Self::MissingSignature
+            | Self::MatchNotChecked
+            | Self::PatternNotChecked => String::new(),
         }
     }
 
@@ -325,6 +343,8 @@ impl DiagKind for TypeError {
             Self::IntOutOfRange { .. } => "13",
             Self::NoEquality { .. } => "14",
             Self::LocalFunctionMissingType { .. } => "15",
+            Self::MatchNotChecked => "16",
+            Self::PatternNotChecked => "17",
         }
     }
 }

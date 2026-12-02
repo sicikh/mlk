@@ -7,18 +7,19 @@
 
 use mlkc_hir_def::{
     Attributes, BinaryOp, BodyBuilder, BodySourceMap, Expr, ExprId, IfArm, ItemKind, ItemTree,
-    LambdaParam, Literal, LocalDefId, LocalFunctionData, Name, Namespace, Pat, PatId, PathAnchor,
-    PathData, UnaryOp,
+    LambdaParam, Literal, LocalDefId, LocalFunctionData, MatchArm, Name, Namespace, Pat, PatArg,
+    PatId, PathAnchor, PathData, UnaryOp,
 };
 use mlkc_intern::Interned;
-use mlkc_rowan::AstNode;
+use mlkc_rowan::{AstNode, AstSeparatedList};
 use mlkc_span::Span;
 use mlkc_syntax::{
     AnyParameter, BinExpr, CallExpr, Expr as ExprSyntax, FieldExpr, FunDecl, IfArm as IfArmSyntax,
     IfExpr as IfExprSyntax, LambdaExpr as LambdaExprSyntax, LetExpr, Literal as LiteralSyntax,
-    LocalExpr as LocalExprSyntax, ModuleItem, Pat as PatSyntax, Path as PathSyntax, PathExpr,
-    PipeExpr, PlaceholderExpr, SyntaxKind, SyntaxNode, SyntaxToken, TextRange, TextSize, UfcsCall,
-    UnaryExpr, inner_string_text,
+    LocalExpr as LocalExprSyntax, MatchArm as MatchArmSyntax, MatchExpr as MatchExprSyntax,
+    ModuleItem, Pat as PatSyntax, Path as PathSyntax, PathExpr, PatternArgument, PipeExpr,
+    PlaceholderExpr, SyntaxKind, SyntaxNode, SyntaxToken, TextRange, TextSize, UfcsCall, UnaryExpr,
+    inner_string_text,
 };
 use mlkc_vfs::FileId;
 
@@ -115,20 +116,13 @@ impl BodyLowering<'_> {
     /// could not read --- binds nothing, and the argument is not reachable from the body.
     fn parameters(&mut self, decl: &FunDecl) {
         for parameter in decl::parameters(decl) {
-            let lowered = decl::pattern(&parameter);
-            let names = pat::bindings(&lowered);
-            let pat = self.builder.alloc_pat(lowered);
-
-            if let Some(pattern) = parameter.as_ref().and_then(|it| it.pat().ok()) {
-                self.source_map
-                    .set_pat(pat, pattern.syntax().text_trimmed_range());
-            }
+            let (pat, names) = self.pattern(parameter.as_ref().and_then(|it| it.pat().ok()));
 
             self.builder.push_param(pat);
             self.names.extend(
                 names
                     .into_iter()
-                    .map(|name| (name, PathAnchor::Binding(pat))),
+                    .map(|(name, bound)| (name, PathAnchor::Binding(bound))),
             );
         }
     }
@@ -152,8 +146,7 @@ impl BodyLowering<'_> {
             ExprSyntax::LetExpr(let_expr) => self.let_expr(let_expr),
             ExprSyntax::LambdaExpr(lambda) => self.lambda_expr(lambda),
             ExprSyntax::LocalExpr(local) => self.local_expr(local),
-            // A match is an expression of the body, and the HIR learns one in a later stage.
-            ExprSyntax::MatchExpr(_) => self.missing(),
+            ExprSyntax::MatchExpr(match_expr) => self.match_expr(match_expr),
             // A parenthesized expression is the expression it holds: how the source is
             // grouped is the parser's business, and what it hands over is a tree already.
             ExprSyntax::ParenExpr(paren) => self.optional(paren.expr().ok()),
@@ -220,6 +213,24 @@ impl BodyLowering<'_> {
     /// no binding of it, no name of the module, and no project the module may name is a name
     /// nothing denotes ([`BodyLowering::report_unresolved`]).
     fn path_data(&mut self, path: &PathSyntax) -> PathData {
+        let data = self.anchored_path(path);
+
+        if let Some(name) = data.root.name()
+            && matches!(data.anchor, PathAnchor::Unresolved)
+        {
+            self.report_unresolved(path, name);
+        }
+
+        data
+    }
+
+    /// The path of a path written in the body, anchored to what the body can tell of it.
+    ///
+    /// The anchor is the root of the path: a binding of the body, a name of the module, or the
+    /// project. A path whose root nothing denotes is left unresolved, and whether that is
+    /// a mistake is what the caller decides: an expression reports it, and a constructor path
+    /// leaves it for the stage that holds the names of the module.
+    fn anchored_path(&mut self, path: &PathSyntax) -> PathData {
         let mut data = path::data(path, self.file(), &mut self.diagnostics);
 
         // What the root of the path denotes is already decided when it is the project, and a
@@ -237,10 +248,6 @@ impl BodyLowering<'_> {
             _ => self.tree.scope().anchor(name, Namespace::Module),
         };
         data.anchor = anchor;
-
-        if matches!(data.anchor, PathAnchor::Unresolved) {
-            self.report_unresolved(path, name);
-        }
 
         data
     }
@@ -535,6 +542,39 @@ impl BodyLowering<'_> {
         })
     }
 
+    /// Lowers a `match`: the value, and the arms in the order they are written.
+    ///
+    /// The value is lowered before the patterns: what an arm binds is visible in the body of
+    /// that arm and nowhere else, so the names are added for the body of the arm and taken back
+    /// after it. The patterns themselves are lowered before the names they bind are in scope,
+    /// which is what a binding is not one of itself.
+    fn match_expr(&mut self, match_expr: &MatchExprSyntax) -> ExprId {
+        let scrutinee = self.optional(match_expr.scrutinee().ok());
+        let mut arms = Vec::new();
+
+        for arm in match_expr
+            .arms()
+            .syntax()
+            .children()
+            .filter_map(MatchArmSyntax::cast)
+        {
+            let (pat, names) = self.pattern(arm.pat().ok());
+
+            let mark = self.names.len();
+            self.names.extend(
+                names
+                    .into_iter()
+                    .map(|(name, bound)| (name, PathAnchor::Binding(bound))),
+            );
+            let body = self.optional(arm.body().ok());
+            self.names.truncate(mark);
+
+            arms.push(MatchArm { pat, body });
+        }
+
+        self.builder.alloc_expr(Expr::Match { scrutinee, arms })
+    }
+
     /// Lowers a `let`: the pattern it binds, the expression it is bound to, and the body the
     /// binding is visible in.
     fn let_expr(&mut self, let_expr: &LetExpr) -> ExprId {
@@ -548,7 +588,7 @@ impl BodyLowering<'_> {
         self.names.extend(
             names
                 .into_iter()
-                .map(|name| (name, PathAnchor::Binding(pat))),
+                .map(|(name, bound)| (name, PathAnchor::Binding(bound))),
         );
         let body = self.optional(let_expr.body().ok());
         self.names.truncate(mark);
@@ -592,7 +632,7 @@ impl BodyLowering<'_> {
             bound.extend(
                 names
                     .into_iter()
-                    .map(|name| (name, PathAnchor::Binding(pat))),
+                    .map(|(name, bound)| (name, PathAnchor::Binding(bound))),
             );
         }
 
@@ -677,7 +717,7 @@ impl BodyLowering<'_> {
                 bound.extend(
                     names
                         .into_iter()
-                        .map(|name| (name, PathAnchor::Binding(pat))),
+                        .map(|(name, bound)| (name, PathAnchor::Binding(bound))),
                 );
             }
 
@@ -771,14 +811,21 @@ impl BodyLowering<'_> {
     }
 
     /// Lowers a pattern, and reads the names it binds.
-    fn pattern(&mut self, pat: Option<PatSyntax>) -> (PatId, Vec<Name>) {
+    /// Lowers a pattern into the body, and returns the names it binds with the nodes that bind
+    /// them.
+    ///
+    /// A pattern is lowered before the expression it is matched against, and the names it binds
+    /// are added to the body only for the expression they are visible in. A constructor pattern
+    /// is a path and the patterns of its arguments; the paths of one are anchored the way a path
+    /// of an expression is, and a binding is a node of its own, so a name of a destructuring
+    /// pattern points at the leaf that binds it.
+    fn pattern(&mut self, pat: Option<PatSyntax>) -> (PatId, Vec<(Name, PatId)>) {
         let Some(pat) = pat else {
             return (self.builder.alloc_pat(Pat::Missing), Vec::new());
         };
 
-        let lowered = pat::pat(&pat);
-        let names = pat::bindings(&lowered);
-        let id = self.builder.alloc_pat(lowered);
+        let mut names = Vec::new();
+        let id = self.pattern_node(&pat, &mut names);
 
         self.source_map
             .set_pat(id, pat.syntax().text_trimmed_range());
@@ -786,16 +833,106 @@ impl BodyLowering<'_> {
         (id, names)
     }
 
-    /// Lowers a literal.
-    fn literal(&mut self, literal: &LiteralSyntax) -> ExprId {
-        let expr = match literal {
-            LiteralSyntax::IntLiteral(int) => {
-                let Some(token) = int.value_token().ok() else {
-                    return self.missing();
+    /// Lowers one node of a pattern, collecting the bindings it makes.
+    fn pattern_node(&mut self, pat: &PatSyntax, names: &mut Vec<(Name, PatId)>) -> PatId {
+        let lowered = match pat {
+            PatSyntax::WildcardPat(_) => Pat::Wildcard,
+            // A pattern the parser could not read binds nothing, which is what a missing
+            // pattern means; a reader of the HIR does not have to care how it broke.
+            PatSyntax::BogusPat(_) => Pat::Missing,
+            PatSyntax::PathPat(path) => {
+                let Ok(path) = path.path() else {
+                    return self.builder.alloc_pat(Pat::Missing);
                 };
 
+                if let Some(name) = pat::binding_name(&path) {
+                    let id = self.builder.alloc_pat(Pat::Bind(name.clone()));
+                    names.push((name, id));
+
+                    return id;
+                }
+
+                Pat::Path(self.pattern_path(&path))
+            },
+            PatSyntax::ConstructorPat(constructor) => {
+                let Some(path) = constructor.path().ok() else {
+                    return self.builder.alloc_pat(Pat::Missing);
+                };
+                let path = self.pattern_path(&path);
+
+                let args = constructor
+                    .arguments()
+                    .iter()
+                    .filter_map(|argument| argument.ok())
+                    .map(|argument| {
+                        match argument {
+                            PatternArgument::NamedPatternArgument(named) => {
+                                let name = name(named.name());
+                                let pat = match named.pat().ok() {
+                                    Some(pat) => self.pattern_node(&pat, names),
+                                    None => self.builder.alloc_pat(Pat::Missing),
+                                };
+
+                                PatArg::Named { name, pat }
+                            },
+                            PatternArgument::Pat(pat) => {
+                                PatArg::Positional(self.pattern_node(&pat, names))
+                            },
+                        }
+                    })
+                    .collect();
+
+                Pat::Constructor { path, args }
+            },
+            PatSyntax::LiteralPat(literal) => {
+                let Some(literal) = literal.literal().ok() else {
+                    return self.builder.alloc_pat(Pat::Missing);
+                };
+
+                match self.literal_value(&literal) {
+                    Some(value) => Pat::Literal(value),
+                    None => Pat::Missing,
+                }
+            },
+            // A pattern in parentheses is the pattern it holds.
+            PatSyntax::ParenPat(paren) => {
+                match paren.pat().ok() {
+                    Some(inner) => return self.pattern_node(&inner, names),
+                    None => return self.builder.alloc_pat(Pat::Missing),
+                }
+            },
+        };
+
+        self.builder.alloc_pat(lowered)
+    }
+
+    /// The path of a pattern, anchored to what the body can tell of it.
+    ///
+    /// A constructor path is a path of a value, and a path the body cannot anchor is left for
+    /// the stage that holds the names of the module: a name that is no binding of the body is
+    /// not reported here, because a constructor of a data type is not a module item yet.
+    fn pattern_path(&mut self, path: &PathSyntax) -> mlkc_hir_def::PathId {
+        let data = self.anchored_path(path);
+
+        self.builder.intern_path(data)
+    }
+
+    /// Lowers a literal.
+    fn literal(&mut self, literal: &LiteralSyntax) -> ExprId {
+        match self.literal_value(literal) {
+            Some(value) => self.builder.alloc_expr(Expr::Literal(value)),
+            None => self.missing(),
+        }
+    }
+
+    /// The value a literal is written as.
+    fn literal_value(&mut self, literal: &LiteralSyntax) -> Option<Literal> {
+        let expr = match literal {
+            LiteralSyntax::IntLiteral(int) => {
+                let token = int.value_token().ok()?;
+
                 match token.text_trimmed().parse::<i64>() {
-                    Ok(value) => Expr::Literal(Literal::Int(value)),
+                    Ok(value) => Literal::Int(value),
                     // The HIR holds an integer literal as a 64-bit value, and the module
                     // wrote one that does not fit: the value is not there, and the parse says
                     // the literal was.
@@ -806,35 +943,30 @@ impl BodyLowering<'_> {
                         let diagnostic = LoweringDiag::new(error, span(self.file(), int.syntax()));
                         self.diagnostics.push(diagnostic);
 
-                        return self.missing();
+                        return None;
                     },
                 }
             },
             LiteralSyntax::StringLiteral(string) => {
-                let Some(token) = string.value_token().ok() else {
-                    return self.missing();
-                };
-
+                let token = string.value_token().ok()?;
                 let value = self.string_value(&token);
 
-                Expr::Literal(Literal::Str(Interned::new_str(&value)))
+                Literal::Str(Interned::new_str(&value))
             },
             LiteralSyntax::BoolLiteral(boolean) => {
                 let value = match boolean.value().map(|token| token.kind()) {
                     Ok(SyntaxKind::TRUE_KW) => true,
                     Ok(SyntaxKind::FALSE_KW) => false,
                     // A truth value is built around the word it is written with, so a tree
-                    // without one is not a tree the parser makes: a reader of the HIR is handed
-                    // an expression that is not there rather than a value the source does not
-                    // have.
-                    _ => return self.missing(),
+                    // without one is not a tree the parser makes.
+                    _ => return None,
                 };
 
-                Expr::Literal(Literal::Bool(value))
+                Literal::Bool(value)
             },
         };
 
-        self.builder.alloc_expr(expr)
+        Some(expr)
     }
 
     /// What a name in the body denotes: a binding or a function the body declares if it has one,

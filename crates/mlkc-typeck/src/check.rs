@@ -19,9 +19,9 @@
 use mlkc_hir_def::{
     AdtLoc, BinaryOp, Body, BodyEntityLoc, BodyLoc, ClassLoc, ConstructorLoc, DictionaryEntryData,
     EntityLoc, Expr, ExprId, IfArm, ImplLoc, ItemKind, ItemLoc, ItemLocLike, ItemTree, LambdaParam,
-    Literal, LocalDefId, LocalFunctionId, MatchArm, Name, Namespace, Pat, PatArg, PatId,
-    PathAnchor, PathData, PathId, PatternMember, Resolution, SelectorLoc, TypeRef, TypeVarId,
-    UnaryOp, ValueMember,
+    Literal, LocalDefId, LocalFunctionId, LocalImplId, LocalMemberId, MatchArm, Name, Namespace,
+    Pat, PatArg, PatId, PathAnchor, PathData, PathId, PatternMember, Resolution, SelectorLoc,
+    TypeRef, TypeVarId, TypeVarOwner, UnaryOp, ValueMember,
 };
 use mlkc_hir_ty::{
     CheckDeps, CheckedBody, ClassApplication, ConstraintEquation, DataTypes, DictionaryMethod,
@@ -76,6 +76,9 @@ pub fn check_body(
         instantiations: FxHashMap::default(),
         evidence: FxIndexMap::default(),
         dictionary_methods: FxIndexMap::default(),
+        local_impls: Vec::new(),
+        local_impls_checked: FxIndexMap::default(),
+        local_assumptions: Vec::new(),
         class_members: class_members(deps, &info_owner, &givens),
         binder_names: binder_names(tree, &info_owner),
         givens,
@@ -217,6 +220,10 @@ enum EntryName {
     Binder(usize),
     /// An impl, which may be explicit.
     Implementation(EntityLoc<ImplLoc>),
+    /// An impl declared in a `local` block of the enclosing body ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    LocalImpl(LocalImplId),
 }
 
 /// What an entry names ([ADR-0037]).
@@ -227,6 +234,10 @@ enum EntrySource {
     Assumption(usize),
     /// An impl, which may be explicit.
     Implementation(EntityLoc<ImplLoc>),
+    /// An impl declared in a `local` block of the enclosing body ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    LocalImpl(LocalImplId),
 }
 
 impl DictionaryLists {
@@ -315,6 +326,24 @@ struct Checker<'a> {
     ///
     /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
     dictionary_methods: FxIndexMap<ExprId, PendingDictionaryMethod>,
+    /// The impls declared in the `local` blocks the check is inside, innermost last
+    /// ([ADR-0036]).
+    ///
+    /// The layer is lexical: an impl of a block is visible in the block's items and its `in`
+    /// expression, and popping the block leaves it behind.
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    local_impls: Vec<crate::goal::LocalImplApplication>,
+    /// What checking the impls of the body left, which the MIR lowering reads to build their
+    /// dictionaries ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    local_impls_checked: FxIndexMap<LocalImplId, mlkc_hir_ty::CheckedLocalImpl>,
+    /// The context of the local impl whose member is being checked, on top of the constraints
+    /// of the declaration ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    local_assumptions: Vec<ClassApplication>,
     /// The methods the enclosing class or impl declares, which a member body names directly.
     class_members: FxHashMap<Name, (mlkc_hir_def::MemberLoc, Ty)>,
     /// The names of the constraint binders of the enclosing declaration, in declaration order,
@@ -478,7 +507,8 @@ impl Checker<'_> {
             };
 
             let assumptions = self.assumptions();
-            let solver = crate::goal::Solver::new(self.deps, self.owner.module(), &assumptions);
+            let solver = crate::goal::Solver::new(self.deps, self.owner.module(), &assumptions)
+                .with_locals(&self.local_impls);
             let result = solver.solve(&rigid);
 
             match result {
@@ -501,7 +531,10 @@ impl Checker<'_> {
                         goal.expr,
                     );
                 },
-                crate::goal::GoalResult::Ambiguous(implementations) => {
+                crate::goal::GoalResult::Ambiguous {
+                    implementations,
+                    locals,
+                } => {
                     self.report(
                         TypeError::AmbiguousConstraint {
                             goal: rigid,
@@ -509,6 +542,7 @@ impl Checker<'_> {
                                 .into_iter()
                                 .map(|entity| entity.item)
                                 .collect(),
+                            locals,
                         },
                         goal.expr,
                     );
@@ -1057,7 +1091,11 @@ impl Checker<'_> {
             //
             // [ADR-0018]: ../../docs/adr/0018-values-as-words.md
             PathAnchor::Local(local) => {
-                if position == Position::Value {
+                // A local impl is a dictionary, not a value, and not a callee either: an entry
+                // names it ([ADR-0036]).
+                //
+                // [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+                if matches!(local, LocalDefId::Impl(_)) || position == Position::Value {
                     self.report(TypeError::NotAValue { name: path.name() }, expr);
 
                     InferTy::Error
@@ -1479,7 +1517,8 @@ impl Checker<'_> {
 
                     let goal = rigid;
                     let solver =
-                        crate::goal::Solver::new(self.deps, self.owner.module(), &assumptions);
+                        crate::goal::Solver::new(self.deps, self.owner.module(), &assumptions)
+                            .with_locals(&self.local_impls);
                     let result = solver.solve(&goal);
 
                     match &result {
@@ -1511,7 +1550,10 @@ impl Checker<'_> {
                         expr,
                     );
                 },
-                crate::goal::GoalResult::Ambiguous(implementations) => {
+                crate::goal::GoalResult::Ambiguous {
+                    implementations,
+                    locals,
+                } => {
                     self.report(
                         TypeError::AmbiguousConstraint {
                             goal,
@@ -1519,6 +1561,7 @@ impl Checker<'_> {
                                 .into_iter()
                                 .map(|entity| entity.item)
                                 .collect(),
+                            locals,
                         },
                         expr,
                     );
@@ -1799,6 +1842,10 @@ impl Checker<'_> {
             return Some(EntryName::Binder(binder));
         }
 
+        if let Some(local) = self.local_impls.iter().find(|local| &local.name == name) {
+            return Some(EntryName::LocalImpl(local.implementation));
+        }
+
         self.entry_implementation(name, expr)
             .map(EntryName::Implementation)
     }
@@ -1831,6 +1878,13 @@ impl Checker<'_> {
                 }
 
                 self.binder_match(list, entry, binder, goal)
+            },
+            EntryName::LocalImpl(implementation) => {
+                if !type_args.is_empty() {
+                    return None;
+                }
+
+                self.local_impl_match(list, entry, implementation, goal)
             },
             EntryName::Implementation(implementation) => {
                 self.implementation_match(
@@ -1938,6 +1992,48 @@ impl Checker<'_> {
             source: EntrySource::Assumption(binder),
             application,
             projection,
+            context: Vec::new(),
+            parameters: Vec::new(),
+            nested: None,
+        })
+    }
+
+    /// The match of an entry that names an impl declared in a `local` block ([ADR-0036]).
+    ///
+    /// The dictionary was built where the impl is declared, so the entry only matches the
+    /// goal against the head: the context is part of that value, not something the use builds.
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    fn local_impl_match(
+        &mut self,
+        list: usize,
+        entry: usize,
+        implementation: LocalImplId,
+        goal: &FlexibleGoal,
+    ) -> Option<EntryMatch> {
+        let local = self
+            .local_impls
+            .iter()
+            .find(|local| local.implementation == implementation)?
+            .clone();
+
+        if local.head.class() != &goal.class {
+            return None;
+        }
+
+        let args: Vec<Ty> = goal.args.iter().map(|arg| self.engine.zonk(arg)).collect();
+        crate::goal::match_arguments(
+            local.head.args(),
+            &args,
+            crate::goal::PatternOwner::Local(implementation),
+        )?;
+
+        Some(EntryMatch {
+            list,
+            entry,
+            source: EntrySource::LocalImpl(implementation),
+            application: ClassApplication::new(goal.class.clone(), args),
+            projection: None,
             context: Vec::new(),
             parameters: Vec::new(),
             nested: None,
@@ -2144,6 +2240,7 @@ impl Checker<'_> {
         let base_class = found.application.class().clone();
         let base = match found.source {
             EntrySource::Assumption(index) => Evidence::Assumption(index),
+            EntrySource::LocalImpl(implementation) => Evidence::LocalImpl(implementation),
             EntrySource::Implementation(implementation) => {
                 let shape = self
                     .deps
@@ -2229,7 +2326,10 @@ impl Checker<'_> {
 
                                     superclasses.push(Evidence::Error);
                                 },
-                                crate::goal::GoalResult::Ambiguous(implementations) => {
+                                crate::goal::GoalResult::Ambiguous {
+                                    implementations,
+                                    locals,
+                                } => {
                                     self.report(
                                         TypeError::AmbiguousConstraint {
                                             goal: goal.clone(),
@@ -2237,6 +2337,7 @@ impl Checker<'_> {
                                                 .into_iter()
                                                 .map(|entity| entity.item)
                                                 .collect(),
+                                            locals,
                                         },
                                         expr,
                                     );
@@ -2345,7 +2446,8 @@ impl Checker<'_> {
         }
 
         let assumptions = self.assumptions();
-        let solver = crate::goal::Solver::new(self.deps, self.owner.module(), &assumptions);
+        let solver = crate::goal::Solver::new(self.deps, self.owner.module(), &assumptions)
+            .with_locals(&self.local_impls);
 
         match solver.solve(goal) {
             crate::goal::GoalResult::Solved(evidence) => Some(evidence),
@@ -2361,7 +2463,10 @@ impl Checker<'_> {
 
                 None
             },
-            crate::goal::GoalResult::Ambiguous(implementations) => {
+            crate::goal::GoalResult::Ambiguous {
+                implementations,
+                locals,
+            } => {
                 self.report(
                     TypeError::AmbiguousConstraint {
                         goal: goal.clone(),
@@ -2369,6 +2474,7 @@ impl Checker<'_> {
                             .into_iter()
                             .map(|entity| entity.item)
                             .collect(),
+                        locals,
                     },
                     expr,
                 );
@@ -2613,23 +2719,28 @@ impl Checker<'_> {
 
     /// The constraints the enclosing function or impl binds, which discharge a goal by name.
     fn assumptions(&self) -> Vec<ClassApplication> {
-        let Some(types) = self.deps.types(self.owner.module()) else {
-            return Vec::new();
+        let mut assumptions = match self.deps.types(self.owner.module()) {
+            Some(types) => {
+                match &self.owner.item {
+                    BodyLoc::Function(loc) => {
+                        types
+                            .constraints(&EntityLoc {
+                                module: self.owner.module(),
+                                item: ItemLoc::Function(loc.clone()),
+                            })
+                            .map(<[_]>::to_vec)
+                            .unwrap_or_default()
+                    },
+                    BodyLoc::Const(_) => Vec::new(),
+                    BodyLoc::Member(member) => types.member_assumptions(member),
+                }
+            },
+            None => Vec::new(),
         };
 
-        match &self.owner.item {
-            BodyLoc::Function(loc) => {
-                types
-                    .constraints(&EntityLoc {
-                        module: self.owner.module(),
-                        item: ItemLoc::Function(loc.clone()),
-                    })
-                    .map(<[_]>::to_vec)
-                    .unwrap_or_default()
-            },
-            BodyLoc::Const(_) => Vec::new(),
-            BodyLoc::Member(member) => types.member_assumptions(member),
-        }
+        assumptions.extend(self.local_assumptions.iter().cloned());
+
+        assumptions
     }
 
     /// The type of the expression a call calls.
@@ -2875,15 +2986,51 @@ impl Checker<'_> {
     /// written after the caller is answered by the signature of it.
     fn local_expr(&mut self, expr: ExprId, items: &[LocalDefId], body: ExprId) -> InferTy {
         let mut declared = Vec::new();
+        let mut impls = Vec::new();
 
         for item in items {
-            // The language declares functions inside a body today; the check of another kind of
-            // entity of a body is not written.
-            let LocalDefId::Function(id) = item else {
+            match item {
+                LocalDefId::Function(id) => declared.push(self.local_function(expr, *id)),
+                LocalDefId::Impl(id) => impls.push(*id),
+                LocalDefId::Const(_) => {},
+            }
+        }
+
+        // The impls are checked first: a function of the same block may discharge a goal with
+        // one, and an impl's members may use the other impls of the block ([ADR-0036]). The
+        // context namespace is lexical and forbids shadowing: a name may not hide a binder or
+        // an impl of an enclosing scope, and two impls of one block may not share a name.
+        //
+        // [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+        let impls_mark = self.local_impls.len();
+        let names_mark = self.binder_names.len();
+        let mut seen: Vec<Name> = Vec::new();
+
+        for item in items {
+            let LocalDefId::Impl(id) = item else {
+                continue;
+            };
+            let name = self.body[*id].name.clone();
+            let shadows = self.binder_names.contains(&name)
+                || self
+                    .local_impls
+                    .iter()
+                    .any(|implementation| implementation.name == name)
+                || seen.contains(&name);
+
+            if shadows {
+                self.report(TypeError::LocalNameShadowed { name: name.clone() }, expr);
+            }
+
+            seen.push(name);
+        }
+
+        for id in impls {
+            let Some(checked) = self.local_impl(expr, id) else {
                 continue;
             };
 
-            declared.push(self.local_function(expr, *id));
+            self.local_impls_checked.insert(id, checked);
         }
 
         for function in &declared {
@@ -2910,7 +3057,346 @@ impl Checker<'_> {
             }
         }
 
-        self.infer(body)
+        let result = self.infer(body);
+
+        self.local_impls.truncate(impls_mark);
+        self.binder_names.truncate(names_mark);
+
+        result
+    }
+
+    /// Checks one impl declared in a `local` block, and records what a dictionary of it needs
+    /// ([ADR-0036], [ADR-0037]).
+    ///
+    /// The head names a class over the impl's own parameters; the context is discharged in the
+    /// scopes the block is inside, and the members are checked against the types the class
+    /// declares at the head. The impl becomes a layer of the scopes that follow it, and its
+    /// dictionary is built where it is declared.
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn local_impl(
+        &mut self,
+        place: ExprId,
+        id: LocalImplId,
+    ) -> Option<mlkc_hir_ty::CheckedLocalImpl> {
+        let data = self.body[id].clone();
+        let (parameters, parameter_kinds) = crate::signatures::parameters_of(
+            TypeVarOwner::Local(LocalDefId::Impl(id)),
+            &data.parameters,
+        );
+        let (head, mut errors) = self
+            .resolver
+            .class_application(&data.head, &parameter_kinds, &[]);
+
+        for error in errors.drain(..) {
+            self.report(error, place);
+        }
+
+        let head = head?;
+        let class = head.class().clone();
+        let class_shape = self
+            .deps
+            .types(class.module)
+            .and_then(|types| types.class(&class))
+            .cloned()?;
+
+        // A local impl of an associated-type class needs a head sealed to the body, which
+        // only a local data type gives ([ADR-0036]).
+        //
+        // [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+        if !class_shape.associates().is_empty() {
+            self.report(
+                TypeError::LocalImplOfAssociatedClass {
+                    implementation: data.name.clone(),
+                },
+                place,
+            );
+
+            return None;
+        }
+
+        let mut constraints = Vec::with_capacity(data.constraints.binders.len());
+
+        for binder in &data.constraints.binders {
+            let (application, mut errors) =
+                self.resolver
+                    .class_application(&binder.ty, &parameter_kinds, &[]);
+
+            for error in errors.drain(..) {
+                self.report(error, place);
+            }
+
+            if let Some(application) = application {
+                constraints.push(application);
+            }
+        }
+
+        let mut members = FxHashMap::default();
+        let mut provided: Vec<(LocalMemberId, Name)> = Vec::new();
+        let mut bodies = Vec::new();
+
+        for (index, member) in data.members.iter().enumerate() {
+            let member_id = LocalMemberId::new(id, index as u32);
+            let (member_params, member_kinds) = crate::signatures::parameters_of(
+                TypeVarOwner::LocalMember(member_id),
+                &member.parameters,
+            );
+            let _ = &member_params;
+            let mut params = Vec::with_capacity(member.signature.params.len());
+
+            for (index, param) in member.signature.params.iter().enumerate() {
+                let Some(ty) = param.ty.as_ref().filter(|ty| !matches!(ty, TypeRef::Infer)) else {
+                    self.report(
+                        TypeError::LocalMemberMissingType {
+                            implementation: data.name.clone(),
+                            member: member.name.clone(),
+                            parameter: Some(index),
+                        },
+                        place,
+                    );
+                    params.push(Ty::Error);
+
+                    continue;
+                };
+                let (resolved, mut errors) =
+                    self.resolver
+                        .type_of_member(ty, &parameter_kinds, &member_kinds);
+
+                for error in errors.drain(..) {
+                    self.report(error, place);
+                }
+
+                params.push(self.normalize_given(resolved));
+            }
+
+            let ret = match member.signature.ret.as_ref() {
+                Some(ty) if !matches!(ty, TypeRef::Infer) => {
+                    let (resolved, mut errors) =
+                        self.resolver
+                            .type_of_member(ty, &parameter_kinds, &member_kinds);
+
+                    for error in errors.drain(..) {
+                        self.report(error, place);
+                    }
+
+                    self.normalize_given(resolved)
+                },
+                _ => {
+                    self.report(
+                        TypeError::LocalMemberMissingType {
+                            implementation: data.name.clone(),
+                            member: member.name.clone(),
+                            parameter: None,
+                        },
+                        place,
+                    );
+
+                    Ty::Error
+                },
+            };
+            let found = Ty::function(params.clone(), ret.clone());
+            let member_type = class_shape
+                .methods()
+                .iter()
+                .find(|method| method.member().name == member.name);
+
+            let Some(method) = member_type else {
+                self.report(
+                    TypeError::LocalImplMemberNotInClass {
+                        implementation: data.name.clone(),
+                        member: member.name.clone(),
+                    },
+                    place,
+                );
+
+                continue;
+            };
+
+            let expected = method
+                .ty()
+                .substitute(class_shape.parameters(), head.args());
+            let expected = rename_member_params(&expected, method.member(), member_id);
+
+            if !found.is_error() && found != expected {
+                self.report(
+                    TypeError::LocalImplMemberTypeMismatch {
+                        implementation: data.name.clone(),
+                        member: member.name.clone(),
+                        expected: expected.clone(),
+                        found,
+                    },
+                    place,
+                );
+            }
+
+            let mut member_constraints = Vec::with_capacity(member.constraints.binders.len());
+
+            for binder in &member.constraints.binders {
+                let (application, mut errors) =
+                    self.resolver
+                        .class_application(&binder.ty, &parameter_kinds, &member_kinds);
+
+                for error in errors.drain(..) {
+                    self.report(error, place);
+                }
+
+                if let Some(application) = application {
+                    member_constraints.push(application);
+                }
+            }
+
+            members.insert(
+                member_id,
+                mlkc_hir_ty::CheckedLocalMember::new(
+                    method
+                        .ty()
+                        .substitute(class_shape.parameters(), head.args()),
+                    member_constraints,
+                ),
+            );
+            provided.push((member_id, member.name.clone()));
+            bodies.push((member_id, member.name.clone(), member.clone(), params, ret));
+        }
+
+        // A method the class requires is the methods its `required` formula names, and a method
+        // a local impl does not provide may still be one the class defaults.
+        for method in class_shape.methods() {
+            if provided
+                .iter()
+                .any(|(_, name)| name == &method.member().name)
+            {
+                continue;
+            }
+
+            if class_shape.is_required(method.member()) {
+                self.report(
+                    TypeError::LocalImplMissingMember {
+                        implementation: data.name.clone(),
+                        member: method.member().name.clone(),
+                    },
+                    place,
+                );
+            }
+        }
+
+        // The context is discharged in the scopes the block is inside, and the impl becomes a
+        // layer of the block before its own members are checked: a member may call a sibling
+        // through the dictionary ([ADR-0036], [ADR-0037]).
+        //
+        // [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+        // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+        let assumptions = self.assumptions();
+        let mut context = Vec::with_capacity(constraints.len());
+
+        for goal in &constraints {
+            let result = crate::goal::Solver::new(self.deps, self.owner.module(), &assumptions)
+                .with_locals(&self.local_impls)
+                .solve(goal);
+
+            match result {
+                crate::goal::GoalResult::Solved(evidence) => context.push(evidence),
+                crate::goal::GoalResult::Deferred => {
+                    self.report(
+                        TypeError::DictionaryEntryCycle { goal: goal.clone() },
+                        place,
+                    );
+
+                    context.push(Evidence::Error);
+                },
+                crate::goal::GoalResult::Unsatisfied { explicit, dropped } => {
+                    self.report(
+                        TypeError::UnsatisfiedConstraint {
+                            goal: goal.clone(),
+                            explicit: explicit.into_iter().map(|entity| entity.item).collect(),
+                            dropped: dropped_candidates(dropped),
+                        },
+                        place,
+                    );
+
+                    context.push(Evidence::Error);
+                },
+                crate::goal::GoalResult::Ambiguous {
+                    implementations,
+                    locals,
+                } => {
+                    self.report(
+                        TypeError::AmbiguousConstraint {
+                            goal: goal.clone(),
+                            implementations: implementations
+                                .into_iter()
+                                .map(|entity| entity.item)
+                                .collect(),
+                            locals,
+                        },
+                        place,
+                    );
+
+                    context.push(Evidence::Error);
+                },
+            }
+        }
+
+        let mut superclasses = Vec::with_capacity(class_shape.superclasses().len());
+
+        for superclass in class_shape.superclasses() {
+            let args: Vec<Ty> = superclass
+                .args()
+                .iter()
+                .map(|arg| arg.substitute(class_shape.parameters(), head.args()))
+                .collect();
+            let goal = ClassApplication::new(superclass.class().clone(), args);
+            let result = crate::goal::Solver::new(self.deps, self.owner.module(), &constraints)
+                .with_locals(&self.local_impls)
+                .solve(&goal);
+
+            superclasses.push(match result {
+                crate::goal::GoalResult::Solved(evidence) => evidence,
+                _ => Evidence::Error,
+            });
+        }
+
+        self.local_impls.push(crate::goal::LocalImplApplication {
+            implementation: id,
+            name: data.name.clone(),
+            head: head.clone(),
+            constraints: constraints.clone(),
+        });
+
+        let assumptions_mark = self.local_assumptions.len();
+        let names_mark = self.binder_names.len();
+
+        self.local_assumptions.extend(constraints.iter().cloned());
+        self.binder_names.extend(
+            data.constraints
+                .binders
+                .iter()
+                .map(|binder| binder.name.clone()),
+        );
+
+        for (member_id, _, member, params, ret) in bodies {
+            for (pat, ty) in member.params.iter().zip(params) {
+                self.bind_irrefutable(*pat, &Scheme {
+                    ty: InferTy::of(&ty),
+                    params: Vec::new(),
+                });
+            }
+
+            if let Some(root) = self.body.local_member_root(member_id) {
+                self.check(root, &InferTy::of(&ret));
+            }
+        }
+
+        self.local_assumptions.truncate(assumptions_mark);
+        self.binder_names.truncate(names_mark);
+
+        Some(mlkc_hir_ty::CheckedLocalImpl::new(
+            head,
+            parameters,
+            context,
+            superclasses,
+            members,
+        ))
     }
 
     /// Reads the signature of one function declared inside a body: the types of its parameters,
@@ -3396,6 +3882,10 @@ impl Checker<'_> {
             );
         }
 
+        for (id, local) in self.local_impls_checked {
+            checked.set_local_impl(id, local);
+        }
+
         (checked, self.diagnostics)
     }
 }
@@ -3417,6 +3907,77 @@ fn dropped_candidates(
         .into_iter()
         .map(|candidate| (candidate.implementation.item, candidate.goal))
         .collect()
+}
+
+/// A type with the parameters of a class or impl member read as a local member's ([ADR-0038]).
+///
+/// A class declares a method's own parameters; a method of a local impl owns its own, and the
+/// two types say the same thing when the variables line up.
+///
+/// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+fn rename_member_params(ty: &Ty, from: &mlkc_hir_def::MemberLoc, to: LocalMemberId) -> Ty {
+    match ty {
+        Ty::Param(var) if matches!(&var.owner, TypeVarOwner::Member(owner) if owner == from) => {
+            Ty::Param(TypeVarId {
+                owner: TypeVarOwner::LocalMember(to),
+                index: var.index,
+            })
+        },
+        Ty::Adt { adt, args } => {
+            Ty::Adt {
+                adt: adt.clone(),
+                args: args
+                    .iter()
+                    .map(|arg| rename_member_params(arg, from, to))
+                    .collect(),
+            }
+        },
+        Ty::Project { class, assoc, args } => {
+            Ty::Project {
+                class: class.clone(),
+                assoc: assoc.clone(),
+                args: args
+                    .iter()
+                    .map(|arg| rename_member_params(arg, from, to))
+                    .collect(),
+            }
+        },
+        Ty::Dict { class, args } => {
+            Ty::Dict {
+                class: class.clone(),
+                args: args
+                    .iter()
+                    .map(|arg| rename_member_params(arg, from, to))
+                    .collect(),
+            }
+        },
+        Ty::App { fun, args } => {
+            Ty::App {
+                fun: Box::new(rename_member_params(fun, from, to)),
+                args: args
+                    .iter()
+                    .map(|arg| rename_member_params(arg, from, to))
+                    .collect(),
+            }
+        },
+        Ty::Fn { params, ret } => {
+            Ty::Fn {
+                params: params
+                    .iter()
+                    .map(|param| rename_member_params(param, from, to))
+                    .collect(),
+                ret: Box::new(rename_member_params(ret, from, to)),
+            }
+        },
+        Ty::Lam { binder, kind, body } => {
+            Ty::Lam {
+                binder: *binder,
+                kind: kind.clone(),
+                body: Box::new(rename_member_params(body, from, to)),
+            }
+        },
+        other => other.clone(),
+    }
 }
 
 fn class_members(
@@ -3886,6 +4447,31 @@ mod tests {
             .any(|(expr, _)| checked.dictionary_method(expr).is_some());
 
         assert!(recorded, "the call through the class is recorded");
+    }
+
+    #[test]
+    fn a_local_impl_discharges_a_goal_of_its_block() {
+        let (_, a, _) = ids();
+        let source = format!(
+            "{BUILTINS}\n\
+             pub class Show[a] =\n    fun show(x: a): String\nend\n\n\
+             pub data Color = Red | Green | Blue\n\n\
+             pub fun main(): String =\n    local impl show-local : Show[Color] =\n        \
+             fun show(x: Color): String = \"local\"\n    end in\n    Show::show{{show-local}}(Color::Red)\n"
+        );
+        let (a_tree, a_bodies) = module(a, &source);
+        let a_resolution = resolution(&a_tree, &[]);
+        let base = deps(a, &a_tree, builtins(&a_tree));
+        let (a_types, diagnostics) = resolve_module_types(&a_tree, &a_resolution, &base);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let a_deps = base.with_types(a, Arc::new(a_types));
+
+        let (owner, body) = a_bodies
+            .iter()
+            .find(|(owner, _)| owner.item.name() == Some(&Name::new("main")))
+            .expect("the body of `main`");
+        let (_, diagnostics) = check_body(owner.clone(), &a_tree, body, &a_resolution, &a_deps);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
     }
 
     #[test]

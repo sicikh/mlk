@@ -57,6 +57,12 @@ SCOPE
     value: fun below-red in module #3 (public)
   same-red
     value: fun same-red in module #3 (public)
+  describe-local-red
+    value: fun describe-local-red in module #3 (public)
+  describe-local-red-entry
+    value: fun describe-local-red-entry in module #3 (public)
+  below-local-red
+    value: fun below-local-red in module #3 (public)
   Int
     ty: data Int in module #0 (private)
   Unit

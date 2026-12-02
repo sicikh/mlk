@@ -1180,7 +1180,7 @@ impl<'a> PathResolver<'a> {
             // [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
             Ty::Param(var) => {
                 let kinds = match &var.owner {
-                    TypeVarOwner::Member(_) => member,
+                    TypeVarOwner::Member(_) | TypeVarOwner::LocalMember(_) => member,
                     TypeVarOwner::Entity(_) | TypeVarOwner::Local(_) => outer,
                 };
 

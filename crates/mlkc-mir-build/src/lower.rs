@@ -35,9 +35,9 @@ use std::sync::Arc;
 use mlkc_diagnostics::ice;
 use mlkc_hir_def::{
     AdtLoc, BinaryOp, Body, BodyEntityLoc, BodyLoc, BodySourceMap, ConstructorLoc, EntityLoc, Expr,
-    ExprId, ImplLoc, ItemLocLike, ItemTree, LambdaParam, Literal, LocalDefId, MemberOwner,
-    ModuleId, Name, Namespace, Pat, PatArg, PatId, PathAnchor, PathData, PatternMember, Resolution,
-    SelectorLoc, UnaryOp, ValueMember, Walk,
+    ExprId, ImplLoc, ItemLocLike, ItemTree, LambdaParam, Literal, LocalDefId, LocalImplId,
+    LocalMemberId, MemberOwner, ModuleId, Name, Namespace, Pat, PatArg, PatId, PathAnchor,
+    PathData, PatternMember, Resolution, SelectorLoc, UnaryOp, ValueMember, Walk,
 };
 use mlkc_hir_ty::{
     BuiltinFunction, CheckDeps, CheckedBody, ClassApplication, DataTypes, DictionaryMethod,
@@ -50,6 +50,7 @@ use mlkc_mir::{
     StmtKind, Terminator, ValueData,
 };
 use mlkc_span::Span;
+use rustc_hash::FxHashMap;
 
 /// Lowers the checked body of an entity into the CFG form of MIR: the body of the entity, and
 /// every function it declares, each a body of its own.
@@ -132,6 +133,9 @@ pub fn lower_body(
         stmts: Vec::new(),
         receiver: None,
         dictionaries: Vec::new(),
+        local_impl_dictionaries: FxHashMap::default(),
+        is_member: matches!(owner.item, BodyLoc::Member(_)),
+        member_impl: None,
     };
 
     let root = lowerer.run_root(entry, ty);
@@ -173,9 +177,78 @@ pub fn lower_body(
             stmts: Vec::new(),
             receiver: None,
             dictionaries: Vec::new(),
+            local_impl_dictionaries: FxHashMap::default(),
+            is_member: false,
+            member_impl: None,
         };
 
         locals.push(lowerer.run(entry, root, &data.params));
+    }
+
+    // The methods of the impls declared in a `local`, in the order the body's arenas hold
+    // them: each is a lifted function that takes the dictionary of its impl first, the way
+    // the method of a module impl does ([ADR-0036], [ADR-0040]).
+    //
+    // [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    // [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    for implementation in body.local_impl_ids() {
+        let data = &body[implementation];
+        let Some(local) = checked.local_impl(implementation) else {
+            continue;
+        };
+
+        for (index, member) in data.members.iter().enumerate() {
+            let id = LocalMemberId::new(implementation, index as u32);
+            let Some(checked_member) = local.member(id) else {
+                continue;
+            };
+            let Some(root) = body.local_member_root(id) else {
+                continue;
+            };
+            let function = FunctionLoc::Lifted {
+                origin: owner.clone(),
+                id: LiftedId::LocalImplMember(id),
+            };
+            let ty = local_member_abi(local, checked_member);
+            let hidden = {
+                let Ty::Fn { params, .. } = &ty else {
+                    ice!("the ABI signature of a member body to be a function type")
+                };
+
+                params.len().saturating_sub(member.params.len())
+            };
+            let mut names = vec![None; hidden];
+
+            names.extend(param_names(body, &member.params));
+
+            let mut builder = BodyBuilder::new(function, ty.clone())
+                .name(Some(member.name.clone()))
+                .param_names(names);
+            let entry = open_block(&mut builder);
+            let lowerer = Lowerer {
+                origin: owner.clone(),
+                module,
+                body,
+                source_map,
+                checked,
+                deps,
+                resolution,
+                walk: &mut walk,
+                builder,
+                lambdas: &mut lambdas,
+                slots: ArenaMap::default(),
+                pat_slots: ArenaMap::default(),
+                current: entry,
+                stmts: Vec::new(),
+                receiver: None,
+                dictionaries: Vec::new(),
+                local_impl_dictionaries: FxHashMap::default(),
+                is_member: true,
+                member_impl: Some(implementation),
+            };
+
+            locals.push(lowerer.run_member(entry, root, &member.params, ty));
+        }
     }
 
     // The lambdas, in the order they were written; every entry was filled by the walk that
@@ -190,6 +263,43 @@ pub fn lower_body(
     bodies.extend(lifted.map(Arc::new));
 
     Bodies { bodies }
+}
+
+/// The ABI signature of a method of an impl declared in a `local` ([ADR-0036], [ADR-0040]).
+///
+/// The dictionary of the impl comes first, the dictionaries of the method's own constraints
+/// after it, and the written parameters last, as they do for the method of a module impl.
+///
+/// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+/// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+fn local_member_abi(
+    implementation: &mlkc_hir_ty::CheckedLocalImpl,
+    member: &mlkc_hir_ty::CheckedLocalMember,
+) -> Ty {
+    let Ty::Fn { params, ret } = member.ty() else {
+        ice!("a class method whose type is not a function type")
+    };
+    let receiver = Ty::Dict {
+        class: implementation.head().class().clone(),
+        args: implementation.parameters().to_vec(),
+    };
+    let mut all = Vec::with_capacity(1 + member.constraints().len() + params.len());
+
+    all.push(receiver);
+    all.extend(member.constraints().iter().map(dictionary_type));
+    all.extend(params.iter().cloned());
+
+    Ty::function(all, ret.as_ref().clone())
+}
+
+/// The type of the dictionary of a class application ([ADR-0040]).
+///
+/// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+fn dictionary_type(application: &ClassApplication) -> Ty {
+    Ty::Dict {
+        class: application.class().clone(),
+        args: application.args().to_vec(),
+    }
 }
 
 /// The names of the parameters of a function, in order.
@@ -270,6 +380,21 @@ struct Lowerer<'a, 'g> {
     ///
     /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
     dictionaries: Vec<LocalId>,
+    /// The operand of the dictionary of every impl the body declares in a `local` block, by
+    /// the impl ([ADR-0036]). A use in the `in` expression reads the value the declaration
+    /// built, and the dictionary is built once.
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    local_impl_dictionaries: FxHashMap<LocalImplId, Operand>,
+    /// Whether the body is a member's: its first hidden parameter is the dictionary it reads
+    /// its siblings through ([ADR-0040]).
+    ///
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    is_member: bool,
+    /// The impl a lifted member body belongs to, if it is one ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    member_impl: Option<LocalImplId>,
 }
 
 impl Lowerer<'_, '_> {
@@ -302,6 +427,46 @@ impl Lowerer<'_, '_> {
         let root = self.body.root();
         let value = self.expr(root);
         let span = self.span_expr(root);
+        self.seal(Terminator::Return {
+            value: Operand::Local(value),
+            span,
+        });
+
+        self.builder.finish(entry)
+    }
+
+    /// Lowers the body of a method of an impl declared in a `local` and finishes it.
+    ///
+    /// The hidden parameters come first, as they do for the method of a module impl: the
+    /// dictionary of the impl, whose field the method is, then the dictionaries of the
+    /// method's own constraints ([ADR-0036], [ADR-0040]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    fn run_member(mut self, entry: BlockId, root: ExprId, params: &[PatId], abi: Ty) -> MirBody {
+        let written = params.len();
+        let Ty::Fn {
+            params: abi_params, ..
+        } = abi
+        else {
+            ice!("the ABI signature of a member body to be a function type")
+        };
+        let hidden = abi_params
+            .len()
+            .checked_sub(written)
+            .unwrap_or_else(|| ice!("the ABI signature of a member body to hold its parameters"));
+
+        for ty in &abi_params[..hidden] {
+            self.hidden_parameter(ty.clone());
+        }
+
+        for (pat, ty) in params.iter().zip(&abi_params[hidden..]) {
+            self.parameter(*pat, ty.clone());
+        }
+
+        let value = self.expr(root);
+        let span = self.span_expr(root);
+
         self.seal(Terminator::Return {
             value: Operand::Local(value),
             span,
@@ -549,6 +714,9 @@ impl Lowerer<'_, '_> {
             stmts: Vec::new(),
             receiver: None,
             dictionaries: Vec::new(),
+            local_impl_dictionaries: FxHashMap::default(),
+            is_member: false,
+            member_impl: None,
         };
 
         let lowered = lowerer.run_lambda(entry, *body, params, captures);
@@ -654,7 +822,22 @@ impl Lowerer<'_, '_> {
             },
             // A `local` is where the functions it declares are lowered, and what the expression
             // computes is what stands after the `in`: a declaration is not a value.
-            Expr::Local { body: inner, .. } => {
+            Expr::Local { items, body: inner } => {
+                // The dictionaries of the impls the block declares are built before the
+                // expression they are visible in, and in the order the block writes them
+                // ([ADR-0036]).
+                //
+                // [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+                for item in items {
+                    let LocalDefId::Impl(implementation) = item else {
+                        continue;
+                    };
+                    let operand = self.local_dictionary(*implementation);
+
+                    self.local_impl_dictionaries
+                        .insert(*implementation, operand);
+                }
+
                 let value = self.expr(*inner);
 
                 Rvalue::Use(Operand::Local(value))
@@ -1408,7 +1591,7 @@ impl Lowerer<'_, '_> {
 
         self.assign(Place::Local(slot), Rvalue::Use(Operand::Value(value)), span);
 
-        if self.receiver.is_none() && matches!(self.origin.item, BodyLoc::Member(_)) {
+        if self.receiver.is_none() && self.is_member {
             self.receiver = Some(slot);
         } else {
             self.dictionaries.push(slot);
@@ -2324,6 +2507,27 @@ impl Lowerer<'_, '_> {
 
                 Operand::Local(slot)
             },
+            Evidence::LocalImpl(implementation) => {
+                if self.member_impl == Some(*implementation)
+                    && let Some(receiver) = self.receiver
+                {
+                    // A member of a local impl reads its own dictionary as the value the
+                    // dictionary passes to it first ([ADR-0040]).
+                    //
+                    // [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+                    Operand::Local(receiver)
+                } else {
+                    match self.local_impl_dictionaries.get(implementation) {
+                        Some(operand) => operand.clone(),
+                        None => {
+                            ice!(
+                                "the lowering met a dictionary of the local impl \
+                                 `{implementation:?}`, which the body does not declare"
+                            )
+                        },
+                    }
+                }
+            },
             Evidence::Error => {
                 ice!(
                     "the lowering met a call whose constraint the check could not discharge, and the \
@@ -2396,6 +2600,95 @@ impl Lowerer<'_, '_> {
         );
 
         slot
+    }
+
+    /// Builds the dictionary of an impl declared in a `local` block ([ADR-0036]).
+    ///
+    /// The fields are the superclass dictionaries, then the methods in class declaration
+    /// order, then the dictionaries of the impl's context, as they are for a module impl; the
+    /// value is built once, where the impl is declared, and every use passes it.
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    fn local_dictionary(&mut self, implementation: LocalImplId) -> Operand {
+        let span = Span::dummy();
+        let checked = self
+            .checked
+            .local_impl(implementation)
+            .cloned()
+            .unwrap_or_else(|| ice!("a local impl the check recorded no shape for"));
+        let class = checked.head().class().clone();
+        let class_shape = self
+            .deps
+            .types(class.module)
+            .and_then(|types| types.class(&class))
+            .cloned()
+            .unwrap_or_else(|| ice!("a class a local impl is for to have a shape"));
+        let context: Vec<Operand> = checked
+            .context()
+            .iter()
+            .map(|evidence| self.evidence_operand_in(evidence, None))
+            .collect();
+        let superclasses: Vec<Operand> = checked
+            .superclasses()
+            .iter()
+            .map(|evidence| self.evidence_operand_in(evidence, Some(&context)))
+            .collect();
+        let provided: Vec<Option<LocalMemberId>> = class_shape
+            .methods()
+            .iter()
+            .map(|method| {
+                self.body[implementation]
+                    .members
+                    .iter()
+                    .position(|member| member.name == method.member().name)
+                    .map(|index| LocalMemberId::new(implementation, index as u32))
+            })
+            .collect();
+        let mut fields =
+            Vec::with_capacity(superclasses.len() + class_shape.methods().len() + context.len());
+
+        fields.extend(superclasses);
+
+        for (position, method) in class_shape.methods().iter().enumerate() {
+            let (function, ty) = match provided[position] {
+                Some(id) => {
+                    let ty = {
+                        let checked_member = checked
+                            .member(id)
+                            .unwrap_or_else(|| ice!("a member a local impl declares"));
+
+                        local_member_abi(&checked, checked_member)
+                    };
+                    let function = FunctionLoc::Lifted {
+                        origin: self.origin.clone(),
+                        id: LiftedId::LocalImplMember(id),
+                    };
+
+                    (function, ty)
+                },
+                None => self.member_body(method.member()),
+            };
+            let slot = self.slot(span, None, ty);
+
+            self.assign(Place::Local(slot), Rvalue::Function { function }, span);
+            fields.push(Operand::Local(slot));
+        }
+
+        fields.extend(context);
+
+        let ty = Ty::Dict {
+            class: class.clone(),
+            args: checked.parameters().to_vec(),
+        };
+        let slot = self.slot(span, None, ty);
+
+        self.assign(
+            Place::Local(slot),
+            Rvalue::Dictionary { class, fields },
+            span,
+        );
+
+        Operand::Local(slot)
     }
 
     /// Lowers a binary operation into a primitive.

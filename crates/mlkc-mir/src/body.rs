@@ -10,7 +10,8 @@
 use std::sync::Arc;
 
 use mlkc_hir_def::{
-    AdtLoc, BodyEntityLoc, BodyLoc, ClassLoc, EntityLoc, LocalFunctionId, ModuleId, Name,
+    AdtLoc, BodyEntityLoc, BodyLoc, ClassLoc, EntityLoc, LocalFunctionId, LocalMemberId, ModuleId,
+    Name,
 };
 use mlkc_hir_ty::Ty;
 use mlkc_intern::Interned;
@@ -53,6 +54,11 @@ impl LambdaId {
 pub enum LiftedId {
     /// A function declared in a `local`, by its place in the arena of the HIR body.
     Local(LocalFunctionId),
+    /// A method of an impl declared in a `local`, by its place in the body's arena
+    /// ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    LocalImplMember(LocalMemberId),
     /// A lambda written in the HIR body.
     Lambda(LambdaId),
 }
@@ -89,7 +95,14 @@ impl FunctionLoc {
     /// [ADR-0026]: ../../docs/adr/0026-closure-representation.md
     /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
     pub fn is_member(&self) -> bool {
-        matches!(self, Self::Entity(owner) if matches!(owner.item, BodyLoc::Member(_)))
+        match self {
+            Self::Entity(owner) => matches!(owner.item, BodyLoc::Member(_)),
+            Self::Lifted {
+                id: LiftedId::LocalImplMember(_),
+                ..
+            } => true,
+            Self::Lifted { .. } => false,
+        }
     }
 
     /// The entity whose body declared the function.
@@ -125,6 +138,15 @@ impl FunctionLoc {
             } => {
                 let declared =
                     declared.expect("a function declared in a `local` to have a name of its own");
+
+                format!("{root}::{declared}")
+            },
+            Self::Lifted {
+                id: LiftedId::LocalImplMember(_),
+                ..
+            } => {
+                let declared =
+                    declared.expect("a method of a local impl to have a name of its own");
 
                 format!("{root}::{declared}")
             },

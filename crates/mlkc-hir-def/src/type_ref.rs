@@ -200,4 +200,8 @@ pub enum TypeVarOwner {
     Member(crate::id::MemberLoc),
     /// A local entity of a body: a function, a constant, a data type, or an impl.
     Local(LocalDefId),
+    /// A member of an impl declared inside a body ([ADR-0038]).
+    ///
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    LocalMember(crate::id::LocalMemberId),
 }

@@ -14,11 +14,11 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::{
     def_map::{LocalScope, Namespace},
-    id::{LocalConstId, LocalDefId, LocalFunctionId},
-    item_data::{DictionaryEntryData, Signature},
+    id::{LocalConstId, LocalDefId, LocalFunctionId, LocalImplId, LocalMemberId},
+    item_data::{ConstraintListData, DictionaryEntryData, Signature, TypeParameterData},
     name::Name,
     path::{PathAnchor, PathData, PathId},
-    type_ref::TypeRef,
+    type_ref::{TypeRef, TypeVarId, TypeVarOwner},
 };
 
 /// The id of an expression inside one body.
@@ -349,6 +349,45 @@ pub struct LocalConstData {
     pub ty: Option<TypeRef>,
 }
 
+/// What an impl declared inside a body is ([ADR-0036], [ADR-0038]).
+///
+/// A local impl is a declaration of a `local` block: its parameters and context are the ones
+/// it writes, its head is a class application over module types, and its members are the
+/// functions of the block that type its dictionary.
+///
+/// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+/// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalImplData {
+    /// The name the impl is declared under.
+    pub name: Name,
+    /// The type parameters of the impl, in the order they are declared.
+    pub parameters: Vec<TypeParameterData>,
+    /// The class application of the head, as written.
+    pub head: TypeRef,
+    /// The context the impl binds, as written.
+    pub constraints: ConstraintListData,
+    /// The methods the impl provides, in the order it declares them.
+    pub members: Vec<LocalImplMemberData>,
+}
+
+/// A method an impl declared inside a body provides ([ADR-0038]).
+///
+/// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalImplMemberData {
+    /// The name the member is declared under.
+    pub name: Name,
+    /// The type parameters of the member, in the order they are declared.
+    pub parameters: Vec<TypeParameterData>,
+    /// The signature a caller reads.
+    pub signature: Signature,
+    /// The constraints the member binds, as written.
+    pub constraints: ConstraintListData,
+    /// The patterns of the parameters, in the order they are declared.
+    pub params: Vec<PatId>,
+}
+
 /// The HIR of one body.
 #[derive(Debug, PartialEq, Eq)]
 pub struct Body {
@@ -358,8 +397,10 @@ pub struct Body {
     paths: Arena<PathData>,
     local_functions: Arena<LocalFunctionData>,
     local_consts: Arena<LocalConstData>,
+    local_impls: Arena<LocalImplData>,
     local_function_roots: ArenaMap<LocalFunctionId, ExprId>,
     local_const_roots: ArenaMap<LocalConstId, ExprId>,
+    local_member_roots: FxHashMap<LocalMemberId, ExprId>,
     params: Vec<PatId>,
 }
 
@@ -415,6 +456,21 @@ impl Body {
     pub fn local_const_root(&self, id: LocalConstId) -> Option<ExprId> {
         self.local_const_roots.get(id).copied()
     }
+
+    /// The impls declared inside the body.
+    pub fn local_impls(&self) -> &Arena<LocalImplData> {
+        &self.local_impls
+    }
+
+    /// The ids of the impls declared inside the body, in the order they are declared.
+    pub fn local_impl_ids(&self) -> impl Iterator<Item = LocalImplId> + '_ {
+        self.local_impls.iter().map(|(id, _)| LocalImplId(id))
+    }
+
+    /// The root expression of a method of an impl declared inside the body.
+    pub fn local_member_root(&self, id: LocalMemberId) -> Option<ExprId> {
+        self.local_member_roots.get(&id).copied()
+    }
 }
 
 impl Index<ExprId> for Body {
@@ -457,6 +513,14 @@ impl Index<LocalConstId> for Body {
     }
 }
 
+impl Index<LocalImplId> for Body {
+    type Output = LocalImplData;
+
+    fn index(&self, id: LocalImplId) -> &Self::Output {
+        &self.local_impls[id.0]
+    }
+}
+
 /// Builds the body of one entity.
 ///
 /// The builder owns the arenas, so that a caller allocates nodes and declares local entities
@@ -472,8 +536,10 @@ pub struct BodyBuilder {
     path_ids: FxHashMap<PathData, PathId>,
     local_functions: Arena<LocalFunctionData>,
     local_consts: Arena<LocalConstData>,
+    local_impls: Arena<LocalImplData>,
     local_function_roots: ArenaMap<LocalFunctionId, ExprId>,
     local_const_roots: ArenaMap<LocalConstId, ExprId>,
+    local_member_roots: FxHashMap<LocalMemberId, ExprId>,
     params: Vec<PatId>,
 }
 
@@ -529,6 +595,16 @@ impl BodyBuilder {
     /// Sets the root expression of a constant declared inside the body.
     pub fn set_local_const_root(&mut self, id: LocalConstId, root: ExprId) {
         self.local_const_roots.insert(id, root);
+    }
+
+    /// Declares an impl inside the body, and returns its id.
+    pub fn declare_local_impl(&mut self, data: LocalImplData) -> LocalImplId {
+        LocalImplId(self.local_impls.alloc(data))
+    }
+
+    /// Sets the root expression of a method of an impl declared inside the body.
+    pub fn set_local_member_root(&mut self, id: LocalMemberId, root: ExprId) {
+        self.local_member_roots.insert(id, root);
     }
 
     /// Adds a pattern of a parameter of the owner, in the order the parameters are declared.
@@ -770,6 +846,32 @@ impl BodyBuilder {
             data.signature.resolve(scope);
         }
 
+        // An impl declared inside a body names its own parameters, and a method of it names
+        // the parameters of the impl and its own: both are type variables of the body, and a
+        // path rooted at one is anchored to it before the check reads the type ([ADR-0038]).
+        //
+        // [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+        for (raw, data) in self.local_impls.iter_mut() {
+            let implementation = LocalImplId(raw);
+            let vars = parameters(
+                &data.parameters,
+                TypeVarOwner::Local(LocalDefId::Impl(implementation)),
+            );
+
+            data.head.resolve_with(scope, &vars);
+            data.constraints.resolve(scope, &vars);
+
+            for (index, member) in data.members.iter_mut().enumerate() {
+                let owner =
+                    TypeVarOwner::LocalMember(LocalMemberId::new(implementation, index as u32));
+                let mut member_vars = vars.clone();
+
+                member_vars.extend(parameters(&member.parameters, owner));
+                member.signature.resolve_with(scope, &member_vars);
+                member.constraints.resolve(scope, &member_vars);
+            }
+        }
+
         debug_assert_eq!(
             self.local_function_roots.iter().count(),
             self.local_functions.len(),
@@ -788,11 +890,27 @@ impl BodyBuilder {
             paths: self.paths,
             local_functions: self.local_functions,
             local_consts: self.local_consts,
+            local_impls: self.local_impls,
             local_function_roots: self.local_function_roots,
             local_const_roots: self.local_const_roots,
+            local_member_roots: self.local_member_roots,
             params: self.params,
         }
     }
+}
+
+/// The type variables a list of parameters declares, by their names.
+fn parameters(parameters: &[TypeParameterData], owner: TypeVarOwner) -> Vec<(Name, TypeVarId)> {
+    parameters
+        .iter()
+        .enumerate()
+        .map(|(index, parameter)| {
+            (parameter.name.clone(), TypeVarId {
+                owner: owner.clone(),
+                index: index as u32,
+            })
+        })
+        .collect()
 }
 
 #[cfg(test)]

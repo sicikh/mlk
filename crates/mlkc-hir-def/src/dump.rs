@@ -1251,6 +1251,7 @@ fn anchor_text(anchor: &PathAnchor, module: ModuleId) -> String {
                     format!("member {}#{}", member.name, member.disambiguator)
                 },
                 TypeVarOwner::Local(local) => format!("local {local:?}"),
+                TypeVarOwner::LocalMember(member) => format!("local {member:?}"),
             };
 
             format!("typevar {owner}[{}]", var.index)

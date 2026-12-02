@@ -114,6 +114,10 @@ impl fmt::Display for Trap {
                         ..
                     } => format!("{local:?}"),
                     MirFunctionLoc::Lifted {
+                        id: LiftedId::LocalImplMember(member),
+                        ..
+                    } => format!("{member:?}"),
+                    MirFunctionLoc::Lifted {
                         id: LiftedId::Lambda(lambda),
                         ..
                     } => format!("lambda#{}", lambda.index()),

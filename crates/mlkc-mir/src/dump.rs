@@ -37,7 +37,7 @@ fn header_text(body: &Body) -> String {
             format!("fun {name}")
         },
         FunctionLoc::Lifted {
-            id: LiftedId::Local(_),
+            id: LiftedId::Local(_) | LiftedId::LocalImplMember(_),
             ..
         } => {
             let root = body
@@ -262,6 +262,10 @@ fn function_text(function: &FunctionLoc) -> String {
             id: LiftedId::Local(local),
             ..
         } => format!("{local:?}"),
+        FunctionLoc::Lifted {
+            id: LiftedId::LocalImplMember(member),
+            ..
+        } => format!("{member:?}"),
         FunctionLoc::Lifted {
             id: LiftedId::Lambda(lambda),
             ..

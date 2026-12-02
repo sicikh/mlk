@@ -103,6 +103,8 @@ pub enum TypeError {
         goal: ClassApplication,
         /// The impls that match, in the order the search read them.
         implementations: Vec<mlkc_hir_def::ImplLoc>,
+        /// The impls declared in a `local` that match, by the names they are declared under.
+        locals: Vec<Name>,
     },
     /// A name written where a type belongs denotes something else.
     NotAType {
@@ -461,6 +463,62 @@ pub enum TypeError {
         /// The method the call names.
         member: Name,
     },
+    /// An impl declared in a `local` block is for a class with associated types ([ADR-0036]).
+    ///
+    /// Such an impl needs a head sealed to the body, which a local data type provides; local
+    /// data is not read yet.
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    LocalImplOfAssociatedClass {
+        /// The impl the declaration names.
+        implementation: Name,
+    },
+    /// A member of an impl declared in a `local` block writes no type its check needs.
+    LocalMemberMissingType {
+        /// The impl the member belongs to.
+        implementation: Name,
+        /// The member whose signature is incomplete.
+        member: Name,
+        /// The parameter whose type is missing, or `None` for the result.
+        parameter: Option<usize>,
+    },
+    /// An impl declared in a `local` block provides a member its class does not declare.
+    LocalImplMemberNotInClass {
+        /// The impl the member belongs to.
+        implementation: Name,
+        /// The member the class does not declare.
+        member: Name,
+    },
+    /// A member of an impl declared in a `local` block does not have the type the class
+    /// declares.
+    LocalImplMemberTypeMismatch {
+        /// The impl the member belongs to.
+        implementation: Name,
+        /// The member whose type disagrees.
+        member: Name,
+        /// The type the class declares, with the head's arguments substituted.
+        expected: Ty,
+        /// The type the member declares.
+        found: Ty,
+    },
+    /// An impl declared in a `local` block omits a member the class requires.
+    LocalImplMissingMember {
+        /// The impl the member belongs to.
+        implementation: Name,
+        /// The member of the class that is not provided.
+        member: Name,
+    },
+    /// A `local` block declares a name that is already visible at its position.
+    ///
+    /// The context namespace of a body is lexical, and shadowing it is forbidden: a local impl
+    /// may not hide a constraint binder or a local impl of an enclosing scope, and two impls of
+    /// one block may not share a name ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    LocalNameShadowed {
+        /// The name the declaration reuses.
+        name: Name,
+    },
     /// The entry of an alias leaves a parameter of its target free ([ADR-0036]).
     ///
     /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
@@ -628,6 +686,67 @@ impl TypeError {
                      `{{}}` list"
                 )
             },
+            Self::LocalImplOfAssociatedClass { implementation } => {
+                format!(
+                    "`{implementation:?}` is declared in a `local`, and its class has associated \
+                     types"
+                )
+            },
+            Self::LocalMemberMissingType {
+                implementation,
+                member,
+                parameter,
+            } => {
+                match parameter {
+                    Some(index) => {
+                        format!(
+                            "the member `{member:?}` of the local impl `{implementation:?}` does \
+                             not declare the type of its parameter #{index}"
+                        )
+                    },
+                    None => {
+                        format!(
+                            "the member `{member:?}` of the local impl `{implementation:?}` does \
+                             not declare the type of its result"
+                        )
+                    },
+                }
+            },
+            Self::LocalImplMemberNotInClass {
+                implementation,
+                member,
+            } => {
+                format!(
+                    "`{implementation:?}` is declared in a `local`, and it declares `{member:?}`, \
+                     which its class does not have"
+                )
+            },
+            Self::LocalImplMemberTypeMismatch {
+                implementation,
+                member,
+                expected,
+                found,
+            } => {
+                format!(
+                    "the member `{member:?}` of the local impl `{implementation:?}` has the type \
+                     `{found}`, and the class declares `{expected}`"
+                )
+            },
+            Self::LocalImplMissingMember {
+                implementation,
+                member,
+            } => {
+                format!(
+                    "`{implementation:?}` is declared in a `local`, and it omits the member \
+                     `{member:?}` its class requires"
+                )
+            },
+            Self::LocalNameShadowed { name } => {
+                format!(
+                    "`{name:?}` is declared in a `local`, and a name of an enclosing scope or of \
+                     the same block is already visible here"
+                )
+            },
             Self::ImplMemberNotInClass {
                 implementation,
                 member,
@@ -685,15 +804,19 @@ impl TypeError {
             Self::AmbiguousConstraint {
                 goal,
                 implementations,
+                locals,
             } => {
+                let mut names: Vec<String> = implementations
+                    .iter()
+                    .map(|implementation| format!("{implementation:?}"))
+                    .collect();
+
+                names.extend(locals.iter().map(|name| format!("{name:?} (local)")));
+
                 format!(
                     "{} impls of `{goal}` are in scope: {}",
-                    implementations.len(),
-                    implementations
-                        .iter()
-                        .map(|implementation| format!("{implementation:?}"))
-                        .collect::<Vec<_>>()
-                        .join(", "),
+                    names.len(),
+                    names.join(", "),
                 )
             },
             Self::NotAType { name } => {
@@ -1029,6 +1152,18 @@ impl TypeError {
             Self::ClassCallWithoutDictionary { .. } => {
                 "the dictionary belongs first here".to_owned()
             },
+            Self::LocalImplOfAssociatedClass { .. } => {
+                "a local impl of an associated-type class needs a local data type".to_owned()
+            },
+            Self::LocalMemberMissingType { .. } => "this member writes no type".to_owned(),
+            Self::LocalImplMemberNotInClass { .. } => {
+                "the class does not declare this member".to_owned()
+            },
+            Self::LocalImplMemberTypeMismatch { .. } => {
+                "the types disagree with the class".to_owned()
+            },
+            Self::LocalImplMissingMember { .. } => "the class requires this member".to_owned(),
+            Self::LocalNameShadowed { .. } => "the name is already visible here".to_owned(),
         }
     }
 
@@ -1223,6 +1358,18 @@ impl TypeError {
                         .to_owned(),
                 ]
             },
+            Self::LocalImplOfAssociatedClass { .. } => {
+                vec![
+                    "the head of a local impl of an associated-type class must be sealed to the \
+                     body, and only a local data type is not nameable outside it"
+                        .to_owned(),
+                ]
+            },
+            Self::LocalImplMemberNotInClass { .. }
+            | Self::LocalImplMemberTypeMismatch { .. }
+            | Self::LocalImplMissingMember { .. }
+            | Self::LocalMemberMissingType { .. }
+            | Self::LocalNameShadowed { .. } => Vec::new(),
             Self::UnsatisfiedRequired { .. } => {
                 vec![
                     "a `required` formula is lexical: `(eq | neq)` demands at least one of \
@@ -1325,6 +1472,12 @@ impl DiagKind for TypeError {
             Self::ImplTypeHere => "63",
             Self::DeferredConstraint { .. } => "64",
             Self::ClassCallWithoutDictionary { .. } => "65",
+            Self::LocalImplOfAssociatedClass { .. } => "66",
+            Self::LocalMemberMissingType { .. } => "67",
+            Self::LocalImplMemberNotInClass { .. } => "68",
+            Self::LocalImplMemberTypeMismatch { .. } => "69",
+            Self::LocalImplMissingMember { .. } => "70",
+            Self::LocalNameShadowed { .. } => "71",
         }
     }
 }

@@ -932,7 +932,10 @@ fn impl_parameter_kinds(
     }
 }
 
-fn parameters_of(owner: TypeVarOwner, parameters: &[TypeParameterData]) -> (Vec<Ty>, Vec<Kind>) {
+pub(crate) fn parameters_of(
+    owner: TypeVarOwner,
+    parameters: &[TypeParameterData],
+) -> (Vec<Ty>, Vec<Kind>) {
     let variables = parameters
         .iter()
         .enumerate()

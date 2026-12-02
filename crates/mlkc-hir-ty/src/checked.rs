@@ -1,7 +1,8 @@
 //! The types of one checked body.
 
 use mlkc_hir_def::{
-    ClassLoc, EntityLoc, ExprId, ImplLoc, LocalDefId, MemberLoc, PatId, PatternMember, ValueMember,
+    ClassLoc, EntityLoc, ExprId, ImplLoc, LocalDefId, LocalImplId, LocalMemberId, MemberLoc, PatId,
+    PatternMember, ValueMember,
 };
 use rustc_hash::FxHashMap;
 
@@ -36,6 +37,13 @@ pub enum Evidence {
     /// The dictionary the enclosing declaration receives under a binder: its index in the
     /// declaration's constraints.
     Assumption(usize),
+    /// The dictionary of an impl declared in a `local` block ([ADR-0036]).
+    ///
+    /// The dictionary is built once, where the impl is declared, and every use passes the same
+    /// value; its context and superclass dictionaries are the fields of that value.
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    LocalImpl(LocalImplId),
     /// A superclass dictionary projected from another dictionary ([ADR-0037]).
     ///
     /// A binder and an explicit entry offer the goal they name and the superclass projections
@@ -69,6 +77,7 @@ impl Evidence {
         match self {
             Self::Error => Self::Error,
             Self::Assumption(index) => Self::Assumption(*index),
+            Self::LocalImpl(implementation) => Self::LocalImpl(*implementation),
             Self::Impl {
                 implementation,
                 goal,
@@ -117,6 +126,7 @@ impl Evidence {
         match self {
             Self::Error => Self::Error,
             Self::Assumption(index) => assumptions.get(*index).cloned().unwrap_or(Self::Error),
+            Self::LocalImpl(implementation) => Self::LocalImpl(*implementation),
             Self::Impl {
                 implementation,
                 goal,
@@ -234,6 +244,107 @@ pub struct CheckedBody {
     evidence: FxHashMap<ExprId, Vec<Evidence>>,
     /// The calls written through a class, with the dictionary first in their `{}` list.
     dictionary_methods: FxHashMap<ExprId, DictionaryMethod>,
+    /// The impls declared inside the body, with the dictionaries their uses pass.
+    local_impls: FxHashMap<LocalImplId, CheckedLocalImpl>,
+}
+
+/// What checking one impl declared inside a body left behind ([ADR-0036], [ADR-0037]).
+///
+/// The head is the class application the impl is for, over its own parameters; the context
+/// and superclass dictionaries are the ones the declaration discharged, and the members are
+/// the implementations of the class's methods, with the type each body is compiled at.
+///
+/// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+/// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckedLocalImpl {
+    /// The class application of the head, over the impl's own parameters.
+    head: ClassApplication,
+    /// The impl's parameters, in the order it declares them.
+    parameters: Vec<Ty>,
+    /// The dictionaries of the impl's context, in declaration order.
+    context: Vec<Evidence>,
+    /// The dictionaries of the class's superclasses, in declaration order.
+    superclasses: Vec<Evidence>,
+    /// The type of every member the impl provides, by its id.
+    members: FxHashMap<LocalMemberId, CheckedLocalMember>,
+}
+
+/// A method an impl declared in a body provides ([ADR-0038]).
+///
+/// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CheckedLocalMember {
+    /// The type the class declares for the method, with the head's arguments substituted.
+    ty: Ty,
+    /// The constraints the method binds, in the order it declares them.
+    constraints: Vec<ClassApplication>,
+}
+
+impl CheckedLocalMember {
+    /// Records a method an impl declared in a body provides.
+    pub fn new(ty: Ty, constraints: Vec<ClassApplication>) -> Self {
+        Self { ty, constraints }
+    }
+
+    /// The type the class declares for the method, with the head's arguments substituted.
+    pub fn ty(&self) -> &Ty {
+        &self.ty
+    }
+
+    /// The constraints the method binds, in the order it declares them.
+    pub fn constraints(&self) -> &[ClassApplication] {
+        &self.constraints
+    }
+}
+
+impl CheckedLocalImpl {
+    /// Records an impl declared inside a body.
+    pub fn new(
+        head: ClassApplication,
+        parameters: Vec<Ty>,
+        context: Vec<Evidence>,
+        superclasses: Vec<Evidence>,
+        members: FxHashMap<LocalMemberId, CheckedLocalMember>,
+    ) -> Self {
+        Self {
+            head,
+            parameters,
+            context,
+            superclasses,
+            members,
+        }
+    }
+
+    /// The class application of the head, over the impl's own parameters.
+    pub fn head(&self) -> &ClassApplication {
+        &self.head
+    }
+
+    /// The impl's parameters, in the order it declares them.
+    pub fn parameters(&self) -> &[Ty] {
+        &self.parameters
+    }
+
+    /// The dictionaries of the impl's context, in declaration order.
+    pub fn context(&self) -> &[Evidence] {
+        &self.context
+    }
+
+    /// The dictionaries of the class's superclasses, in declaration order.
+    pub fn superclasses(&self) -> &[Evidence] {
+        &self.superclasses
+    }
+
+    /// The type of a member the impl provides, if it provides one under `id`.
+    pub fn member(&self, id: LocalMemberId) -> Option<&CheckedLocalMember> {
+        self.members.get(&id)
+    }
+
+    /// The members the impl provides, with what each is compiled at.
+    pub fn members(&self) -> impl Iterator<Item = (LocalMemberId, &CheckedLocalMember)> + '_ {
+        self.members.iter().map(|(id, member)| (*id, member))
+    }
 }
 
 impl CheckedBody {
@@ -245,6 +356,21 @@ impl CheckedBody {
     /// Records the type of an expression, replacing what it had.
     pub fn set_expr_type(&mut self, expr: ExprId, ty: Ty) -> Option<Ty> {
         self.expr_types.insert(expr, ty)
+    }
+
+    /// The calls written through a class, with the dictionary first in their `{}` list.
+    pub fn set_local_impl(&mut self, implementation: LocalImplId, checked: CheckedLocalImpl) {
+        self.local_impls.insert(implementation, checked);
+    }
+
+    /// What checking an impl declared inside the body left behind, if the check reached it.
+    pub fn local_impl(&self, implementation: LocalImplId) -> Option<&CheckedLocalImpl> {
+        self.local_impls.get(&implementation)
+    }
+
+    /// The impls declared inside the body, in the order the map holds them.
+    pub fn local_impls(&self) -> impl Iterator<Item = (LocalImplId, &CheckedLocalImpl)> + '_ {
+        self.local_impls.iter().map(|(id, checked)| (*id, checked))
     }
 
     /// Records the type of a pattern, replacing what it had.

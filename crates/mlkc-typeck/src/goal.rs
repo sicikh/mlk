@@ -10,7 +10,9 @@
 
 use std::collections::BTreeSet;
 
-use mlkc_hir_def::{ClassLoc, EntityLoc, ImplLoc, ModuleId, TypeVarId, TypeVarOwner};
+use mlkc_hir_def::{
+    ClassLoc, EntityLoc, ImplLoc, LocalDefId, LocalImplId, ModuleId, TypeVarId, TypeVarOwner,
+};
 use mlkc_hir_ty::{CheckDeps, ClassApplication, Evidence, Ty};
 
 /// What discharging a goal produced.
@@ -25,7 +27,12 @@ pub(crate) enum GoalResult {
         dropped: Vec<DroppedCandidate>,
     },
     /// More than one impl matches, and no layer decides between them.
-    Ambiguous(Vec<EntityLoc<ImplLoc>>),
+    Ambiguous {
+        /// The module impls that match, in the order the search read them.
+        implementations: Vec<EntityLoc<ImplLoc>>,
+        /// The local impls that match, by the names they are declared under.
+        locals: Vec<mlkc_hir_def::Name>,
+    },
     /// The goal cannot be decided here: it would read itself, and the check defers it.
     Deferred,
 }
@@ -67,6 +74,27 @@ pub(crate) struct Solver<'a> {
     module: ModuleId,
     /// The constraints of the enclosing function or impl, which discharge a goal by name.
     assumptions: &'a [ClassApplication],
+    /// The impls declared in the `local` blocks the body is inside, the innermost last.
+    locals: &'a [LocalImplApplication],
+}
+
+/// An impl declared in a `local` block, as the search reads it ([ADR-0037]).
+///
+/// A local impl is one flat layer, and its dictionary is built where it is declared: the use
+/// matches the head and passes the value, and what the impl's context needed was discharged
+/// at the declaration.
+///
+/// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct LocalImplApplication {
+    /// The impl itself.
+    pub implementation: mlkc_hir_def::LocalImplId,
+    /// The name the impl is declared under, which a diagnostic reads.
+    pub name: mlkc_hir_def::Name,
+    /// The class application of the head, over the impl's own parameters.
+    pub head: ClassApplication,
+    /// The context the impl binds, over its own parameters.
+    pub constraints: Vec<ClassApplication>,
 }
 
 impl<'a> Solver<'a> {
@@ -80,7 +108,17 @@ impl<'a> Solver<'a> {
             deps,
             module,
             assumptions,
+            locals: &[],
         }
+    }
+
+    /// The solver with the local impls of the scopes the use is inside ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    pub(crate) fn with_locals(mut self, locals: &'a [LocalImplApplication]) -> Self {
+        self.locals = locals;
+
+        self
     }
 
     /// Whether an impl discharges `goal` (`[ADR-0037]`).
@@ -107,6 +145,37 @@ impl<'a> Solver<'a> {
         // nearer than any impl, and it is chosen by name.
         if let Some(index) = self.assumptions.iter().position(|given| given == goal) {
             return GoalResult::Solved(Evidence::Assumption(index));
+        }
+
+        // The impls declared in the `local` blocks the use is inside are one flat layer, nearer
+        // than the module's impls and nearer than the closed set ([ADR-0037]). A local impl's
+        // dictionary is built where it is declared, so a use that matches its head passes that
+        // value and has nothing left to discharge.
+        //
+        // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+        let locals: Vec<&LocalImplApplication> = self
+            .locals
+            .iter()
+            .filter(|local| {
+                local.head.class() == goal.class()
+                    && match_arguments(
+                        local.head.args(),
+                        goal.args(),
+                        PatternOwner::Local(local.implementation),
+                    )
+                    .is_some()
+            })
+            .collect();
+
+        match locals.as_slice() {
+            [] => {},
+            [local] => return GoalResult::Solved(Evidence::LocalImpl(local.implementation)),
+            several => {
+                return GoalResult::Ambiguous {
+                    implementations: Vec::new(),
+                    locals: several.iter().map(|local| local.name.clone()).collect(),
+                };
+            },
         }
 
         if visiting.iter().any(|seen| seen == goal) {
@@ -149,13 +218,14 @@ impl<'a> Solver<'a> {
                 GoalResult::Solved(evidence)
             },
             _ => {
-                GoalResult::Ambiguous(
-                    layer
+                GoalResult::Ambiguous {
+                    implementations: layer
                         .usable
                         .into_iter()
                         .map(|(implementation, _)| implementation)
                         .collect(),
-                )
+                    locals: Vec::new(),
+                }
             },
         }
     }
@@ -196,7 +266,11 @@ impl<'a> Solver<'a> {
                     continue;
                 }
 
-                let Some(bindings) = match_arguments(head.args(), goal.args(), entity) else {
+                let Some(bindings) = match_arguments(
+                    head.args(),
+                    goal.args(),
+                    PatternOwner::Implementation(entity),
+                ) else {
                     continue;
                 };
 
@@ -215,7 +289,7 @@ impl<'a> Solver<'a> {
                             dropped = Some(context);
                             break;
                         },
-                        GoalResult::Ambiguous(_) => {
+                        GoalResult::Ambiguous { .. } => {
                             // An ambiguous context keeps the candidate, so the ambiguity stays
                             // loud instead of letting another candidate win silently ([ADR-0037]).
                             //
@@ -291,6 +365,7 @@ impl<'a> Solver<'a> {
                         deps: self.deps,
                         module: entity.module,
                         assumptions: &assumptions,
+                        locals: &[],
                     };
 
                     for superclass in class_shape.superclasses() {
@@ -304,7 +379,7 @@ impl<'a> Solver<'a> {
 
                         match solver.solve_goal(&goal, visiting) {
                             GoalResult::Solved(found) => superclasses.push(found),
-                            GoalResult::Deferred | GoalResult::Ambiguous(_) => {
+                            GoalResult::Deferred | GoalResult::Ambiguous { .. } => {
                                 superclasses.push(Evidence::Error);
                             },
                             GoalResult::Unsatisfied { .. } => {
@@ -363,7 +438,12 @@ impl<'a> Solver<'a> {
                 };
 
                 if head.class() != goal.class()
-                    || match_arguments(head.args(), goal.args(), entity).is_none()
+                    || match_arguments(
+                        head.args(),
+                        goal.args(),
+                        PatternOwner::Implementation(entity),
+                    )
+                    .is_none()
                 {
                     continue;
                 }
@@ -436,10 +516,10 @@ fn constructors_of(ty: &Ty, modules: &mut BTreeSet<ModuleId>) {
 }
 
 /// One-way matching of a head against a goal: the bindings of the impl's parameters.
-fn match_arguments(
+pub(crate) fn match_arguments(
     pattern: &[Ty],
     goal: &[Ty],
-    implementation: &EntityLoc<ImplLoc>,
+    owner: PatternOwner,
 ) -> Option<Vec<(TypeVarId, Ty)>> {
     if pattern.len() != goal.len() {
         return None;
@@ -448,12 +528,48 @@ fn match_arguments(
     let mut bindings = Vec::new();
 
     for (pattern, goal) in pattern.iter().zip(goal) {
-        if !match_type(pattern, goal, implementation, &mut bindings) {
+        if !match_type(pattern, goal, owner, &mut bindings) {
             return None;
         }
     }
 
     Some(bindings)
+}
+
+/// What owns the parameters a head matches ([ADR-0037]).
+///
+/// A module impl's parameters are owned by its entity; an impl declared inside a body owns its
+/// own ([ADR-0038]).
+///
+/// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+/// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum PatternOwner<'a> {
+    /// A module impl, by its entity.
+    Implementation(&'a EntityLoc<ImplLoc>),
+    /// An impl declared inside a body.
+    Local(LocalImplId),
+}
+
+impl PatternOwner<'_> {
+    /// Whether `var` is a parameter of the owner.
+    fn owns(&self, var: &TypeVarId) -> bool {
+        match self {
+            Self::Implementation(implementation) => {
+                matches!(
+                    &var.owner,
+                    TypeVarOwner::Entity(owner)
+                        if owner == &EntityLoc::from((**implementation).clone())
+                )
+            },
+            Self::Local(implementation) => {
+                matches!(
+                    &var.owner,
+                    TypeVarOwner::Local(LocalDefId::Impl(owner)) if owner == implementation
+                )
+            },
+        }
+    }
 }
 
 /// One-way, first-order matching of one type against another ([ADR-0037]).
@@ -466,11 +582,11 @@ fn match_arguments(
 fn match_type(
     pattern: &Ty,
     goal: &Ty,
-    implementation: &EntityLoc<ImplLoc>,
+    owner: PatternOwner<'_>,
     bindings: &mut Vec<(TypeVarId, Ty)>,
 ) -> bool {
     match pattern {
-        Ty::Param(var) if matches!(&var.owner, TypeVarOwner::Entity(owner) if owner == &EntityLoc::from(implementation.clone())) => {
+        Ty::Param(var) if owner.owns(var) => {
             match bindings.iter().find(|(bound, _)| bound == var) {
                 Some((_, bound)) => bound == goal,
                 None => {
@@ -499,7 +615,7 @@ fn match_type(
                 && pattern_args
                     .iter()
                     .zip(goal_args)
-                    .all(|(pattern, goal)| match_type(pattern, goal, implementation, bindings))
+                    .all(|(pattern, goal)| match_type(pattern, goal, owner, bindings))
         },
         Ty::Project {
             class,
@@ -521,7 +637,7 @@ fn match_type(
                 && pattern_args
                     .iter()
                     .zip(goal_args)
-                    .all(|(pattern, goal)| match_type(pattern, goal, implementation, bindings))
+                    .all(|(pattern, goal)| match_type(pattern, goal, owner, bindings))
         },
         Ty::Dict {
             class,
@@ -540,7 +656,7 @@ fn match_type(
                 && pattern_args
                     .iter()
                     .zip(goal_args)
-                    .all(|(pattern, goal)| match_type(pattern, goal, implementation, bindings))
+                    .all(|(pattern, goal)| match_type(pattern, goal, owner, bindings))
         },
         Ty::App {
             fun,
@@ -554,12 +670,12 @@ fn match_type(
                 return false;
             };
 
-            match_type(fun, goal_fun, implementation, bindings)
+            match_type(fun, goal_fun, owner, bindings)
                 && pattern_args.len() == goal_args.len()
                 && pattern_args
                     .iter()
                     .zip(goal_args)
-                    .all(|(pattern, goal)| match_type(pattern, goal, implementation, bindings))
+                    .all(|(pattern, goal)| match_type(pattern, goal, owner, bindings))
         },
         Ty::Fn {
             params: pattern_params,
@@ -577,8 +693,8 @@ fn match_type(
                 && pattern_params
                     .iter()
                     .zip(goal_params)
-                    .all(|(pattern, goal)| match_type(pattern, goal, implementation, bindings))
-                && match_type(pattern_ret, goal_ret, implementation, bindings)
+                    .all(|(pattern, goal)| match_type(pattern, goal, owner, bindings))
+                && match_type(pattern_ret, goal_ret, owner, bindings)
         },
         Ty::Lam { binder, kind, body } => {
             let Ty::Lam {
@@ -592,7 +708,7 @@ fn match_type(
 
             binder == goal_binder
                 && kind == goal_kind
-                && match_type(body, goal_body, implementation, bindings)
+                && match_type(body, goal_body, owner, bindings)
         },
     }
 }

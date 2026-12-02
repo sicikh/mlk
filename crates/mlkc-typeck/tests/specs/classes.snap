@@ -28,6 +28,9 @@ MODULE TYPES
   fun below: ('0, '0) -> Bool
   fun below-red: () -> Bool
   fun same-red: (Color, Color) -> Bool
+  fun describe-local-red: () -> String
+  fun describe-local-red-entry: () -> String
+  fun below-local-red: () -> Bool
   data Counter = Counter
   data List = Nil | Cons(head: '0, tail: List['0])
   data Color = Red | Green | Blue
@@ -366,6 +369,44 @@ CHECKED BODY
   expr #1: Color
   expr #2: Color
   expr #3: Bool
+  pat #0: Color
+  pat #1: Color
+```
+
+`fun describe-local-red`
+
+```
+CHECKED BODY
+  expr #0: String
+  expr #1: (Color) -> String
+  expr #2: Color
+  expr #3: String
+  expr #4: String
+  pat #0: Color
+```
+
+`fun describe-local-red-entry`
+
+```
+CHECKED BODY
+  expr #0: String
+  expr #1: (Color) -> String
+  expr #2: Color
+  expr #3: String
+  expr #4: String
+  pat #0: Color
+```
+
+`fun below-local-red`
+
+```
+CHECKED BODY
+  expr #0: Bool
+  expr #1: (Color, Color) -> Bool
+  expr #2: Color
+  expr #3: Color
+  expr #4: Bool
+  expr #5: Bool
   pat #0: Color
   pat #1: Color
 ```

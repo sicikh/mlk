@@ -108,7 +108,7 @@ pub mod walk;
 pub use crate::{
     body::{
         BinaryOp, Body, BodyBuilder, Expr, ExprId, IfArm, LambdaParam, Literal, LocalFunctionData,
-        MatchArm, Pat, PatArg, PatId, UnaryOp,
+        LocalImplData, LocalImplMemberData, MatchArm, Pat, PatArg, PatId, UnaryOp,
     },
     body_source_map::BodySourceMap,
     closure::{Closure, Read},
@@ -116,9 +116,9 @@ pub use crate::{
     id::{
         AdtLoc, AliasLoc, AssocLoc, BodyEntityLoc, BodyLoc, ClassLoc, ConstLoc, ConstructorLoc,
         EntityLoc, FieldLoc, FunctionLoc, ImplLoc, ItemKind, ItemLoc, ItemLocData, ItemLocLike,
-        LocalConstId, LocalDefId, LocalFunctionId, MemberLoc, MemberOwner, ModuleAliasId,
-        ModuleClassId, ModuleDefId, ModuleDefWithBodyId, ModuleId, OwnFieldLoc, PatternMember,
-        SelectorLoc, TypePatternLoc, UseLoc, ValueMember, WrongKind,
+        LocalConstId, LocalDefId, LocalFunctionId, LocalImplId, LocalMemberId, MemberLoc,
+        MemberOwner, ModuleAliasId, ModuleClassId, ModuleDefId, ModuleDefWithBodyId, ModuleId,
+        OwnFieldLoc, PatternMember, SelectorLoc, TypePatternLoc, UseLoc, ValueMember, WrongKind,
     },
     interface::{Export, Interface},
     item_data::{

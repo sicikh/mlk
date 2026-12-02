@@ -6,16 +6,18 @@
 //! against the names of the module.
 
 use mlkc_hir_def::{
-    Attributes, BinaryOp, BodyBuilder, BodySourceMap, Expr, ExprId, IfArm, ItemKind, ItemTree,
-    LambdaParam, Literal, LocalDefId, LocalFunctionData, MatchArm, Name, Namespace, Pat, PatArg,
-    PatId, PathAnchor, PathData, UnaryOp,
+    Attributes, BinaryOp, BodyBuilder, BodySourceMap, ConstraintListData, Expr, ExprId, IfArm,
+    ItemKind, ItemTree, LambdaParam, Literal, LocalDefId, LocalFunctionData, LocalImplData,
+    LocalImplId, LocalImplMemberData, LocalMemberId, MatchArm, Name, Namespace, Pat, PatArg, PatId,
+    PathAnchor, PathData, TypeRef, UnaryOp,
 };
 use mlkc_intern::Interned;
 use mlkc_rowan::{AstNode, AstSeparatedList};
 use mlkc_span::Span;
 use mlkc_syntax::{
     AnyParameter, BinExpr, CallExpr, Expr as ExprSyntax, FieldExpr, FunDecl, IfArm as IfArmSyntax,
-    IfExpr as IfExprSyntax, LambdaExpr as LambdaExprSyntax, LetExpr, Literal as LiteralSyntax,
+    IfExpr as IfExprSyntax, ImplBody as ImplBodySyntax, ImplDecl, ImplMember as ImplMemberSyntax,
+    LambdaExpr as LambdaExprSyntax, LetExpr, Literal as LiteralSyntax,
     LocalExpr as LocalExprSyntax, MatchArm as MatchArmSyntax, MatchExpr as MatchExprSyntax,
     ModuleItem, Pat as PatSyntax, Path as PathSyntax, PathExpr, PatternArgument, PipeExpr,
     PlaceholderExpr, SyntaxKind, SyntaxNode, SyntaxToken, TextRange, TextSize, UfcsCall, UnaryExpr,
@@ -42,6 +44,7 @@ pub(crate) fn lower(tree: &ItemTree, decl: &FunDecl, scoped: &[Name]) -> Option<
         scoped,
         builder: BodyBuilder::new(),
         names: Vec::new(),
+        local_context: Vec::new(),
         outer: None,
         pipes: 0,
         pipe: None,
@@ -116,6 +119,14 @@ struct BodyLowering<'a> {
     /// The names the body declares, the innermost last, with what each of them denotes: a
     /// binding the body made, or a function declared inside it.
     names: Vec<(Name, PathAnchor)>,
+    /// The names of the context binders of the `local` block whose items are being lowered.
+    ///
+    /// A binder is not a value and has no anchor of its own: it is a name an entry of a
+    /// dictionary list and a qualified call are rooted at ([ADR-0037]), so the lowering keeps
+    /// it quiet and the check is what reads it.
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    local_context: Vec<Name>,
     /// The environment of the function declared in a `local` that is being lowered, if one is:
     /// the height the names of the function itself start at, and the name of the function.
     ///
@@ -293,6 +304,7 @@ impl BodyLowering<'_> {
     fn report_unresolved(&mut self, path: &PathSyntax, name: &Name) {
         if self.declares(name)
             || self.scoped.contains(name)
+            || self.local_context.contains(name)
             || self.tree.has_constructor(name)
             || path::names_a_name(self.tree, name)
         {
@@ -743,7 +755,10 @@ impl BodyLowering<'_> {
                     continue;
                 },
                 ModuleItem::ImplDecl(decl) => {
-                    self.report_unread_local_item(ItemKind::Impl, decl.syntax());
+                    if let Some(id) = self.local_impl(&decl) {
+                        items.push(LocalDefId::Impl(id));
+                    }
+
                     continue;
                 },
                 ModuleItem::TypeAliasDecl(decl) => {
@@ -828,6 +843,224 @@ impl BodyLowering<'_> {
         let diagnostic = LoweringDiag::new(error, span(self.file(), node));
 
         self.diagnostics.push(diagnostic);
+    }
+
+    /// Lowers an impl declared inside a `local` block ([ADR-0036], [ADR-0037]).
+    ///
+    /// The impl's parameters and its context are the ones it writes; its members are the
+    /// functions that fill its dictionary. Every name is in scope before a member body is
+    /// lowered: the name of the impl, the names of its context binders, and the parameters of
+    /// the member. A member body reads its own parameters only, as a function declared in a
+    /// `local` does.
+    ///
+    /// A local impl of a class with associated types needs a local data type to seal the
+    /// equation, and local data is not read yet: an associated-type member is reported.
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn local_impl(&mut self, decl: &ImplDecl) -> Option<LocalImplId> {
+        let file = self.file();
+        let implementation = name(decl.name());
+
+        self.local_impl_modifiers(decl, &implementation);
+
+        let parameters = ty::parameters(decl.parameters(), file, &mut self.diagnostics);
+        let constraints = decl
+            .constraints()
+            .map_or_else(ConstraintListData::default, |list| {
+                decl::constraints_of(&list, file, &mut self.diagnostics)
+            });
+        let head = decl.head().ok().map_or(TypeRef::Missing, |head| {
+            ty::type_ref(Some(head), file, &mut self.diagnostics)
+        });
+
+        let mut members = Vec::new();
+        let mut bodies = Vec::new();
+        let mut seen: Vec<Name> = Vec::new();
+
+        if let Ok(ImplBodySyntax::ImplMembers(list)) = decl.body() {
+            for node in list.members().syntax().children() {
+                let Some(member) = ImplMemberSyntax::cast(node) else {
+                    continue;
+                };
+
+                match member {
+                    ImplMemberSyntax::AssocTypeDecl(assoc) => {
+                        let error = LoweringError::LocalImplAssocType {
+                            implementation: implementation.clone(),
+                            member: name(assoc.name()),
+                        };
+                        let diagnostic = LoweringDiag::new(error, span(file, assoc.syntax()));
+
+                        self.diagnostics.push(diagnostic);
+                    },
+                    ImplMemberSyntax::FunDecl(function) => {
+                        let member_name = name(function.name());
+
+                        if seen.contains(&member_name) {
+                            let error = LoweringError::DuplicateImplMember {
+                                implementation: implementation.clone(),
+                                name: member_name,
+                            };
+                            let diagnostic =
+                                LoweringDiag::new(error, span(file, function.syntax()));
+
+                            self.diagnostics.push(diagnostic);
+
+                            continue;
+                        }
+
+                        seen.push(member_name.clone());
+                        self.local_function_modifiers(&function, &member_name);
+
+                        if function.body().is_none() {
+                            let error = LoweringError::ImplMemberWithoutBody {
+                                implementation: implementation.clone(),
+                                member: member_name.clone(),
+                            };
+                            let diagnostic =
+                                LoweringDiag::new(error, span(file, function.syntax()));
+
+                            self.diagnostics.push(diagnostic);
+                        }
+
+                        let parameters =
+                            ty::parameters(function.type_parameters(), file, &mut self.diagnostics);
+                        let mut signature = decl::signature(&function, file, &mut self.diagnostics);
+                        decl::reject_impl_types(
+                            &function,
+                            &member_name,
+                            &mut signature,
+                            file,
+                            &mut self.diagnostics,
+                        );
+                        let constraints = function
+                            .constraints()
+                            .map_or_else(ConstraintListData::default, |list| {
+                                decl::constraints_of(&list, file, &mut self.diagnostics)
+                            });
+                        let mut params = Vec::new();
+                        let mut bound = Vec::new();
+
+                        for parameter in decl::parameters(&function) {
+                            let (pat, names) =
+                                self.pattern(parameter.as_ref().and_then(|it| it.pat().ok()));
+
+                            params.push(pat);
+                            bound.extend(
+                                names
+                                    .into_iter()
+                                    .map(|(name, bound)| (name, PathAnchor::Binding(bound))),
+                            );
+                        }
+
+                        let index = members.len() as u32;
+
+                        members.push(LocalImplMemberData {
+                            name: member_name.clone(),
+                            parameters,
+                            signature,
+                            constraints,
+                            params,
+                        });
+                        bodies.push((index, function, member_name, bound));
+                    },
+                    ImplMemberSyntax::BogusImplMember(_) => {},
+                }
+            }
+        }
+
+        let context: Vec<Name> = constraints
+            .binders
+            .iter()
+            .map(|binder| binder.name.clone())
+            .collect();
+        let id = self.builder.declare_local_impl(LocalImplData {
+            name: implementation.clone(),
+            parameters,
+            head,
+            constraints,
+            members,
+        });
+
+        // The name of the impl is a name of the `local`: a path that writes it is anchored
+        // to the impl, so the check can say what a dictionary is when it is used as a value.
+        self.names.push((
+            implementation.clone(),
+            PathAnchor::Local(LocalDefId::Impl(id)),
+        ));
+
+        for (index, function, member_name, bound) in bodies {
+            let height = self.names.len();
+            let outer = self.outer.replace((height, member_name));
+            let context_mark = self.local_context.len();
+
+            self.local_context.extend(context.iter().cloned());
+            self.names.extend(bound);
+            let root = self.optional(function.body().and_then(|body| body.expr().ok()));
+            self.names.truncate(height);
+            self.local_context.truncate(context_mark);
+
+            self.outer = outer;
+            self.builder
+                .set_local_member_root(LocalMemberId::new(id, index), root);
+        }
+
+        Some(id)
+    }
+
+    /// Reports the attributes, the visibility, and `explicit` an impl declared inside a body
+    /// carries.
+    ///
+    /// A local impl has no interface and no module to reach: what the modifiers are about is
+    /// an item of a module, and an impl declared in a `local` is not one.
+    fn local_impl_modifiers(&mut self, decl: &ImplDecl, implementation: &Name) {
+        let file = self.file();
+        let mut known = Attributes::default();
+
+        for attribute in decl::attributes(&decl.attributes()) {
+            let attribute_name = name(attribute.name());
+            let error = if known.insert(&attribute_name) {
+                LoweringError::LocalImplAttribute {
+                    implementation: implementation.clone(),
+                    attribute: attribute_name,
+                }
+            } else {
+                LoweringError::UnknownAttribute {
+                    name: attribute_name,
+                }
+            };
+            let diagnostic = LoweringDiag::new(error, span(file, attribute.syntax()));
+
+            self.diagnostics.push(diagnostic);
+        }
+
+        if let Some(token) = decl.visibility_token() {
+            let error = LoweringError::LocalImplVisibility {
+                implementation: implementation.clone(),
+            };
+            let diagnostic = LoweringDiag::new(error, Span::new(file, token.text_trimmed_range()));
+
+            self.diagnostics.push(diagnostic);
+        }
+
+        if let Some(token) = decl.explicit_token() {
+            let error = LoweringError::LocalImplExplicit {
+                implementation: implementation.clone(),
+            };
+            let diagnostic = LoweringDiag::new(error, Span::new(file, token.text_trimmed_range()));
+
+            self.diagnostics.push(diagnostic);
+        }
+
+        if let Ok(ImplBodySyntax::ImplEntry(entry)) = decl.body() {
+            let error = LoweringError::LocalImplAlias {
+                implementation: implementation.clone(),
+            };
+            let diagnostic = LoweringDiag::new(error, span(file, entry.syntax()));
+
+            self.diagnostics.push(diagnostic);
+        }
     }
 
     /// Reports the attributes and the visibility a function declared inside a body carries.

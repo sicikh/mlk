@@ -535,7 +535,10 @@ impl EntryResolver<'_> {
 
                 Evidence::Error
             },
-            GoalResult::Ambiguous(implementations) => {
+            GoalResult::Ambiguous {
+                implementations,
+                locals,
+            } => {
                 diagnostics.push(TypeDiag::new(
                     TypeError::AmbiguousConstraint {
                         goal: goal.clone(),
@@ -543,6 +546,7 @@ impl EntryResolver<'_> {
                             .into_iter()
                             .map(|entity| entity.item)
                             .collect(),
+                        locals,
                     },
                     self.place.clone(),
                 ));
@@ -626,7 +630,10 @@ impl EntryResolver<'_> {
 
                     superclasses.push(Evidence::Error);
                 },
-                GoalResult::Ambiguous(implementations) => {
+                GoalResult::Ambiguous {
+                    implementations,
+                    locals,
+                } => {
                     diagnostics.push(TypeDiag::new(
                         TypeError::AmbiguousConstraint {
                             goal,
@@ -634,6 +641,7 @@ impl EntryResolver<'_> {
                                 .into_iter()
                                 .map(|entity| entity.item)
                                 .collect(),
+                            locals,
                         },
                         self.place.clone(),
                     ));

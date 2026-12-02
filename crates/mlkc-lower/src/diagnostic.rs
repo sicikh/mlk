@@ -170,6 +170,61 @@ pub enum LoweringError {
         /// The name the derived impl is written under.
         implementation: Name,
     },
+    /// An impl declared inside a body writes an attribute.
+    ///
+    /// What an attribute of the language says is about an item of a module, and a local impl
+    /// is not one ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    LocalImplAttribute {
+        /// The impl.
+        implementation: Name,
+        /// The attribute as it is written.
+        attribute: Name,
+    },
+    /// An impl declared inside a body is declared public.
+    ///
+    /// What `pub` reaches is a module, and a local impl is visible in its `local` block alone
+    /// ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    LocalImplVisibility {
+        /// The impl.
+        implementation: Name,
+    },
+    /// An impl declared inside a body is declared `explicit`.
+    ///
+    /// A local impl is already reachable by its name alone, and an explicit impl is named by
+    /// the modules its table serves ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    LocalImplExplicit {
+        /// The impl.
+        implementation: Name,
+    },
+    /// An impl declared inside a body is an alias of an entry.
+    ///
+    /// A local alias is a dictionary of the block, and resolving its entry where the alias is
+    /// declared is not read yet ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    LocalImplAlias {
+        /// The impl.
+        implementation: Name,
+    },
+    /// An impl declared inside a body provides an associated type.
+    ///
+    /// A local impl of a class with associated types needs a head sealed to the body, which a
+    /// local data type provides; local data is not read yet ([ADR-0035], [ADR-0036]).
+    ///
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    LocalImplAssocType {
+        /// The impl.
+        implementation: Name,
+        /// The associated type.
+        member: Name,
+    },
     /// An integer literal does not fit the value the HIR holds it in.
     IntegerLiteralTooLarge {
         /// The literal as the module wrote it.
@@ -463,6 +518,38 @@ impl LoweringError {
                 format!(
                     "`{implementation:?}` is a public derived impl, and the data type it derives \
                      for is not public"
+                )
+            },
+            Self::LocalImplAttribute {
+                implementation,
+                attribute,
+            } => {
+                format!(
+                    "`{implementation:?}` is an impl declared in a `local`, and it carries \
+                     `{attribute:?}`"
+                )
+            },
+            Self::LocalImplVisibility { implementation } => {
+                format!("`{implementation:?}` is an impl declared in a `local`, and it is `pub`")
+            },
+            Self::LocalImplExplicit { implementation } => {
+                format!(
+                    "`{implementation:?}` is an impl declared in a `local`, and it is `explicit`"
+                )
+            },
+            Self::LocalImplAlias { implementation } => {
+                format!(
+                    "`{implementation:?}` is an impl declared in a `local`, and it names an entry \
+                     rather than writing its members"
+                )
+            },
+            Self::LocalImplAssocType {
+                implementation,
+                member,
+            } => {
+                format!(
+                    "`{implementation:?}` is an impl declared in a `local`, and it provides the \
+                     associated type `{member:?}`"
                 )
             },
             Self::UnresolvedName { name } => {
@@ -788,6 +875,11 @@ impl DiagKind for LoweringError {
             Self::ImplArgumentWithoutAName { .. } => "42",
             Self::ImplTypeHere { .. } => "43",
             Self::DeriveRaisesVisibility { .. } => "44",
+            Self::LocalImplAttribute { .. } => "45",
+            Self::LocalImplVisibility { .. } => "46",
+            Self::LocalImplExplicit { .. } => "47",
+            Self::LocalImplAlias { .. } => "48",
+            Self::LocalImplAssocType { .. } => "49",
         }
     }
 }

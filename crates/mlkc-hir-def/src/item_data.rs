@@ -496,7 +496,7 @@ pub struct ConstraintListData {
 impl ConstraintListData {
     /// Resolves the types of the constraints with the type variables in scope where they are
     /// written.
-    fn resolve(&mut self, scope: &LocalScope, vars: &[(Name, TypeVarId)]) {
+    pub(crate) fn resolve(&mut self, scope: &LocalScope, vars: &[(Name, TypeVarId)]) {
         for binder in &mut self.binders {
             binder.ty.resolve_with(scope, vars);
         }

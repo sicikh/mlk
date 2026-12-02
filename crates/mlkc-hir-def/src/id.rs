@@ -11,7 +11,7 @@ use mlkc_la_arena::{ArenaIndex, ArenaToken, Idx, RawIdx};
 use mlkc_vfs::FileId;
 
 use crate::{
-    body::{LocalConstData, LocalFunctionData},
+    body::{LocalConstData, LocalFunctionData, LocalImplData},
     item_tree::Entity,
     macros::{define_identity_family, for_each_item_kind},
     name::Name,
@@ -617,6 +617,73 @@ impl ArenaIndex for LocalConstId {
     }
 }
 
+/// The id of an impl declared inside one body ([ADR-0038]).
+///
+/// A local impl is not a module entity: it is visible in the `local` block that declares it,
+/// and its identity is the body and the place inside it.
+///
+/// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct LocalImplId(pub(crate) Idx<LocalImplData>);
+
+impl std::fmt::Debug for LocalImplId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "impl#{}", self.0.index())
+    }
+}
+
+impl LocalImplId {
+    /// The place of the impl in the arena of the body that declares it.
+    pub const fn index(self) -> usize {
+        self.0.index()
+    }
+}
+
+impl ArenaIndex for LocalImplId {
+    fn into_raw(self) -> RawIdx {
+        self.0.into_raw()
+    }
+
+    fn from_raw(index: RawIdx, token: ArenaToken) -> Self {
+        Self(<Idx<LocalImplData> as ArenaIndex>::from_raw(index, token))
+    }
+}
+
+/// The id of a member of an impl declared inside one body ([ADR-0038]).
+///
+/// A member is identified by its impl and its place in the declaration: a local impl is not
+/// reordered by anything that reaches an output, and its members are the ones it writes.
+///
+/// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct LocalMemberId {
+    owner: LocalImplId,
+    index: u32,
+}
+
+impl LocalMemberId {
+    /// A member of `owner` at `index` in the order the impl declares its members.
+    pub const fn new(owner: LocalImplId, index: u32) -> Self {
+        Self { owner, index }
+    }
+
+    /// The impl the member belongs to.
+    pub const fn owner(self) -> LocalImplId {
+        self.owner
+    }
+
+    /// The place of the member in the order the impl declares them.
+    pub const fn index(self) -> u32 {
+        self.index
+    }
+}
+
+impl std::fmt::Debug for LocalMemberId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "impl#{}::m#{}", self.owner.index(), self.index)
+    }
+}
+
 /// The id of an entity declared inside one body, whatever its kind.
 ///
 /// A local entity has no name of its own:
@@ -628,6 +695,10 @@ pub enum LocalDefId {
     Function(LocalFunctionId),
     /// A constant.
     Const(LocalConstId),
+    /// An impl declared in a `local` block ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    Impl(LocalImplId),
 }
 
 impl LocalDefId {
@@ -636,6 +707,7 @@ impl LocalDefId {
         match self {
             Self::Function(_) => ItemKind::Function,
             Self::Const(_) => ItemKind::Const,
+            Self::Impl(_) => ItemKind::Impl,
         }
     }
 }
@@ -645,6 +717,7 @@ impl std::fmt::Debug for LocalDefId {
         match self {
             Self::Function(id) => std::fmt::Debug::fmt(id, f),
             Self::Const(id) => std::fmt::Debug::fmt(id, f),
+            Self::Impl(id) => std::fmt::Debug::fmt(id, f),
         }
     }
 }
@@ -658,6 +731,12 @@ impl From<LocalFunctionId> for LocalDefId {
 impl From<LocalConstId> for LocalDefId {
     fn from(id: LocalConstId) -> Self {
         Self::Const(id)
+    }
+}
+
+impl From<LocalImplId> for LocalDefId {
+    fn from(id: LocalImplId) -> Self {
+        Self::Impl(id)
     }
 }
 

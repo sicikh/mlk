@@ -214,6 +214,15 @@ ITEM TREE
     param: Color -> data Color
     param: Color -> data Color
     ret: Bool -> use Bool
+  fun describe-local-red  @2.37
+    visibility: public
+    ret: String -> use String
+  fun describe-local-red-entry  @2.38
+    visibility: public
+    ret: String -> use String
+  fun below-local-red  @2.39
+    visibility: public
+    ret: Bool -> use Bool
   use Int  prelude
     path: std::prelude::Int
     visibility: private
@@ -796,6 +805,66 @@ paths
   path#0  Less::eq -> unresolved
   path#1  x -> binding pat#0
   path#2  y -> binding pat#1
+```
+
+`fun describe-local-red`
+
+```
+BODY fun describe-local-red in module #3
+
+root expr#4
+exprs
+  expr#0  literal "local"
+  expr#1  path path#0
+  expr#2  path path#1
+  expr#3  call expr#1 (expr#2)
+  expr#4  local (impl#0) in expr#3
+pats
+  pat#0  bind x
+paths
+  path#0  describe -> fun describe
+  path#1  Color::Red -> unresolved
+```
+
+`fun describe-local-red-entry`
+
+```
+BODY fun describe-local-red-entry in module #3
+
+root expr#4
+exprs
+  expr#0  literal "local"
+  expr#1  path path#0
+  expr#2  path path#1
+  expr#3  call expr#1{show-local-entry} (expr#2)
+  expr#4  local (impl#0) in expr#3
+pats
+  pat#0  bind x
+paths
+  path#0  Show::show -> use Show
+  path#1  Color::Red -> unresolved
+```
+
+`fun below-local-red`
+
+```
+BODY fun below-local-red in module #3
+
+root expr#5
+exprs
+  expr#0  literal true
+  expr#1  path path#0
+  expr#2  path path#1
+  expr#3  path path#2
+  expr#4  call expr#1{less-local} (expr#2, expr#3)
+  expr#5  local (impl#0) in expr#4
+pats
+  pat#0  bind x
+  pat#1  bind y
+paths
+  path#0  Less::eq -> unresolved
+  path#1  Color::Red -> unresolved
+  path#2  Color::Green -> unresolved
 ```
 
 `member impl level-eq::eq`

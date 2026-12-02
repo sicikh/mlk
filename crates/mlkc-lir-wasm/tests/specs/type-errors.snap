@@ -47,3 +47,15 @@ Not lowered: the module of the body is not whole.
 `fun arm-of-another-type`
 
 Not lowered: the module of the body is not whole.
+
+`fun non_exhaustive`
+
+Not lowered: the module of the body is not whole.
+
+`fun match_arm_of_another_type`
+
+Not lowered: the module of the body is not whole.
+
+`fun string_pattern`
+
+Not lowered: the module of the body is not whole.

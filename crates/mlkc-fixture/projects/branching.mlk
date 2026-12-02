@@ -5,6 +5,10 @@
 // written, and what is written after the `if` is written in the block the arms meet in.
 // An `if` without an `else` selects the unit its arms are, and the block control falls into
 // when no condition holds is the arm that writes it.
+//
+// A `match` is a choice of the same shape: the value is evaluated once, every literal arm
+// compares it and branches, and the arm that binds or ignores it is what the tests fall
+// through to.
 
 //- /main.mlk
 fun pick(flag: Bool): Int =
@@ -29,3 +33,21 @@ fun log_ordered(low: Bool, high: Bool): Unit =
         log(low)
     elif high then
         log(high)
+
+fun choose(value: Int): Int =
+    match value with
+    | 0 => 1
+    | 1 => 2
+    | _ => 3
+    end
+
+fun choose_bool(flag: Bool): Int =
+    match flag with
+    | true => 1
+    | false => 2
+    end
+
+fun echo(value: Int): Int =
+    match value with
+    | bound => bound
+    end

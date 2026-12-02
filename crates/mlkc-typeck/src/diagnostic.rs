@@ -125,19 +125,19 @@ pub enum TypeError {
         /// Which parameter is not written, or `None` for the result.
         parameter: Option<usize>,
     },
-    /// A `match` is written, and the check does not read one yet.
+    /// A pattern is written that the check does not read yet: a path or a constructor.
     ///
-    /// The HIR holds the value, the patterns, and the arms of a match; what a pattern means
-    /// against the type of the value, and which values the arms cover, is the usefulness
-    /// analysis of [ADR-0035], which the check does not hold yet.
+    /// A literal, a binding, and a wildcard are what the check reads today; a pattern that
+    /// destructures a value is a later stage.
+    PatternNotChecked,
+    /// The arms of a match do not cover every value of the type that is matched.
+    ///
+    /// A match on `Int` or `String` needs an arm that binds or ignores the value; a match on
+    /// `Bool` needs both truth values, or such an arm. The full usefulness analysis with
+    /// a witness is [ADR-0035]; this is the part of it that the check can see today.
     ///
     /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
-    MatchNotChecked,
-    /// A pattern is written that the check does not read yet: a literal, or a constructor.
-    ///
-    /// A binding and a wildcard are what the check binds today; a pattern that compares a value
-    /// or destructures one is a later stage.
-    PatternNotChecked,
+    NonExhaustiveMatch,
 }
 
 impl TypeError {
@@ -217,8 +217,10 @@ impl TypeError {
                  the type of its result",
                 )
             },
-            Self::MatchNotChecked => "the check does not read a `match` yet".to_owned(),
             Self::PatternNotChecked => "the check does not read this pattern yet".to_owned(),
+            Self::NonExhaustiveMatch => {
+                "the arms of this match do not cover every value".to_owned()
+            },
         }
     }
 
@@ -268,8 +270,8 @@ impl TypeError {
             } => "the type of this result is not written".to_owned(),
             Self::Unresolved { .. }
             | Self::MissingSignature
-            | Self::MatchNotChecked
-            | Self::PatternNotChecked => String::new(),
+            | Self::PatternNotChecked
+            | Self::NonExhaustiveMatch => String::new(),
         }
     }
 
@@ -343,8 +345,8 @@ impl DiagKind for TypeError {
             Self::IntOutOfRange { .. } => "13",
             Self::NoEquality { .. } => "14",
             Self::LocalFunctionMissingType { .. } => "15",
-            Self::MatchNotChecked => "16",
-            Self::PatternNotChecked => "17",
+            Self::PatternNotChecked => "16",
+            Self::NonExhaustiveMatch => "17",
         }
     }
 }

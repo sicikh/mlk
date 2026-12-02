@@ -20,3 +20,7 @@ typechecker[14]: the language has no equality for two values of `String` yet  @3
 typechecker[09]: a value of type `Int` is where a value of type `Bool` belongs  @432..437 (expected `Bool`, found `Int`)
 typechecker[09]: a value of type `String` is where a value of type `Int` belongs  @515..521 (expected `Int`, found `String`)
 typechecker[09]: a value of type `Int` is where a value of type `Unit` belongs  @584..585 (expected `Unit`, found `Int`)
+typechecker[17]: the arms of this match do not cover every value  @629..666
+typechecker[09]: a value of type `String` is where a value of type `Int` belongs  @749..755 (expected `Int`, found `String`)
+typechecker[14]: the language has no equality for two values of `String` yet  @846..849 (this type has no equality yet)
+  note: `Int` and `Bool` are the types with equality for now

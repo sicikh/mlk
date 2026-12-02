@@ -18,8 +18,8 @@
 
 use mlkc_hir_def::{
     BinaryOp, Body, BodyEntityLoc, EntityLoc, Expr, ExprId, IfArm, ItemKind, ItemLoc, ItemLocLike,
-    ItemTree, LambdaParam, Literal, LocalDefId, LocalFunctionId, Name, Namespace, Pat, PatId,
-    PathAnchor, PathId, Resolution, TypeRef, UnaryOp,
+    ItemTree, LambdaParam, Literal, LocalDefId, LocalFunctionId, MatchArm, Name, Namespace, Pat,
+    PatId, PathAnchor, PathId, Resolution, TypeRef, UnaryOp,
 };
 use mlkc_hir_ty::{CheckDeps, CheckedBody, INT_MAX, INT_MIN, Ty};
 use mlkc_stdx::FxIndexMap;
@@ -197,14 +197,7 @@ impl Checker<'_> {
             } => self.if_expr(cond, then_, &arms, otherwise),
             Expr::Lambda { params, body, .. } => self.lambda(&params, body),
             Expr::Local { items, body } => self.local_expr(expr, &items, body),
-            // A match is a choice between blocks: what its patterns cover is the usefulness
-            // analysis of [ADR-0035], which the check does not hold yet.
-            //
-            // [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
-            Expr::Match { .. } => {
-                self.report(TypeError::MatchNotChecked, expr);
-                InferTy::Error
-            },
+            Expr::Match { scrutinee, arms } => self.match_expr(expr, scrutinee, &arms, None),
         };
 
         self.record_expr(expr, ty.clone());
@@ -285,6 +278,16 @@ impl Checker<'_> {
             return;
         }
 
+        // A `match` propagates the expectation into the body of every arm: the arms are the
+        // expressions the place expects a value from, and the patterns are matched against the
+        // type of the value.
+        if let Expr::Match { scrutinee, arms } = self.body[expr].clone() {
+            self.match_expr(expr, scrutinee, &arms, Some(expected));
+            self.record_expr(expr, expected.clone());
+
+            return;
+        }
+
         let found = self.infer(expr);
         let expected = self.engine.repr(expected);
 
@@ -310,16 +313,109 @@ impl Checker<'_> {
     ///
     /// [ADR-0018]: ../../docs/adr/0018-values-as-words.md
     fn literal(&mut self, expr: ExprId, literal: &Literal) -> InferTy {
-        match literal {
-            Literal::Int(value) => {
-                if !(INT_MIN..=INT_MAX).contains(value) {
-                    self.report(TypeError::IntOutOfRange { value: *value }, expr);
-                }
+        if let Literal::Int(value) = literal
+            && !(INT_MIN..=INT_MAX).contains(value)
+        {
+            self.report(TypeError::IntOutOfRange { value: *value }, expr);
+        }
 
-                self.builtin(Builtin::Int)
-            },
+        self.literal_type(literal)
+    }
+
+    /// The type a literal has, which is what a literal pattern is matched against as well.
+    fn literal_type(&self, literal: &Literal) -> InferTy {
+        match literal {
+            Literal::Int(_) => self.builtin(Builtin::Int),
             Literal::Bool(_) => self.builtin(Builtin::Boolean),
             Literal::Str(_) => self.builtin(Builtin::String),
+        }
+    }
+
+    /// Checks a `match`: the value, the patterns matched against it, and the body of every arm.
+    ///
+    /// The value is inferred once, and every pattern is bound against its type: an arm binds
+    /// its names for its own body and no other. The bodies are checked against one type, which
+    /// is what the place expects where the match is checked and a fresh variable where it is
+    /// inferred.
+    ///
+    /// A literal pattern is the only refutable pattern the check reads today, and a binding or
+    /// a wildcard is what covers the rest of the values: a match on `Int` or `String` needs one,
+    /// and a match on `Bool` needs both truth values or one. Constructor patterns are
+    /// a later stage, and a match that writes one is reported rather than read.
+    fn match_expr(
+        &mut self,
+        expr: ExprId,
+        scrutinee: ExprId,
+        arms: &[MatchArm],
+        expected: Option<&InferTy>,
+    ) -> InferTy {
+        let scrutinee_ty = self.infer(scrutinee);
+        let scheme = Scheme {
+            ty: scrutinee_ty.clone(),
+            params: Vec::new(),
+        };
+        let result = expected.cloned().unwrap_or_else(|| self.engine.fresh_var());
+        let mut catch_all = false;
+        let mut truth_values = [false; 2];
+
+        for arm in arms {
+            self.bind_pat(arm.pat, &scheme);
+            self.check(arm.body, &result);
+
+            match self.body[arm.pat].clone() {
+                Pat::Wildcard | Pat::Bind(_) => catch_all = true,
+                Pat::Literal(Literal::Bool(value)) => {
+                    truth_values[usize::from(value)] = true;
+                },
+                _ => {},
+            }
+        }
+
+        self.exhaustive_match(expr, &scrutinee_ty, catch_all, truth_values);
+
+        result
+    }
+
+    /// Reports a match whose arms leave values of the type uncovered.
+    ///
+    /// What the check can see today is the builtin types: `Bool` is covered by its two truth
+    /// values or by an arm that binds or ignores the value, and `Int` and `String` need the
+    /// arm. A data type the check does not read the constructors of is not reported here: the
+    /// usefulness analysis of [ADR-0035] is the stage that covers it, and a false report now
+    /// would be worse than a missing one.
+    ///
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+    fn exhaustive_match(
+        &mut self,
+        expr: ExprId,
+        scrutinee_ty: &InferTy,
+        catch_all: bool,
+        truth_values: [bool; 2],
+    ) {
+        if catch_all {
+            return;
+        }
+
+        let scrutinee = self.engine.zonk(scrutinee_ty);
+        let Ty::Adt { adt, args } = &scrutinee else {
+            return;
+        };
+
+        if !args.is_empty() {
+            return;
+        }
+
+        let builtins = self.deps.builtins();
+        let exhaustive = if adt == builtins.boolean() {
+            truth_values[0] && truth_values[1]
+        } else if adt == builtins.int() || adt == builtins.string() || adt == builtins.unit() {
+            false
+        } else {
+            return;
+        };
+
+        if !exhaustive {
+            self.report(TypeError::NonExhaustiveMatch, expr);
         }
     }
 
@@ -842,11 +938,53 @@ impl Checker<'_> {
                 self.record_pat(pat, scheme.ty.clone());
                 self.bindings.insert(pat, scheme.clone());
             },
-            // A literal and a constructor pattern are refutable, and what they cover is read
-            // by the usefulness analysis of [ADR-0035], which the check does not hold yet.
+            // A literal is refutable, and what it compares against is the value it is matched
+            // with: the arms of a match are where one is read. A string literal needs equality
+            // the language has no type for yet, and is reported rather than compared.
+            Pat::Literal(literal) => {
+                if let Literal::Int(value) = &literal
+                    && !(INT_MIN..=INT_MAX).contains(value)
+                {
+                    self.report_at(
+                        TypeError::IntOutOfRange { value: *value },
+                        TypePlace::Pat(pat),
+                    );
+                }
+
+                if matches!(literal, Literal::Str(_)) {
+                    let string = self.builtin(Builtin::String);
+                    let string = self.engine.zonk(&string);
+                    self.report_at(TypeError::NoEquality { ty: string }, TypePlace::Pat(pat));
+                    self.record_pat(pat, InferTy::Error);
+
+                    return;
+                }
+
+                let literal_ty = self.literal_type(&literal);
+
+                if let Err(error) = self.engine.unify(&scheme.ty, &literal_ty) {
+                    match error {
+                        UnifyError::Mismatch { expected, found } => {
+                            let expected = self.engine.zonk(&expected);
+                            let found = self.engine.zonk(&found);
+                            self.report_at(
+                                TypeError::TypeMismatch { expected, found },
+                                TypePlace::Pat(pat),
+                            );
+                        },
+                        UnifyError::Recursive => {
+                            self.report_at(TypeError::RecursiveType, TypePlace::Pat(pat));
+                        },
+                    }
+                }
+
+                self.record_pat(pat, scheme.ty.clone());
+            },
+            // A path and a constructor pattern are what the usefulness analysis of [ADR-0035]
+            // reads, and the check does not hold it yet.
             //
             // [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
-            Pat::Literal(_) | Pat::Path(_) | Pat::Constructor { .. } => {
+            Pat::Path(_) | Pat::Constructor { .. } => {
                 self.report_at(TypeError::PatternNotChecked, TypePlace::Pat(pat));
                 self.record_pat(pat, InferTy::Error);
             },

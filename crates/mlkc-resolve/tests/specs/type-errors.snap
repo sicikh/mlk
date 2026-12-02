@@ -30,6 +30,12 @@ SCOPE
     value: fun branch-of-another-type in module #3 (private)
   arm-of-another-type
     value: fun arm-of-another-type in module #3 (private)
+  non_exhaustive
+    value: fun non_exhaustive in module #3 (private)
+  match_arm_of_another_type
+    value: fun match_arm_of_another_type in module #3 (private)
+  string_pattern
+    value: fun string_pattern in module #3 (private)
   Int
     ty: data Int in module #0 (private)
   Unit

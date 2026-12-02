@@ -358,6 +358,14 @@ impl Lowerer<'_, '_> {
             return slot;
         }
 
+        // A `match` writes its slot in the body of every arm, the same way.
+        if let Expr::Match { .. } = &node {
+            self.match_expr(slot, &node, span);
+            self.slots.insert(expr, slot);
+
+            return slot;
+        }
+
         // A lambda lifts its code into the body's lambda arena and writes a closure in its
         // place: the closure is the value of the expression.
         if let Expr::Lambda { .. } = &node {
@@ -525,12 +533,180 @@ impl Lowerer<'_, '_> {
 
                 Rvalue::Use(Operand::Local(value))
             },
-            // A `match` is a choice between blocks, which the check does not read yet; a body
-            // the check reported about is not lowered.
+            // A `match` is lowered by the rule that reads one, which `Lowerer::expr` calls
+            // before this; a match met here is a gap of that rule.
             Expr::Match { .. } => {
-                ice!("the lowering met a `match`, and the check accepted it")
+                ice!("the lowering met a `match` outside the rule that reads one")
             },
         }
+    }
+
+    /// Lowers a `match` into the blocks of it, writing `slot` in the body of every arm.
+    ///
+    /// The value is evaluated once, in the block control is in, and the arms are tried in the
+    /// order they are written: an arm with a literal pattern compares the value with the
+    /// literal and branches to the body of the arm or to the test after it, and an arm that
+    /// binds or ignores the value is what the tests fall through to. Every body writes the slot
+    /// of the expression and goes to the block the arms meet in. A match whose arms all fail
+    /// has no value to give: typeck reports a match on a type whose values the arms leave
+    /// uncovered, and a match on an empty type is the eliminator that never runs.
+    fn match_expr(&mut self, slot: LocalId, node: &Expr, span: Span) {
+        let Expr::Match { scrutinee, arms } = node else {
+            ice!("the lowering met an expression that is not a `match` in the rule of a `match`")
+        };
+
+        let scrutinee_slot = self.expr(*scrutinee);
+        let scrutinee_ty = self
+            .checked
+            .expr_type(*scrutinee)
+            .cloned()
+            .unwrap_or(Ty::Error);
+
+        // The arm that binds or ignores the value is what the tests fall through to; the arms
+        // written after it cannot be reached, since the pattern matches every value.
+        let catch_all = arms
+            .iter()
+            .position(|arm| matches!(self.body[arm.pat], Pat::Wildcard | Pat::Bind(_)));
+        let tested = catch_all.unwrap_or(arms.len());
+
+        // The blocks are allocated in the order control meets them: the body of an arm, the
+        // test of the arm after it, and the block the arms meet in last. A structured back end
+        // reads the order as the nesting of the choice, which is what makes every forward
+        // branch one to a block the block it leaves dominates.
+        let mut bodies = Vec::with_capacity(tested);
+        let mut tests = Vec::with_capacity(tested.saturating_sub(1));
+
+        for index in 0..tested {
+            bodies.push(self.open());
+
+            if index + 1 < tested {
+                tests.push(self.open());
+            }
+        }
+
+        let fallback = self.open();
+        let join = self.open();
+
+        for index in 0..tested {
+            if index > 0 {
+                self.current = tests[index - 1];
+            }
+
+            let arm = &arms[index];
+            let span = self.span_pat(arm.pat);
+            let Pat::Literal(literal) = &self.body[arm.pat] else {
+                ice!(
+                    "the lowering met a `match` arm whose pattern is neither a literal nor a \
+                     binding, and the check accepted it"
+                )
+            };
+            let (op, constant) = match literal {
+                Literal::Int(value) => {
+                    if !(INT_MIN..=INT_MAX).contains(value) {
+                        ice!(
+                            "the lowering met the `Int` literal `{value}` in a pattern, which does \
+                             not fit the 31-bit representation, and the check accepted it"
+                        );
+                    }
+
+                    (PrimOp::IntEq, Const::Int(*value as i32))
+                },
+                Literal::Bool(value) => (PrimOp::BoolEq, Const::Bool(*value)),
+                Literal::Str(_) => {
+                    ice!("the lowering met a string literal pattern, and the check accepted it")
+                },
+            };
+
+            let boolean = Ty::adt(self.deps.builtins().boolean().clone());
+            let condition = self.slot(span, None, boolean);
+
+            self.assign(
+                Place::Local(condition),
+                Rvalue::Prim {
+                    op,
+                    args: vec![Operand::Local(scrutinee_slot), Operand::Const(constant)],
+                },
+                span,
+            );
+
+            let next = if index + 1 < tested {
+                tests[index]
+            } else {
+                fallback
+            };
+
+            self.seal(Terminator::Branch {
+                cond: Operand::Local(condition),
+                then_: BlockTarget {
+                    block: bodies[index],
+                    args: Vec::new(),
+                },
+                else_: BlockTarget {
+                    block: next,
+                    args: Vec::new(),
+                },
+                span,
+            });
+        }
+
+        // A match whose first arm is the one that binds or ignores the value has no test to
+        // write: the block control is in falls through to the arm.
+        if tested == 0 {
+            self.seal(Terminator::Goto {
+                target: BlockTarget {
+                    block: fallback,
+                    args: Vec::new(),
+                },
+                span,
+            });
+        }
+
+        for (index, arm) in arms.iter().take(tested).enumerate() {
+            self.current = bodies[index];
+
+            let span = self.span_expr(arm.body);
+            let value = self.expr(arm.body);
+
+            self.assign(Place::Local(slot), Rvalue::Use(Operand::Local(value)), span);
+            self.seal(Terminator::Goto {
+                target: BlockTarget {
+                    block: join,
+                    args: Vec::new(),
+                },
+                span,
+            });
+        }
+
+        self.current = fallback;
+
+        match catch_all {
+            Some(index) => {
+                let arm = &arms[index];
+                let pat_span = self.span_pat(arm.pat);
+
+                self.binding(
+                    arm.pat,
+                    Rvalue::Use(Operand::Local(scrutinee_slot)),
+                    pat_span,
+                    scrutinee_ty,
+                );
+
+                let span = self.span_expr(arm.body);
+                let value = self.expr(arm.body);
+
+                self.assign(Place::Local(slot), Rvalue::Use(Operand::Local(value)), span);
+                self.seal(Terminator::Goto {
+                    target: BlockTarget {
+                        block: join,
+                        args: Vec::new(),
+                    },
+                    span,
+                });
+            },
+            None => self.seal(Terminator::Unreachable { span }),
+        }
+
+        self.current = join;
     }
 
     /// Lowers an `if` into the blocks of it, writing `slot` in every arm.

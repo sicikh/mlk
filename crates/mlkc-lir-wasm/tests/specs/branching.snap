@@ -268,3 +268,136 @@ Structure:
   leaf b5
   return v2
 ```
+
+`fun choose`
+
+choose:
+```
+lir (entry b0) ret (ref i31)
+  params: v0: (ref i31)
+  locals: 1: (ref i31)
+  b0:
+    v2 = i31.get_s v0
+    v3 = i32.const 0
+    v4 = i32.eq v2, v3
+    branch v4 -> b1, b2
+  b1:
+    v12 = i32.const 1
+    v13 = ref.i31 v12
+    goto b5(v13)
+  b2:
+    v5 = i31.get_s v0
+    v6 = i32.const 1
+    v7 = i32.eq v5, v6
+    branch v7 -> b3, b4
+  b3:
+    v10 = i32.const 2
+    v11 = ref.i31 v10
+    goto b5(v11)
+  b4:
+    v8 = i32.const 3
+    v9 = ref.i31 v8
+    goto b5(v9)
+  b5(v1(local 1): (ref i31)):
+    return v1
+```
+
+Structure:
+
+```
+  block b5:
+    leaf b0
+    if v4:
+      leaf b1
+      params b5(v13)
+      br 1 -> b5
+    else:
+      leaf b2
+      if v7:
+        leaf b3
+        params b5(v11)
+        br 2 -> b5
+      else:
+        leaf b4
+        params b5(v9)
+        br 2 -> b5
+  leaf b5
+  return v1
+```
+
+`fun choose_bool`
+
+choose_bool:
+```
+lir (entry b0) ret (ref i31)
+  params: v0: (ref i31)
+  locals: 1: (ref i31)
+  b0:
+    v2 = i31.get_s v0
+    v3 = i32.const 1
+    v4 = i32.eq v2, v3
+    branch v4 -> b1, b2
+  b1:
+    v10 = i32.const 1
+    v11 = ref.i31 v10
+    goto b5(v11)
+  b2:
+    v5 = i31.get_s v0
+    v6 = i32.const 0
+    v7 = i32.eq v5, v6
+    branch v7 -> b3, b4
+  b3:
+    v8 = i32.const 2
+    v9 = ref.i31 v8
+    goto b5(v9)
+  b4:
+    unreachable
+  b5(v1(local 1): (ref i31)):
+    return v1
+```
+
+Structure:
+
+```
+  block b5:
+    leaf b0
+    if v4:
+      leaf b1
+      params b5(v11)
+      br 1 -> b5
+    else:
+      leaf b2
+      if v7:
+        leaf b3
+        params b5(v9)
+        br 2 -> b5
+      else:
+        leaf b4
+        unreachable
+  leaf b5
+  return v1
+```
+
+`fun echo`
+
+echo:
+```
+lir (entry b0) ret (ref i31)
+  params: v0: (ref i31)
+  locals: 
+  b0:
+    goto b1
+  b1:
+    goto b2
+  b2:
+    return v0
+```
+
+Structure:
+
+```
+  leaf b0
+  leaf b1
+  leaf b2
+  return v0
+```

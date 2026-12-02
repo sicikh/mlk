@@ -19,6 +19,9 @@ MODULE TYPES
   fun condition-not-a-bool: (Int) -> Int
   fun branch-of-another-type: () -> Int
   fun arm-of-another-type: (Bool) -> Unit
+  fun non_exhaustive: (Int) -> Int
+  fun match_arm_of_another_type: (Int) -> Int
+  fun string_pattern: (String) -> Int
 ```
 
 ### Checked Bodies
@@ -126,4 +129,41 @@ CHECKED BODY
   expr #1: {error}
   expr #2: Unit
   pat #0: Bool
+```
+
+`fun non_exhaustive`
+
+```
+CHECKED BODY
+  expr #0: Int
+  expr #1: Int
+  expr #2: Int
+  pat #0: Int
+  pat #1: Int
+```
+
+`fun match_arm_of_another_type`
+
+```
+CHECKED BODY
+  expr #0: Int
+  expr #1: {error}
+  expr #2: Int
+  expr #3: Int
+  pat #0: Int
+  pat #1: Int
+  pat #2: Int
+```
+
+`fun string_pattern`
+
+```
+CHECKED BODY
+  expr #0: String
+  expr #1: Int
+  expr #2: Int
+  expr #3: Int
+  pat #0: String
+  pat #1: {error}
+  pat #2: String
 ```

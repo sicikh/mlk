@@ -36,6 +36,18 @@ ITEM TREE
     param: Bool -> use Bool
     param: Bool -> use Bool
     ret: Unit -> use Unit
+  fun choose  @2.6
+    visibility: private
+    param: Int -> use Int
+    ret: Int -> use Int
+  fun choose_bool  @2.7
+    visibility: private
+    param: Bool -> use Bool
+    ret: Int -> use Int
+  fun echo  @2.8
+    visibility: private
+    param: Int -> use Int
+    ret: Int -> use Int
   use Int  prelude
     path: std::prelude::Int
     visibility: private
@@ -194,4 +206,68 @@ paths
   path#0  low -> binding pat#0
   path#1  log -> fun log
   path#2  high -> binding pat#1
+```
+
+`fun choose`
+
+```
+BODY fun choose in module #3
+
+root expr#4
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  literal 1
+  expr#2  literal 2
+  expr#3  literal 3
+  expr#4  match expr#0 with | pat#1 => expr#1 | pat#2 => expr#2 | pat#3 => expr#3
+pats
+  pat#0  bind value
+  pat#1  literal 0
+  pat#2  literal 1
+  pat#3  _
+paths
+  path#0  value -> binding pat#0
+```
+
+`fun choose_bool`
+
+```
+BODY fun choose_bool in module #3
+
+root expr#3
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  literal 1
+  expr#2  literal 2
+  expr#3  match expr#0 with | pat#1 => expr#1 | pat#2 => expr#2
+pats
+  pat#0  bind flag
+  pat#1  literal true
+  pat#2  literal false
+paths
+  path#0  flag -> binding pat#0
+```
+
+`fun echo`
+
+```
+BODY fun echo in module #3
+
+root expr#2
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  match expr#0 with | pat#1 => expr#1
+pats
+  pat#0  bind value
+  pat#1  bind bound
+paths
+  path#0  value -> binding pat#0
+  path#1  bound -> binding pat#1
 ```

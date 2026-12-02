@@ -20,6 +20,12 @@ SCOPE
     value: fun log in module #3 (private)
   log_ordered
     value: fun log_ordered in module #3 (private)
+  choose
+    value: fun choose in module #3 (private)
+  choose_bool
+    value: fun choose_bool in module #3 (private)
+  echo
+    value: fun echo in module #3 (private)
   Int
     ty: data Int in module #0 (private)
   Unit

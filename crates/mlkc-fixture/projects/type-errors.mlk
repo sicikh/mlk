@@ -38,3 +38,20 @@ fun branch-of-another-type(): Int =
 
 fun arm-of-another-type(flag: Bool): Unit =
     if flag then 1
+
+fun non_exhaustive(value: Int): Int =
+    match value with
+    | 0 => 1
+    end
+
+fun match_arm_of_another_type(value: Int): Int =
+    match value with
+    | 0 => "text"
+    | _ => 1
+    end
+
+fun string_pattern(value: String): Int =
+    match value with
+    | "a" => 1
+    | _ => 2
+    end

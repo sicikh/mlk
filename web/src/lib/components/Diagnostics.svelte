@@ -47,18 +47,29 @@
 
     /** Whether a label points at a place rather than at a piece of text: the end of a file is one. */
     const point = (label: Label) => label.end === label.start;
+
+    /**
+     * What a diagnostic is keyed by.
+     *
+     * The same report may be about two places --- one bad argument on two lines is one
+     * message twice --- so a key of the code and the message alone is not unique. The first
+     * label says where the report is about, and the index keeps the list unique even when
+     * the compiler reports the same place twice.
+     */
+    const key = (diagnostic: Diagnostic, at: number) =>
+        `${diagnostic.code}\u0000${diagnostic.message}\u0000${diagnostic.labels[0]?.start ?? ""}\u0000${at}`;
 </script>
 
 {#if diagnostics.length === 0}
     <p class="empty">No diagnostics.</p>
 {:else}
     <ul>
-        {#each diagnostics as diagnostic (diagnostic.code + diagnostic.message)}
+        {#each diagnostics as diagnostic, at (key(diagnostic, at))}
             <li class={diagnostic.level}>
                 <p class="head">
-                    <span class="code" title={diagnostic.category}
-                        >{codeOf(diagnostic)}</span
-                    >
+                    <span class="code" title={diagnostic.category}>
+                        {codeOf(diagnostic)}
+                    </span>
                     <span class="message">{diagnostic.message}</span>
                 </p>
 
@@ -67,28 +78,27 @@
                     <div class="snippet" class:primary={label.primary}>
                         <div class="line">
                             <span class="number">{label.line + 1}</span>
-                            <span class="source"
-                                >{snippet.before}<mark
+                            <span class="source">
+                                {snippet.before}<mark
                                     class:point={point(label)}
-                                    >{snippet.mark}</mark
-                                >{snippet.after}</span
-                            >
+                                >
+                                    {snippet.mark}
+                                </mark>{snippet.after}
+                            </span>
                         </div>
 
                         {#if label.message !== "" || label.primary}
                             <div class="line">
                                 <span class="number"></span>
-                                <span class="caret"
-                                    >{pad(snippet.before)}<span class="arrow"
-                                        >{snippet.mark === ""
+                                <span class="caret">
+                                    {pad(snippet.before)}<span class="arrow">
+                                        {snippet.mark === ""
                                             ? "^"
-                                            : "^".repeat(
-                                                  snippet.mark.length,
-                                              )}</span
-                                    >{label.message !== ""
+                                            : "^".repeat(snippet.mark.length)}
+                                    </span>{label.message !== ""
                                         ? ` ${label.message}`
-                                        : ""}</span
-                                >
+                                        : ""}
+                                </span>
                             </div>
                         {/if}
                     </div>

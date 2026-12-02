@@ -37,6 +37,85 @@ fun neq (entry b0)
     return v5
 ```
 
+`member impl index-counter::get`
+
+CFG form:
+
+```
+fun get (entry b0)
+  params: v0: dict Index[Counter, Int], v1: '0, v2: '1
+  b0:
+    l0 = use v0
+    l1(collection) = use v1
+    l2(key) = use v2
+    l3 = use l2
+    return l3
+```
+
+SSA form:
+
+```
+fun get (entry b0)
+  params: v0: dict Index[Counter, Int], v1: '0, v2: '1
+  b0:
+    return v2
+```
+
+`fun get-counter`
+
+CFG form:
+
+```
+fun get-counter (entry b0)
+  params: v0: dict Index[Counter, Int], v1: Counter
+  b0:
+    l0 = use v0
+    l1(counter) = use v1
+    l3 = use l1
+    l4 = const 7
+    l2 = call Index#0.l0(l0, l3, l4)
+    return l2
+```
+
+SSA form:
+
+```
+fun get-counter (entry b0)
+  params: v0: dict Index[Counter, Int], v1: Counter
+  b0:
+    v2 = const 7
+    v3 = call Index#0.v0(v0, v1, v2)
+    return v3
+```
+
+`fun get-counter-impl`
+
+CFG form:
+
+```
+fun get-counter-impl (entry b0)
+  params: v0: Counter
+  b0:
+    l0(counter) = use v0
+    l2 = use l0
+    l3 = fun get as a value
+    l4 = dictionary Index (l3)
+    l1 = call fun get-counter(l4, l2)
+    return l1
+```
+
+SSA form:
+
+```
+fun get-counter-impl (entry b0)
+  params: v0: Counter
+  b0:
+    v1 = fun get as a value
+    v2 = dictionary Index (v1)
+    v3 = call fun get-counter(v2, v0)
+    return v3
+```
+
 `member impl eq-color::eq`
 
 CFG form:

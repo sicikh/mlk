@@ -16,6 +16,23 @@ pub class Index[Collection, Key] =
     fun get(collection: Collection, key: Key): Index::Output[Collection, Key]
 end
 
+// An associated type reduces through the equation of the impl its head matches: the projection
+// `Index::Output[Counter, Int]` is `Int` wherever it is written ([ADR-0036], [ADR-0038]).
+//
+// [adr-0036]: ../../../../docs/adr/0036-classes-impls-associated-types.md
+// [adr-0038]: ../../../../docs/adr/0038-identity-interfaces-incrementality.md
+pub data Counter = Counter
+
+pub impl index-counter : Index[Counter, Int] =
+    type Output = Int
+    fun get(collection: Counter, key: Int): Int = key
+end
+
+pub fun get-counter{x : Index[Counter, Int]}(counter: Counter): Index::Output[Counter, Int] =
+    x::get(counter, 7)
+
+pub fun get-counter-impl(counter: Counter): Int = get-counter{index-counter}(counter)
+
 pub class Show[a] =
     fun show(x: a): String
 end

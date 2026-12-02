@@ -283,6 +283,76 @@ impl ModuleTypes {
         self.member_abis.get(member)
     }
 
+    /// The surface with every type replaced by `f` of it ([ADR-0038]).
+    ///
+    /// The shapes keep their order, so two compilations of one surface map it the same way.
+    ///
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    pub fn map_types(&self, f: &mut impl FnMut(&Ty) -> Ty) -> Self {
+        let mut mapped = Self::new();
+
+        for (entity, ty) in &self.types {
+            mapped.types.insert(entity.clone(), f(ty));
+        }
+
+        for (data, shape) in &self.datas {
+            mapped.datas.insert(data.clone(), shape.map_types(&mut *f));
+        }
+
+        for (alias, shape) in &self.aliases {
+            mapped
+                .aliases
+                .insert(alias.clone(), shape.map_types(&mut *f));
+        }
+
+        for (class, shape) in &self.classes {
+            mapped
+                .classes
+                .insert(class.clone(), shape.map_types(&mut *f));
+        }
+
+        for (implementation, shape) in &self.impls {
+            mapped
+                .impls
+                .insert(implementation.clone(), shape.map_types(&mut *f));
+        }
+
+        for (member, ty) in &self.members {
+            mapped.members.insert(member.clone(), f(ty));
+        }
+
+        for (member, ty) in &self.member_abis {
+            mapped.member_abis.insert(member.clone(), f(ty));
+        }
+
+        for (entity, constraints) in &self.constraints {
+            mapped.constraints.insert(
+                entity.clone(),
+                constraints
+                    .iter()
+                    .map(|constraint| constraint.map_args(&mut *f))
+                    .collect(),
+            );
+        }
+
+        mapped.constraint_names.clone_from(&self.constraint_names);
+
+        for (member, constraints) in &self.member_constraints {
+            mapped.member_constraints.insert(
+                member.clone(),
+                constraints
+                    .iter()
+                    .map(|constraint| constraint.map_args(&mut *f))
+                    .collect(),
+            );
+        }
+
+        mapped
+            .member_constraint_names
+            .clone_from(&self.member_constraint_names);
+        mapped
+    }
+
     /// Records the constraints a function binds.
     pub fn insert_constraints(
         &mut self,

@@ -51,6 +51,18 @@ impl AliasType {
         &self.body
     }
 
+    /// The shape with every type replaced by `f` of it ([ADR-0038]).
+    ///
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    pub fn map_types(&self, f: &mut impl FnMut(&Ty) -> Ty) -> Self {
+        Self {
+            parameters: self.parameters.iter().map(&mut *f).collect(),
+            parameter_kinds: self.parameter_kinds.clone(),
+            body: f(&self.body),
+            kind: self.kind.clone(),
+        }
+    }
+
     /// The kind of the alias as a constructor: the parameter kinds folded over the kind of the
     /// body. `Reader` has one parameter and the kind `Type -> Type -> Type`, because its body has
     /// kind `Type -> Type` ([ADR-0034]).

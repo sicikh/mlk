@@ -24,12 +24,16 @@
 //! - [`ty`] --- a type, and how it reads.
 //! - [`builtins`] --- the data types the language itself declares.
 //! - [`module_types`] --- the type surface of a module.
+//! - [`canonical`] --- the normal form of every type of a project ([ADR-0038]).
 //! - [`checked`] --- the types of one checked body.
+//!
+//! [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
 //! - [`deps`] --- what a check reads of the rest of the project.
 //! - [`dump`] --- a reading of the values, for a person and for a diff.
 
 pub mod alias_types;
 pub mod builtins;
+pub mod canonical;
 pub mod checked;
 pub mod class_types;
 pub mod data_types;
@@ -42,6 +46,7 @@ pub mod ty;
 pub use crate::{
     alias_types::AliasType,
     builtins::{BuiltinFunction, BuiltinFunctions, Builtins},
+    canonical::{CanonicalTypes, canonical_types, match_impl_arguments},
     checked::{CheckedBody, Evidence},
     class_types::{AssocType, ClassApplication, ClassMethodType, ClassType, RequiredType},
     data_types::{ConstructorType, DataTypes, FieldType},

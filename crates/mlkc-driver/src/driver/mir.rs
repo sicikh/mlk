@@ -144,7 +144,8 @@ impl Driver {
         // [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
         let mut deps = CheckDeps::new(inputs.builtins.clone())
             .with_graph(Arc::clone(&self.projects))
-            .with_closure(inputs.closure.clone());
+            .with_closure(inputs.closure.clone())
+            .with_canonical(Arc::clone(&inputs.canonical));
 
         for (named, types) in &inputs.types {
             deps = deps.with_types(*named, Arc::clone(types));

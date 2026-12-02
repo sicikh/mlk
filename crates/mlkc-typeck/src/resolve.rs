@@ -137,7 +137,24 @@ impl<'a> PathResolver<'a> {
             &mut errors,
         );
 
-        (resolved, errors)
+        // A type a body writes is a type of the project: a projection reduces through the
+        // canonical value the check was given, so that it is the type its normal form is
+        // ([ADR-0038]). A surface is resolved before that value exists, and stays neutral.
+        //
+        // [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+        (self.reduce(resolved), errors)
+    }
+
+    /// The normal form of a type the check resolves, through the canonical value it was given.
+    ///
+    /// A surface is resolved before the canonical value exists, and a type of it stays neutral.
+    ///
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    fn reduce(&self, ty: Ty) -> Ty {
+        match self.deps.canonical() {
+            Some(canonical) => canonical.normalize(&ty),
+            None => ty,
+        }
     }
 
     /// The type a written type denotes, before its kinds are checked.
@@ -204,14 +221,14 @@ impl<'a> PathResolver<'a> {
 
         for arg in &path.root_args {
             let (ty, mut found) = self.syntax_of(arg);
-            args.push(ty);
+            args.push(self.reduce(ty));
             errors.append(&mut found);
         }
 
         for segment in &path.segments {
             for arg in &segment.args {
                 let (ty, mut found) = self.syntax_of(arg);
-                args.push(ty);
+                args.push(self.reduce(ty));
                 errors.append(&mut found);
             }
         }

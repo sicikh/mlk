@@ -121,6 +121,39 @@ impl DataTypes {
         &self.total_labels
     }
 
+    /// The shape with every type replaced by `f` of it ([ADR-0038]).
+    ///
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    pub fn map_types(&self, f: &mut impl FnMut(&Ty) -> Ty) -> Self {
+        let parameters: Vec<Ty> = self.parameters.iter().map(&mut *f).collect();
+        let mut field = |field: &FieldType| {
+            FieldType {
+                label: field.label.clone(),
+                ty: f(&field.ty),
+            }
+        };
+
+        Self::new(
+            self.adt.clone(),
+            parameters,
+            self.header.iter().map(&mut field).collect(),
+            self.constructors
+                .iter()
+                .map(|constructor| {
+                    ConstructorType {
+                        name: constructor.name.clone(),
+                        visibility: constructor.visibility,
+                        fields: constructor.fields.iter().map(&mut field).collect(),
+                        primary: constructor.primary,
+                    }
+                })
+                .collect(),
+            self.open,
+            self.type_pattern,
+            self.public,
+        )
+    }
+
     /// Whether the data type is open outside its module.
     pub fn is_open(&self) -> bool {
         self.open

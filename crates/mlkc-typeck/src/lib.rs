@@ -43,6 +43,7 @@
 //! [okmij]: https://okmij.org/ftp/ML/generalization.html
 
 mod check;
+mod coherence;
 mod diagnostic;
 mod engine;
 mod goal;
@@ -51,6 +52,7 @@ mod signatures;
 
 pub use crate::{
     check::check_body,
+    coherence::{CoherenceDiag, check_coherence},
     diagnostic::{TypeDiag, TypeError, TypePlace},
     signatures::resolve_module_types,
 };

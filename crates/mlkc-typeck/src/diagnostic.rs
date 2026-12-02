@@ -318,6 +318,32 @@ pub enum TypeError {
         /// The goal that would read itself.
         goal: ClassApplication,
     },
+    /// Two public searched impls of a class with associated types have unifiable heads
+    /// ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    OverlappingImpls {
+        /// The impl that was declared first.
+        first: mlkc_hir_def::ImplLoc,
+        /// The impl that overlaps it.
+        second: mlkc_hir_def::ImplLoc,
+    },
+    /// A searched impl leaves a parameter of its head free ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    UncoveredImplParameter {
+        /// The impl that leaves it free.
+        implementation: mlkc_hir_def::ImplLoc,
+        /// Which parameter of the impl is free, counted from the start of its declaration.
+        parameter: usize,
+    },
+    /// An explicit impl is declared for a class with associated types ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    ExplicitImplWithAssociatedTypes {
+        /// The explicit impl.
+        implementation: mlkc_hir_def::ImplLoc,
+    },
 }
 
 impl TypeError {
@@ -555,6 +581,27 @@ impl TypeError {
             Self::DictionaryEntryCycle { goal } => {
                 format!("the context of the entry that supplies `{goal}` needs the entry itself")
             },
+            Self::OverlappingImpls { first, second } => {
+                format!(
+                    "`{second:?}` overlaps `{first:?}`, and the heads of the two impls of a class \
+                     with associated types may not unify"
+                )
+            },
+            Self::UncoveredImplParameter {
+                implementation,
+                parameter,
+            } => {
+                format!(
+                    "`{implementation:?}` leaves its parameter #{parameter} free, and a searched \
+                     impl covers every parameter of its head"
+                )
+            },
+            Self::ExplicitImplWithAssociatedTypes { implementation } => {
+                format!(
+                    "`{implementation:?}` is explicit, and a class with associated types takes no \
+                     explicit impl"
+                )
+            },
         }
     }
 
@@ -663,6 +710,11 @@ impl TypeError {
                 "more than one entry supplies this goal".to_owned()
             },
             Self::DictionaryEntryCycle { .. } => "this entry needs itself".to_owned(),
+            Self::OverlappingImpls { .. } => "this impl overlaps another one".to_owned(),
+            Self::UncoveredImplParameter { .. } => "this parameter is free".to_owned(),
+            Self::ExplicitImplWithAssociatedTypes { .. } => {
+                "an explicit impl is not allowed here".to_owned()
+            },
         }
     }
 
@@ -689,6 +741,27 @@ impl TypeError {
                 vec![
                     "a function declared inside a body writes its types, the way a declaration \
                  of a module does, and inference of them is deferred"
+                        .to_owned(),
+                ]
+            },
+            Self::OverlappingImpls { .. } => {
+                vec![
+                    "a class with associated types needs one canonical equation per projection, \
+                     so its public searched impls may not overlap"
+                        .to_owned(),
+                ]
+            },
+            Self::UncoveredImplParameter { .. } => {
+                vec![
+                    "a parameter is free when every occurrence of it in the head is bare: a \
+                     searched impl covers each of its parameters with a constructor or a lambda"
+                        .to_owned(),
+                ]
+            },
+            Self::ExplicitImplWithAssociatedTypes { .. } => {
+                vec![
+                    "two explicit impls could give one projection different equations, so the \
+                     compiler takes no explicit impl for such a class"
                         .to_owned(),
                 ]
             },
@@ -762,6 +835,9 @@ impl DiagKind for TypeError {
             Self::DictionaryEntryMismatch { .. } => "41",
             Self::AmbiguousDictionaryEntry { .. } => "42",
             Self::DictionaryEntryCycle { .. } => "43",
+            Self::OverlappingImpls { .. } => "44",
+            Self::UncoveredImplParameter { .. } => "45",
+            Self::ExplicitImplWithAssociatedTypes { .. } => "46",
         }
     }
 }

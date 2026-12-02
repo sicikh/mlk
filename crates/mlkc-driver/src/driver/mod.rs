@@ -31,12 +31,12 @@ use mlkc_hir_def::{
     BodyEntityLoc, Closure, Interface, ItemLocLike, ModuleId, ModuleIndex, PlainPathId,
     ProjectDefMap, ProjectGraph, ProjectId, Resolution,
 };
-use mlkc_hir_ty::{Builtins, CheckedBody, ModuleTypes};
+use mlkc_hir_ty::{Builtins, CanonicalTypes, CheckedBody, ModuleTypes};
 use mlkc_line_index::LineIndex;
 use mlkc_mir::{Bodies, Body as MirBody};
 use mlkc_resolve::{ImportCycles, NamedModules, ResolvedModule};
 use mlkc_rowan::NodeCache;
-use mlkc_typeck::TypeDiag;
+use mlkc_typeck::{CoherenceDiag, TypeDiag};
 use mlkc_vfs::{FileId, FileVersion, Vfs};
 use rustc_hash::FxHashMap;
 
@@ -84,6 +84,15 @@ pub struct Driver {
     import_cycles: FxHashMap<ProjectId, ImportCyclesSlot>,
     /// The type surface of every module whose signatures have been resolved.
     signatures: FxHashMap<ModuleId, SignaturesSlot>,
+    /// The canonical form of every type of the project ([ADR-0038]).
+    ///
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    canonical: Option<CanonicalSlot>,
+    /// The coherence of the impl tables of the project ([ADR-0036], [ADR-0038]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    coherence: Option<CoherenceSlot>,
     /// The modules whose signatures are being resolved right now, outermost first.
     ///
     /// An alias is expanded from the surface of the module that declares it ([ADR-0041]), so the
@@ -282,6 +291,27 @@ struct SignaturesSlot {
     signatures: Signatures,
 }
 
+/// The canonical types of the project, and the surfaces they were computed from ([ADR-0038]).
+///
+/// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+struct CanonicalSlot {
+    /// The neutral surfaces of every module of the project, by module.
+    surfaces: BTreeMap<ModuleId, Arc<ModuleTypes>>,
+    /// The value, retained so that the driver can hand it out and compare it later.
+    value: Arc<CanonicalTypes>,
+}
+
+/// The incoherences of the impl tables of a project ([ADR-0036], [ADR-0038]).
+///
+/// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+/// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+struct CoherenceSlot {
+    /// The canonical types the impl tables were read from.
+    canonical: Arc<CanonicalTypes>,
+    /// The value, retained so that the driver can hand it out and compare it later.
+    value: Arc<[CoherenceDiag]>,
+}
+
 /// The type surface of a module, and what resolving its written types reported.
 #[derive(Debug, Clone)]
 struct Signatures {
@@ -313,8 +343,12 @@ struct CheckInputs {
     resolution: Arc<Resolution>,
     /// The modules the check walks, and the entries of the indexes it read.
     closure: Closure,
-    /// The type surface of every module the check may read, by module.
+    /// The type surface of every module the check may read, by module, in canonical form.
     types: BTreeMap<ModuleId, Arc<ModuleTypes>>,
+    /// The canonical form of every type of the project ([ADR-0038]).
+    ///
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    canonical: Arc<CanonicalTypes>,
     /// The data types of the language the check was given.
     builtins: Builtins,
 }
@@ -333,8 +367,12 @@ struct CheckSlot {
     resolution: Arc<Resolution>,
     /// The modules the check walks, and the entries of the indexes it read.
     closure: Closure,
-    /// The type surface of every module the check may read, by module.
+    /// The type surface of every module the check may read, by module, in canonical form.
     types: BTreeMap<ModuleId, Arc<ModuleTypes>>,
+    /// The canonical form of every type of the project ([ADR-0038]).
+    ///
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    canonical: Arc<CanonicalTypes>,
     /// The data types of the language the check was given.
     builtins: Builtins,
     /// The value, retained so that the driver can hand it out and compare it later.
@@ -464,6 +502,12 @@ struct TypeDiagnosticsSlot {
     lowered: Arc<Lowered>,
     /// The signatures of the module, as they were rendered.
     signatures: Signatures,
+    /// The incoherences of the impl tables of the project, as they were rendered
+    /// ([ADR-0036], [ADR-0038]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    coherence: Arc<[CoherenceDiag]>,
     /// The check of every body of the module, in the order the module declares them.
     checks: Vec<Checked>,
     /// The HIR of the modules a diagnostic looked at, by module.

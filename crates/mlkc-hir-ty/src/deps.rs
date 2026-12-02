@@ -9,7 +9,7 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use mlkc_hir_def::{Closure, ModuleId, ProjectGraph};
 
-use crate::{Builtins, ModuleTypes};
+use crate::{Builtins, CanonicalTypes, ModuleTypes};
 
 /// What checking a body reads of the rest of the project ([ADR-0009]).
 ///
@@ -26,6 +26,10 @@ pub struct CheckDeps {
     closure: Closure,
     /// The type surface of the module the body belongs to, and of the ones it names.
     types: BTreeMap<ModuleId, Arc<ModuleTypes>>,
+    /// The canonical form of every type of the project ([ADR-0038]).
+    ///
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    canonical: Option<Arc<CanonicalTypes>>,
     /// The data types of the language.
     builtins: Builtins,
 }
@@ -37,6 +41,7 @@ impl CheckDeps {
             graph: Arc::new(ProjectGraph::default()),
             closure: Closure::default(),
             types: BTreeMap::new(),
+            canonical: None,
             builtins,
         }
     }
@@ -72,6 +77,24 @@ impl CheckDeps {
     /// The type surface of a module, if the check was given one.
     pub fn types(&self, module: ModuleId) -> Option<&Arc<ModuleTypes>> {
         self.types.get(&module)
+    }
+
+    /// With the canonical form of the project's types ([ADR-0038]).
+    ///
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    pub fn with_canonical(mut self, canonical: Arc<CanonicalTypes>) -> Self {
+        self.canonical = Some(canonical);
+        self
+    }
+
+    /// The canonical form of the project's types, if the check was given one.
+    ///
+    /// A written type is reduced through it, so that two types that mean the same projection
+    /// are one type wherever they are written ([ADR-0038]).
+    ///
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    pub fn canonical(&self) -> Option<&CanonicalTypes> {
+        self.canonical.as_deref()
     }
 
     /// The data types of the language.

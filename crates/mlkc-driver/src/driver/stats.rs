@@ -82,6 +82,15 @@ pub enum Pass {
     DefMap,
     /// The types the declarations of a module write, resolved.
     Signatures,
+    /// The normal form of every type of the project ([ADR-0038]).
+    ///
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    CanonicalTypes,
+    /// The coherence of the impl tables of the project ([ADR-0036], [ADR-0038]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    Coherence,
     /// The checks of the bodies of a module, rendered as diagnostics.
     TypeDiagnostics,
     /// What the parser reported about a file, rendered.
@@ -106,7 +115,7 @@ pub enum Pass {
 
 impl Pass {
     /// Every pass, in the order a module is read in.
-    pub const ALL: [Pass; 19] = [
+    pub const ALL: [Pass; 21] = [
         Pass::Parse,
         Pass::Lower,
         Pass::LineIndex,
@@ -118,6 +127,8 @@ impl Pass {
         Pass::ResolutionDiagnostics,
         Pass::DefMap,
         Pass::Signatures,
+        Pass::CanonicalTypes,
+        Pass::Coherence,
         Pass::TypeDiagnostics,
         Pass::ParseDiagnostics,
         Pass::Check,
@@ -142,6 +153,8 @@ impl Pass {
             Pass::ResolutionDiagnostics => "resolution_diagnostics",
             Pass::DefMap => "def_map",
             Pass::Signatures => "signatures",
+            Pass::CanonicalTypes => "canonical_types",
+            Pass::Coherence => "coherence",
             Pass::TypeDiagnostics => "type_diagnostics",
             Pass::ParseDiagnostics => "parse_diagnostics",
             Pass::Check => "check",
@@ -370,6 +383,8 @@ mod tests {
                 | Pass::ResolutionDiagnostics
                 | Pass::DefMap
                 | Pass::Signatures
+                | Pass::CanonicalTypes
+                | Pass::Coherence
                 | Pass::TypeDiagnostics
                 | Pass::ParseDiagnostics
                 | Pass::Check
@@ -381,7 +396,7 @@ mod tests {
             }
         }
 
-        assert_eq!(Pass::ALL.len(), 19);
+        assert_eq!(Pass::ALL.len(), 21);
     }
 
     /// A name is what a table and a log read a pass by, and two passes share none.

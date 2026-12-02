@@ -1944,9 +1944,12 @@ impl Checker<'_> {
                 members
                     .entry(method.member().name.clone())
                     .or_insert_with(|| {
-                        method
-                            .ty()
-                            .substitute(class.parameters(), application.args())
+                        normalize_type(
+                            self.deps,
+                            method
+                                .ty()
+                                .substitute(class.parameters(), application.args()),
+                        )
                     });
             }
         }
@@ -1976,6 +1979,7 @@ impl Checker<'_> {
             let ty = method
                 .ty()
                 .substitute(class.parameters(), application.args());
+            let ty = normalize_type(self.deps, ty);
 
             return Some((method.member().clone(), ty, None));
         }
@@ -2810,18 +2814,24 @@ fn class_members(
                 for method in shape.methods() {
                     members.insert(
                         method.member().name.clone(),
-                        (method.member().clone(), method.ty().clone()),
+                        (
+                            method.member().clone(),
+                            normalize_type(deps, method.ty().clone()),
+                        ),
                     );
                 }
 
-                insert_superclass_members(types, &mut members, shape, shape.parameters());
+                insert_superclass_members(deps, types, &mut members, shape, shape.parameters());
             }
         },
         mlkc_hir_def::MemberOwner::Impl(implementation) => {
             for (loc, ty) in types.members() {
                 if matches!(&loc.owner, mlkc_hir_def::MemberOwner::Impl(entity) if entity == implementation)
                 {
-                    members.insert(loc.name.clone(), (loc.clone(), ty.clone()));
+                    members.insert(
+                        loc.name.clone(),
+                        (loc.clone(), normalize_type(deps, ty.clone())),
+                    );
                 }
             }
 
@@ -2835,17 +2845,33 @@ fn class_members(
                         .or_insert_with(|| {
                             (
                                 method.member().clone(),
-                                method.ty().substitute(class.parameters(), head.args()),
+                                normalize_type(
+                                    deps,
+                                    method.ty().substitute(class.parameters(), head.args()),
+                                ),
                             )
                         });
                 }
 
-                insert_superclass_members(types, &mut members, class, head.args());
+                insert_superclass_members(deps, types, &mut members, class, head.args());
             }
         },
     }
 
     members
+}
+
+/// The normal form of a type the check holds, through the canonical value it was given.
+///
+/// A body written before the canonical value exists is checked without one, and its types stay
+/// as they are ([ADR-0038]).
+///
+/// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+fn normalize_type(deps: &CheckDeps, ty: Ty) -> Ty {
+    match deps.canonical() {
+        Some(canonical) => canonical.normalize(&ty),
+        None => ty,
+    }
 }
 
 /// Adds the methods of the direct superclasses of `class` to the members a body names.
@@ -2855,6 +2881,7 @@ fn class_members(
 ///
 /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
 fn insert_superclass_members(
+    deps: &CheckDeps,
     types: &mlkc_hir_ty::ModuleTypes,
     members: &mut FxHashMap<Name, (mlkc_hir_def::MemberLoc, Ty)>,
     class: &mlkc_hir_ty::ClassType,
@@ -2876,9 +2903,12 @@ fn insert_superclass_members(
                 .or_insert_with(|| {
                     (
                         method.member().clone(),
-                        method
-                            .ty()
-                            .substitute(super_shape.parameters(), &super_args),
+                        normalize_type(
+                            deps,
+                            method
+                                .ty()
+                                .substitute(super_shape.parameters(), &super_args),
+                        ),
                     )
                 });
         }

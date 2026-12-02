@@ -8,6 +8,8 @@ expression: snapshot
 
 ```
 MODULE TYPES
+  fun get-counter: (Counter) -> Index::Output[Counter, Int]
+  fun get-counter-impl: (Counter) -> Int
   fun describe: ('0) -> String
   fun describe-red: () -> String
   fun describe-red-explicit: () -> String
@@ -15,6 +17,7 @@ MODULE TYPES
   fun describe-through: ('0) -> String
   fun below: ('0, '0) -> Bool
   fun below-red: () -> Bool
+  data Counter = Counter
   data Color = Red | Green | Blue
   data Level = Low | High
   class Eq
@@ -34,6 +37,8 @@ MODULE TYPES
     parameter: Type
     superclass: Eq['0]
     member less: ('0, '0) -> Bool
+  impl index-counter: Index[Counter, Int]
+    equation Output = Int
   impl level-eq: Eq[Level]
   impl eq-color: Eq[Color]
   impl show-color: Show[Color]
@@ -54,6 +59,36 @@ CHECKED BODY
   expr #5: Bool
   pat #0: '0
   pat #1: '0
+```
+
+`member impl index-counter::get`
+
+```
+CHECKED BODY
+  expr #0: Int
+  pat #0: Counter
+  pat #1: Int
+```
+
+`fun get-counter`
+
+```
+CHECKED BODY
+  expr #0: (Counter, Int) -> Int
+  expr #1: Counter
+  expr #2: Int
+  expr #3: Int
+  pat #0: Counter
+```
+
+`fun get-counter-impl`
+
+```
+CHECKED BODY
+  expr #0: (Counter) -> Int
+  expr #1: Counter
+  expr #2: Int
+  pat #0: Counter
 ```
 
 `member impl eq-color::eq`

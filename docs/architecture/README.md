@@ -61,6 +61,8 @@ so they are also the names to look for when something is slow.
 | `resolution_diagnostics` | resolve diagnostics, rendered for a host                          | [`mlkc-driver`](../../crates/mlkc-driver)                                                |
 | `def_map`                | `ModuleScope` and `ProjectDefMap`                                 | [`mlkc-hir-def`](../../crates/mlkc-hir-def), folded by the driver                        |
 | `signatures`             | the declared signatures of a module                               | [`mlkc-typeck`](../../crates/mlkc-typeck), held by the driver                            |
+| `canonical_types`        | the normal form of every type of the project                      | [`mlkc-hir-ty`](../../crates/mlkc-hir-ty), held by the driver                            |
+| `coherence`              | the incoherences of the impl tables of the project                | [`mlkc-typeck`](../../crates/mlkc-typeck), held by the driver                            |
 | `type_diagnostics`       | type diagnostics, rendered for a host                             | [`mlkc-driver`](../../crates/mlkc-driver)                                                |
 | `parse_diagnostics`      | parse diagnostics, rendered for a host                            | [`mlkc-driver`](../../crates/mlkc-driver)                                                |
 | `check`                  | `CheckedBody`: the types of one body                              | [`mlkc-typeck`](../../crates/mlkc-typeck) into [`mlkc-hir-ty`](../../crates/mlkc-hir-ty) |

@@ -60,7 +60,13 @@ impl Driver {
         let name = self.module_name(module)?;
         let lowered = self.lower(module.0)?;
         let builtins = self.builtins()?;
-        let types = self.module_types(module)?;
+        // The signatures cross the module boundary in their canonical form: a body is lowered
+        // against the canonical surface, and an import has to name what the callee declared
+        // ([ADR-0038]).
+        //
+        // [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+        let canonical = self.canonical_surfaces(module, &BTreeMap::new())?;
+        let types = Arc::clone(canonical.types(module)?);
         let mut functions = Vec::new();
         let mut bodies = Vec::new();
 
@@ -167,7 +173,7 @@ impl Driver {
                 continue;
             }
 
-            let types = self.module_types(data.module)?;
+            let types = canonical.types(data.module)?;
             let shape = types.data(&data)?.clone();
 
             datas.insert(data, shape);
@@ -189,9 +195,9 @@ impl Driver {
             };
             let module = owner.module;
             let module_name = self.module_name(module)?;
-            let callee_types = self.module_types(module)?;
+            let callee_types = canonical.types(module)?;
 
-            callees.insert(module, Arc::clone(&callee_types));
+            callees.insert(module, Arc::clone(callee_types));
 
             // The signature a caller passes is the ABI one: the dictionaries of the callee's
             // constraints come first ([ADR-0037]). A member's signature takes the dictionary

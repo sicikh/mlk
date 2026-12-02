@@ -42,6 +42,16 @@ impl ClassApplication {
     pub fn args(&self) -> &[Ty] {
         &self.args
     }
+
+    /// The application with every type replaced by `f` of it ([ADR-0038]).
+    ///
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    pub fn map_args(&self, f: &mut impl FnMut(&Ty) -> Ty) -> Self {
+        Self {
+            class: self.class.clone(),
+            args: self.args.iter().map(f).collect(),
+        }
+    }
 }
 
 /// An associated type of a class, or the transparent alias the class's namespace gives a type.
@@ -105,6 +115,19 @@ impl AssocType {
     pub fn kind(&self) -> &Kind {
         &self.kind
     }
+
+    /// The associated type with every type replaced by `f` of it ([ADR-0038]).
+    ///
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    pub fn map_types(&self, f: &mut impl FnMut(&Ty) -> Ty) -> Self {
+        Self {
+            assoc: self.assoc.clone(),
+            parameters: self.parameters.iter().map(&mut *f).collect(),
+            parameter_kinds: self.parameter_kinds.clone(),
+            body: self.body.as_ref().map(&mut *f),
+            kind: self.kind.clone(),
+        }
+    }
 }
 
 /// One method of a class: its type, and whether the class gives it a default body.
@@ -141,6 +164,17 @@ impl ClassMethodType {
     /// Whether the class declares a default body, which an impl may omit.
     pub fn has_default(&self) -> bool {
         self.has_default
+    }
+
+    /// The method with its type replaced by `f` of it ([ADR-0038]).
+    ///
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    pub fn map_types(&self, f: &mut impl FnMut(&Ty) -> Ty) -> Self {
+        Self {
+            member: self.member.clone(),
+            ty: f(&self.ty),
+            has_default: self.has_default,
+        }
     }
 }
 
@@ -264,6 +298,33 @@ impl ClassType {
     /// The members an impl must provide, when the class declares a formula.
     pub fn required(&self) -> Option<&RequiredType> {
         self.required.as_ref()
+    }
+
+    /// The shape with every type replaced by `f` of it ([ADR-0038]).
+    ///
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    pub fn map_types(&self, f: &mut impl FnMut(&Ty) -> Ty) -> Self {
+        Self {
+            class: self.class.clone(),
+            parameters: self.parameters.iter().map(&mut *f).collect(),
+            parameter_kinds: self.parameter_kinds.clone(),
+            superclasses: self
+                .superclasses
+                .iter()
+                .map(|superclass| superclass.map_args(&mut *f))
+                .collect(),
+            associates: self
+                .associates
+                .iter()
+                .map(|assoc| assoc.map_types(&mut *f))
+                .collect(),
+            methods: self
+                .methods
+                .iter()
+                .map(|method| method.map_types(&mut *f))
+                .collect(),
+            required: self.required.clone(),
+        }
     }
 
     /// Whether an impl of the class must provide `member`: it has no default, or the formula

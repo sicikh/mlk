@@ -1,21 +1,30 @@
 //! The types of a module: the signatures its declarations write, and the check of each body.
 
-use std::{collections::BTreeMap, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 use mlkc_diagnostics::Diagnostic;
 use mlkc_hir_def::{
     AdtLoc, Body, BodyEntityLoc, EntityData, EntityLoc, FunctionLoc, ModuleId, Name, PathAnchor,
     ProjectId,
 };
-use mlkc_hir_ty::{BuiltinFunctions, Builtins, CheckDeps, CheckedBody, ModuleTypes};
+use mlkc_hir_ty::{
+    BuiltinFunctions, Builtins, CanonicalTypes, CheckDeps, CheckedBody, ModuleTypes,
+    canonical_types,
+};
 use mlkc_resolve::closure;
 use mlkc_span::Span;
 use mlkc_syntax::TextRange;
-use mlkc_typeck::{TypeDiag, TypeError, TypePlace, check_body, resolve_module_types};
+use mlkc_typeck::{
+    CoherenceDiag, TypeDiag, TypeError, TypePlace, check_body, check_coherence,
+    resolve_module_types,
+};
 
 use super::{
-    CheckInputs, CheckSlot, Checked, Driver, Lowered, ModuleBody, Pass, Signatures, SignaturesSlot,
-    TypeDiagnosticsSlot, Unit, entries_are_the_same,
+    CanonicalSlot, CheckInputs, CheckSlot, Checked, CoherenceSlot, Driver, Lowered, ModuleBody,
+    Pass, Signatures, SignaturesSlot, TypeDiagnosticsSlot, Unit, entries_are_the_same,
 };
 
 /// Where the place a check reported is written, if the driver found it.
@@ -318,11 +327,25 @@ impl Driver {
         modules.sort_unstable();
         modules.dedup();
 
-        let mut types: BTreeMap<ModuleId, Arc<ModuleTypes>> = BTreeMap::new();
+        let mut surfaces: BTreeMap<ModuleId, Arc<ModuleTypes>> = BTreeMap::new();
 
         for named in modules {
             if let Some(signatures) = self.signatures(named) {
-                types.insert(named, signatures.value);
+                surfaces.insert(named, signatures.value);
+            }
+        }
+
+        // The check reads types in their canonical form: a projection reduces through the impl
+        // of its head wherever the impl lives, and two bodies agree on what a type means
+        // ([ADR-0038]).
+        //
+        // [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+        let canonical = self.canonical_surfaces(module, &surfaces)?;
+        let mut types = BTreeMap::new();
+
+        for named in surfaces.keys() {
+            if let Some(surface) = canonical.types(*named) {
+                types.insert(*named, Arc::clone(surface));
             }
         }
 
@@ -331,8 +354,142 @@ impl Driver {
             resolution: Arc::clone(resolved.resolution()),
             closure,
             types,
+            canonical,
             builtins,
         })
+    }
+
+    /// The canonical form of every type of the project ([ADR-0038]).
+    ///
+    /// The value is computed from the surfaces of every module the project graph holds, not of
+    /// the modules one body reads: a projection in one module may reduce through an impl of
+    /// another, and two bodies of the project have to agree on the form it has. The slot keeps
+    /// the surfaces it was computed from, so a project whose surfaces did not move reads the
+    /// value it holds.
+    ///
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    pub(super) fn canonical_surfaces(
+        &mut self,
+        scope: ModuleId,
+        seed: &BTreeMap<ModuleId, Arc<ModuleTypes>>,
+    ) -> Option<Arc<CanonicalTypes>> {
+        let mut modules: BTreeSet<ModuleId> = seed.keys().copied().collect();
+        let projects = Arc::clone(&self.projects);
+
+        // A module a host pushed on its own belongs to no project, and its own surface is still
+        // part of the value ([ADR-0011]).
+        //
+        // [ADR-0011]: ../../docs/adr/0011-module-prelude.md
+        modules.insert(scope);
+
+        for (project, _) in projects.projects() {
+            modules.extend(projects.modules_of(project));
+        }
+
+        let mut surfaces = BTreeMap::new();
+
+        for named in modules {
+            if let Some(signatures) = self.signatures(named) {
+                surfaces.insert(named, signatures.value);
+            }
+        }
+
+        let unit = projects
+            .project_of(scope)
+            .cloned()
+            .map_or(Unit::Module(scope), Unit::Project);
+
+        if let Some(slot) = &self.canonical
+            && entries_are_the_same(&slot.surfaces, &surfaces)
+        {
+            self.stats
+                .consulted(Pass::CanonicalTypes, &unit, true, true);
+
+            return Some(Arc::clone(&slot.value));
+        }
+
+        self.stats
+            .consulted(Pass::CanonicalTypes, &unit, self.canonical.is_some(), false);
+
+        let started = self.ticking();
+        let value = Arc::new(canonical_types(surfaces.clone()));
+
+        self.stats
+            .ran(Pass::CanonicalTypes, &unit, self.clock, started);
+
+        // A value equal to the one the driver holds is the value it holds, so a body whose key
+        // did not move keeps the check it had ([ADR-0008]).
+        //
+        // [ADR-0008]: ../../docs/adr/0008-compiler-driver.md
+        let value = match &self.canonical {
+            Some(slot) if *slot.value == *value => {
+                self.stats.kept(Pass::CanonicalTypes, &unit);
+
+                Arc::clone(&slot.value)
+            },
+            _ => value,
+        };
+
+        self.canonical = Some(CanonicalSlot {
+            surfaces,
+            value: Arc::clone(&value),
+        });
+
+        Some(value)
+    }
+
+    /// The incoherences of the impl tables of the project ([ADR-0036], [ADR-0038]).
+    ///
+    /// The pass reads the canonical surfaces, and the slot keeps the value they produced: a
+    /// project whose canonical types did not move reads the diagnostics it holds.
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    fn coherence(
+        &mut self,
+        canonical: &Arc<CanonicalTypes>,
+        scope: ModuleId,
+    ) -> Arc<[CoherenceDiag]> {
+        let unit = self
+            .projects
+            .project_of(scope)
+            .cloned()
+            .map_or(Unit::Module(scope), Unit::Project);
+
+        if let Some(slot) = &self.coherence
+            && Arc::ptr_eq(&slot.canonical, canonical)
+        {
+            self.stats.consulted(Pass::Coherence, &unit, true, true);
+
+            return Arc::clone(&slot.value);
+        }
+
+        self.stats
+            .consulted(Pass::Coherence, &unit, self.coherence.is_some(), false);
+
+        let started = self.ticking();
+        let value: Arc<[CoherenceDiag]> = Arc::from(check_coherence(canonical));
+
+        self.stats.ran(Pass::Coherence, &unit, self.clock, started);
+
+        // A report equal to the one the driver holds is the one it holds ([ADR-0008]).
+        //
+        // [ADR-0008]: ../../docs/adr/0008-compiler-driver.md
+        let value = match &self.coherence {
+            Some(slot) if *slot.value == *value => {
+                self.stats.kept(Pass::Coherence, &unit);
+
+                Arc::clone(&slot.value)
+            },
+            _ => value,
+        };
+
+        self.coherence = Some(CoherenceSlot {
+            canonical: Arc::clone(canonical),
+            value: Arc::clone(&value),
+        });
+
+        value
     }
 
     /// The check of a body against inputs already gathered ([`Driver::check_inputs`]).
@@ -346,6 +503,7 @@ impl Driver {
             resolution,
             closure,
             types,
+            canonical,
             builtins,
         } = inputs;
         let unit = Unit::Body(owner.clone());
@@ -356,6 +514,7 @@ impl Driver {
             && Arc::ptr_eq(&slot.resolution, resolution)
             && slot.closure.reads_the_same_as(closure)
             && entries_are_the_same(&slot.types, types)
+            && Arc::ptr_eq(&slot.canonical, canonical)
             && slot.builtins == *builtins
         {
             self.stats.consulted(Pass::Check, &unit, true, true);
@@ -369,7 +528,8 @@ impl Driver {
         let body = lowered.bodies().iter().find(|body| body.owner() == owner)?;
         let mut deps = CheckDeps::new(builtins.clone())
             .with_graph(Arc::clone(&self.projects))
-            .with_closure(closure.clone());
+            .with_closure(closure.clone())
+            .with_canonical(Arc::clone(canonical));
 
         for (named, surface) in types {
             deps = deps.with_types(*named, Arc::clone(surface));
@@ -412,6 +572,7 @@ impl Driver {
             resolution: Arc::clone(resolution),
             closure: closure.clone(),
             types: types.clone(),
+            canonical: Arc::clone(canonical),
             builtins: builtins.clone(),
             checked: checked.clone(),
         });
@@ -433,6 +594,14 @@ impl Driver {
     pub(super) fn type_diagnostics(&mut self, module: ModuleId) -> Option<Arc<[Diagnostic]>> {
         let lowered = self.lower(module.0)?;
         let signatures = self.signatures(module)?;
+        // The canonical types of the project, and the incoherences of its impl tables, are read
+        // before the rendering: an impl in another module may make one of this module's
+        // declarations incoherent ([ADR-0036], [ADR-0038]).
+        //
+        // [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+        // [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+        let canonical = self.canonical_surfaces(module, &BTreeMap::new())?;
+        let coherence = self.coherence(&canonical, module);
 
         // Every body of the module is checked, in the order the module declares them.
         let checks: Vec<Checked> = lowered
@@ -448,6 +617,7 @@ impl Driver {
         if let Some(slot) = held
             && Arc::ptr_eq(&slot.lowered, &lowered)
             && slot.signatures.reads_the_same_as(&signatures)
+            && Arc::ptr_eq(&slot.coherence, &coherence)
             && slot.checks.len() == checks.len()
             && slot
                 .checks
@@ -488,6 +658,19 @@ impl Driver {
             rendered.push(self.rendered_type(diagnostic, module, &lowered, None, &mut looked));
         }
 
+        for diagnostic in coherence
+            .iter()
+            .filter(|diagnostic| diagnostic.module() == module)
+        {
+            rendered.push(self.rendered_type(
+                diagnostic.diag(),
+                module,
+                &lowered,
+                None,
+                &mut looked,
+            ));
+        }
+
         for (body, checked) in lowered.bodies().iter().zip(&checks) {
             for diagnostic in checked.diagnostics.iter() {
                 rendered.push(self.rendered_type(
@@ -522,6 +705,7 @@ impl Driver {
         self.type_diagnostics.insert(module, TypeDiagnosticsSlot {
             lowered,
             signatures,
+            coherence,
             checks,
             looked,
             value: value.clone(),

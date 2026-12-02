@@ -8,6 +8,12 @@ expression: snapshot
 
 ```
 SCOPE
+  Counter
+    ty: data Counter in module #3 (public)
+  get-counter
+    value: fun get-counter in module #3 (public)
+  get-counter-impl
+    value: fun get-counter-impl in module #3 (public)
   Show
   Color
     ty: data Color in module #3 (public)

@@ -32,59 +32,79 @@ ITEM TREE
     param: Collection -> typevar class Index[0]
     param: Key -> typevar class Index[1]
     ret: Index::Output[Collection -> typevar class Index[0], Key -> typevar class Index[1]] -> class Index
-  class Show  @2.2
+  data Counter  @2.2
+    visibility: public
+    constructor: Counter (primary)
+  impl index-counter  @2.3
+    visibility: public
+    head: Index[Counter -> data Counter, Int -> use Int] -> class Index
+    member Output:
+    equation: Int -> use Int
+    member get:
+    param: Counter -> data Counter
+    param: Int -> use Int
+    ret: Int -> use Int
+  fun get-counter  @2.4
+    visibility: public
+    param: Counter -> data Counter
+    ret: Index::Output[Counter -> data Counter, Int -> use Int] -> class Index
+  fun get-counter-impl  @2.5
+    visibility: public
+    param: Counter -> data Counter
+    ret: Int -> use Int
+  class Show  @2.6
     visibility: public
     parameter a: Type
     member show:
     param: a -> typevar class Show[0]
     ret: String -> use String
-  data Color  @2.3
+  data Color  @2.7
     visibility: public
     constructor: Red
     constructor: Green
     constructor: Blue
-  data Level  @2.4
+  data Level  @2.8
     visibility: public
     constructor: Low
     constructor: High
-  impl level-eq  @2.4
+  impl level-eq  @2.8
     visibility: public
     head: Eq[Level -> data Level] -> class Eq
     member eq:
     param: Level -> data Level
     param: Level -> data Level
     ret: Bool -> use Bool
-  impl eq-color  @2.5
+  impl eq-color  @2.9
     visibility: public
     head: Eq[Color -> data Color] -> class Eq
     member eq:
     param: Color -> data Color
     param: Color -> data Color
     ret: Bool -> use Bool
-  impl show-color  @2.6
+  impl show-color  @2.10
     visibility: public
     head: Show[Color -> data Color] -> class Show
     member show:
     param: Color -> data Color
     ret: String -> use String
-  fun describe  @2.7
+  fun describe  @2.11
     visibility: public
     param: a -> typevar fun describe[0]
     ret: String -> use String
-  fun describe-red  @2.8
+  fun describe-red  @2.12
     visibility: public
     ret: String -> use String
-  fun describe-red-explicit  @2.9
+  fun describe-red-explicit  @2.13
     visibility: public
     ret: String -> use String
-  fun describe-red-named  @2.10
+  fun describe-red-named  @2.14
     visibility: public
     ret: String -> use String
-  fun describe-through  @2.11
+  fun describe-through  @2.15
     visibility: public
     param: a -> typevar fun describe-through[0]
     ret: String -> use String
-  class Less  @2.12
+  class Less  @2.16
     visibility: public
     parameter a: Type
     superclass: Eq[a -> typevar class Less[0]] -> class Eq
@@ -92,19 +112,19 @@ ITEM TREE
     param: a -> typevar class Less[0]
     param: a -> typevar class Less[0]
     ret: Bool -> use Bool
-  impl less-color  @2.13
+  impl less-color  @2.17
     visibility: public
     head: Less[Color -> data Color] -> class Less
     member less:
     param: Color -> data Color
     param: Color -> data Color
     ret: Bool -> use Bool
-  fun below  @2.14
+  fun below  @2.18
     visibility: public
     param: a -> typevar fun below[0]
     param: a -> typevar fun below[0]
     ret: Bool -> use Bool
-  fun below-red  @2.15
+  fun below-red  @2.19
     visibility: public
     ret: Bool -> use Bool
   use Int  prelude
@@ -164,6 +184,63 @@ paths
   path#0  eq -> unresolved
   path#1  x -> binding pat#0
   path#2  y -> binding pat#1
+```
+
+`member impl index-counter::get`
+
+```
+BODY member impl index-counter::get in module #3
+
+root expr#0
+params
+  pat#0
+  pat#1
+exprs
+  expr#0  path path#0
+pats
+  pat#0  bind collection
+  pat#1  bind key
+paths
+  path#0  key -> binding pat#1
+```
+
+`fun get-counter`
+
+```
+BODY fun get-counter in module #3
+
+root expr#3
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  literal 7
+  expr#3  call expr#0 (expr#1, expr#2)
+pats
+  pat#0  bind counter
+paths
+  path#0  x::get -> unresolved
+  path#1  counter -> binding pat#0
+```
+
+`fun get-counter-impl`
+
+```
+BODY fun get-counter-impl in module #3
+
+root expr#2
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  call expr#0{index-counter} (expr#1)
+pats
+  pat#0  bind counter
+paths
+  path#0  get-counter -> fun get-counter
+  path#1  counter -> binding pat#0
 ```
 
 `member impl eq-color::eq`

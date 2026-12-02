@@ -60,6 +60,18 @@ impl AssocEquation {
     pub fn ty(&self) -> &Ty {
         &self.ty
     }
+
+    /// The equation with every type replaced by `f` of it ([ADR-0038]).
+    ///
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    pub fn map_types(&self, f: &mut impl FnMut(&Ty) -> Ty) -> Self {
+        Self {
+            assoc: self.assoc.clone(),
+            parameters: self.parameters.iter().map(&mut *f).collect(),
+            parameter_kinds: self.parameter_kinds.clone(),
+            ty: f(&self.ty),
+        }
+    }
 }
 
 /// The resolved shape of one impl.
@@ -156,5 +168,29 @@ impl ImplType {
     /// Whether the impl is visible outside its module.
     pub fn is_public(&self) -> bool {
         self.public
+    }
+
+    /// The shape with every type replaced by `f` of it ([ADR-0038]).
+    ///
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    pub fn map_types(&self, f: &mut impl FnMut(&Ty) -> Ty) -> Self {
+        Self {
+            implementation: self.implementation.clone(),
+            parameters: self.parameters.iter().map(&mut *f).collect(),
+            parameter_kinds: self.parameter_kinds.clone(),
+            explicit: self.explicit,
+            constraints: self
+                .constraints
+                .iter()
+                .map(|constraint| constraint.map_args(&mut *f))
+                .collect(),
+            head: self.head.as_ref().map(|head| head.map_args(&mut *f)),
+            equations: self
+                .equations
+                .iter()
+                .map(|equation| equation.map_types(&mut *f))
+                .collect(),
+            public: self.public,
+        }
     }
 }

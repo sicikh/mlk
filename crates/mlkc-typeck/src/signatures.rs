@@ -932,7 +932,7 @@ mod tests {
         ModuleId, ModuleScope, Name, Prelude, ProjectGraph, ProjectId, Resolution, TypeVarId,
         TypeVarOwner,
     };
-    use mlkc_hir_ty::{Builtins, CheckDeps, Ty};
+    use mlkc_hir_ty::{Builtins, CheckDeps, Ty, canonical_types};
     use mlkc_lower::lower_module;
     use mlkc_parser::parse;
     use mlkc_resolve::closure;
@@ -940,7 +940,7 @@ mod tests {
     use mlkc_vfs::{FileId, RelPathBuf};
 
     use super::{TypeError, resolve_module_types};
-    use crate::diagnostic::TypeDiag;
+    use crate::{coherence::check_coherence, diagnostic::TypeDiag};
 
     /// The data types of the language, as a module of a test declares them.
     const BUILTINS: &str = "#[builtin]\ndata Int\n\n#[builtin]\ndata Unit\n\n#[builtin]\ndata String\n\n#[builtin]\ndata Bool\n";
@@ -1155,6 +1155,107 @@ mod tests {
                 index: 0,
             }),
         );
+    }
+
+    #[test]
+    fn a_projection_reduces_through_the_impl_of_its_head() {
+        let tree = module(
+            "pub class Index[Collection, Key] =\n    type Output\n    \
+             fun get(collection: Collection, key: Key): Index::Output[Collection, Key]\nend\n\n\
+             pub data List[a] = Nil | Cons(head: a, tail: List[a])\n\n\
+             pub impl index-list[a] : Index[List[a], Int] =\n    type Output = a\n    \
+             fun get(xs: List[a], i: Int): a = xs\nend\n",
+        );
+        let (resolution, deps) = world(&tree);
+        let (types, diagnostics) = resolve_module_types(&tree, &resolution, &deps);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+
+        let class = class_of(&tree, "Index");
+        let assoc = types
+            .class(&class)
+            .expect("the shape of `Index`")
+            .associates()[0]
+            .assoc()
+            .clone();
+        let int = Ty::adt(adt(&tree, "Int"));
+        let list_int = Ty::Adt {
+            adt: adt(&tree, "List"),
+            args: vec![int.clone()],
+        };
+        let projection = Ty::Project {
+            class,
+            assoc,
+            args: vec![list_int, int.clone()],
+        };
+
+        let mut surfaces = BTreeMap::new();
+        surfaces.insert(tree.module(), Arc::new(types));
+        let canonical = canonical_types(surfaces);
+
+        assert_eq!(
+            canonical.normalize(&projection),
+            int,
+            "`Index::Output[List[Int], Int]` is `Int`",
+        );
+    }
+
+    /// The canonical types of one module of a test, and the coherence of its impl table.
+    fn coherence_of(source: &str) -> Vec<crate::coherence::CoherenceDiag> {
+        let tree = module(source);
+        let (resolution, deps) = world(&tree);
+        let (types, diagnostics) = resolve_module_types(&tree, &resolution, &deps);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+
+        let mut surfaces = BTreeMap::new();
+        surfaces.insert(tree.module(), Arc::new(types));
+
+        check_coherence(&canonical_types(surfaces))
+    }
+
+    #[test]
+    fn two_impls_of_an_associated_type_class_may_not_overlap() {
+        let found = coherence_of(
+            "pub class Index[Collection, Key] =\n    type Output\nend\n\n\
+             pub data List[a] = Nil | Cons(head: a, tail: List[a])\n\n\
+             pub impl index-list[a] : Index[List[a], Int] =\n    type Output = a\nend\n\n\
+             pub impl index-list-again[b] : Index[List[b], Int] =\n    type Output = b\nend\n",
+        );
+
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(matches!(
+            found[0].diag().error(),
+            TypeError::OverlappingImpls { .. }
+        ));
+    }
+
+    #[test]
+    fn a_searched_impl_covers_its_parameters() {
+        let found = coherence_of(
+            "pub class Index[Collection, Key] =\n    type Output\nend\n\n\
+             pub data List[a] = Nil | Cons(head: a, tail: List[a])\n\n\
+             pub impl index-free[a] : Index[a, Int] =\n    type Output = Int\nend\n",
+        );
+
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(matches!(
+            found[0].diag().error(),
+            TypeError::UncoveredImplParameter { parameter: 0, .. }
+        ));
+    }
+
+    #[test]
+    fn an_associated_type_class_takes_no_explicit_impl() {
+        let found = coherence_of(
+            "pub class Index[Collection, Key] =\n    type Output\nend\n\n\
+             pub data List[a] = Nil | Cons(head: a, tail: List[a])\n\n\
+             pub explicit impl index-all[a] : Index[a, Int] =\n    type Output = a\nend\n",
+        );
+
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(matches!(
+            found[0].diag().error(),
+            TypeError::ExplicitImplWithAssociatedTypes { .. }
+        ));
     }
 
     #[test]

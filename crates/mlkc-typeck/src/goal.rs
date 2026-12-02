@@ -18,8 +18,8 @@ use mlkc_hir_ty::{CheckDeps, ClassApplication, Evidence, Ty};
 pub(crate) enum GoalResult {
     /// One impl matches, and its context is discharged.
     Solved(Evidence),
-    /// No impl matches.
-    Unsatisfied,
+    /// No impl matches, and the explicit impls that would have matched the goal.
+    Unsatisfied(Vec<EntityLoc<ImplLoc>>),
     /// More than one impl matches, and no layer decides between them.
     Ambiguous(Vec<EntityLoc<ImplLoc>>),
     /// The goal cannot be decided here: it would read itself, and the check defers it.
@@ -99,7 +99,7 @@ impl<'a> Solver<'a> {
         visiting.pop();
 
         match candidates.len() {
-            0 => GoalResult::Unsatisfied,
+            0 => GoalResult::Unsatisfied(self.explicit_matches(goal)),
             1 => {
                 let (_, evidence) = candidates.pop().unwrap_or_else(|| {
                     unreachable!("a candidate of one is a candidate");
@@ -167,7 +167,7 @@ impl<'a> Solver<'a> {
                     match self.solve_goal(&context, visiting) {
                         GoalResult::Solved(found) => evidence.push(found),
                         GoalResult::Deferred => evidence.push(Evidence::Error),
-                        GoalResult::Unsatisfied | GoalResult::Ambiguous(_) => {
+                        GoalResult::Unsatisfied(_) | GoalResult::Ambiguous(_) => {
                             usable = false;
                             break;
                         },
@@ -245,7 +245,7 @@ impl<'a> Solver<'a> {
                         match solver.solve_goal(&goal, visiting) {
                             GoalResult::Solved(found) => superclasses.push(found),
                             GoalResult::Deferred
-                            | GoalResult::Unsatisfied
+                            | GoalResult::Unsatisfied(_)
                             | GoalResult::Ambiguous(_) => {
                                 usable = false;
                                 break;
@@ -266,6 +266,42 @@ impl<'a> Solver<'a> {
         }
 
         candidates
+    }
+
+    /// The explicit impls of the closed set whose heads match the goal ([ADR-0037]).
+    ///
+    /// Search never offers one, and a failed goal names them, with the entry that would pass
+    /// them, so a person is told what to write instead ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn explicit_matches(&self, goal: &ClassApplication) -> Vec<EntityLoc<ImplLoc>> {
+        let mut matches = Vec::new();
+
+        for module in self.closed_set(goal.class(), goal.args()) {
+            let Some(types) = self.deps.types(module) else {
+                continue;
+            };
+
+            for (entity, shape) in types.impls() {
+                if !shape.is_explicit() || (!shape.is_public() && module != self.module) {
+                    continue;
+                }
+
+                let Some(head) = shape.head() else {
+                    continue;
+                };
+
+                if head.class() != goal.class()
+                    || match_arguments(head.args(), goal.args(), entity).is_none()
+                {
+                    continue;
+                }
+
+                matches.push(entity.clone());
+            }
+        }
+
+        matches
     }
 
     /// The modules the goal may find an impl in: the class's and the constructor's ([ADR-0037]).
@@ -660,7 +696,7 @@ mod tests {
 
         assert_eq!(
             solver.solve(&ClassApplication::new(class, vec![Ty::adt(int)])),
-            GoalResult::Unsatisfied,
+            GoalResult::Unsatisfied(Vec::new()),
         );
     }
 
@@ -730,5 +766,74 @@ mod tests {
             solver.solve(&ClassApplication::new(class, vec![Ty::adt(int)])),
             GoalResult::Solved(_),
         ));
+    }
+
+    #[test]
+    fn a_failed_goal_names_the_explicit_impls_that_match() {
+        let (int, _) = basics();
+        let mut builder = builder("main");
+        builder.declare(
+            Some(Name::new("Eq")),
+            EntityData::Class(ClassData {
+                attributes: Attributes::default(),
+                visibility: Visibility::Public,
+                ..ClassData::default()
+            }),
+            ItemSyntaxLoc::root().child(0),
+        );
+        builder.declare(
+            Some(Name::new("eq-any")),
+            EntityData::Impl(ImplData {
+                attributes: Attributes::default(),
+                visibility: Visibility::Public,
+                explicit: true,
+                ..ImplData::default()
+            }),
+            ItemSyntaxLoc::root().child(1),
+        );
+
+        let tree = builder.finish();
+        let (class_item, _) = tree
+            .entities()
+            .find(|(item, _)| item.name() == Some(&Name::new("Eq")))
+            .expect("the class");
+        let class = EntityLoc {
+            module: tree.module(),
+            item: mlkc_hir_def::ClassLoc::try_from(class_item).expect("a class"),
+        };
+        let (impl_item, _) = tree
+            .entities()
+            .find(|(item, _)| item.name() == Some(&Name::new("eq-any")))
+            .expect("the impl");
+        let implementation = EntityLoc {
+            module: tree.module(),
+            item: mlkc_hir_def::ImplLoc::try_from(impl_item).expect("an impl"),
+        };
+
+        let mut types = ModuleTypes::new();
+        types.insert_impl(
+            implementation.clone(),
+            ImplType::new(
+                implementation.clone(),
+                Vec::new(),
+                Vec::new(),
+                true,
+                Vec::new(),
+                Some(ClassApplication::new(class.clone(), vec![Ty::adt(
+                    int.clone(),
+                )])),
+                Vec::new(),
+                true,
+            ),
+        );
+
+        let builtins = Builtins::new(int.clone(), int.clone(), int.clone(), int.clone());
+        let deps = CheckDeps::new(builtins).with_types(module(), std::sync::Arc::new(types));
+        let solver = Solver::new(&deps, module(), &[]);
+
+        assert_eq!(
+            solver.solve(&ClassApplication::new(class, vec![Ty::adt(int)])),
+            GoalResult::Unsatisfied(vec![implementation]),
+        );
     }
 }

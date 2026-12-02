@@ -10,7 +10,7 @@ use std::fmt;
 
 use mlkc_diagnostics::{Category, DiagKind, Diagnostic, Level};
 use mlkc_hir_def::{
-    AliasLoc, ExprId, FunctionLoc, ItemLoc, Kind, Name, PatId, ResolveError,
+    AliasLoc, ExprId, FunctionLoc, ItemLoc, ItemLocLike, Kind, Name, PatId, ResolveError,
     dump::TypePlace as DeclaredType,
 };
 use mlkc_hir_ty::{ClassApplication, RequiredType, Ty};
@@ -89,6 +89,8 @@ pub enum TypeError {
     UnsatisfiedConstraint {
         /// The class application that was not discharged.
         goal: ClassApplication,
+        /// The explicit impls that would have matched the goal, which search never offers.
+        explicit: Vec<mlkc_hir_def::ImplLoc>,
     },
     /// More than one impl matches a goal, and no layer decides between them.
     AmbiguousConstraint {
@@ -629,8 +631,16 @@ impl TypeError {
                      and the class declares `{expected}`"
                 )
             },
-            Self::UnsatisfiedConstraint { goal } => {
-                format!("no impl of `{goal}` is in scope")
+            Self::UnsatisfiedConstraint { goal, explicit } => {
+                if explicit.is_empty() {
+                    format!("no impl of `{goal}` is in scope")
+                } else {
+                    format!(
+                        "no searched impl of `{goal}` is in scope, and {} explicit impls would \
+                         match",
+                        explicit.len(),
+                    )
+                }
             },
             Self::AmbiguousConstraint {
                 goal,
@@ -1045,6 +1055,19 @@ impl TypeError {
                      ascribes"
                         .to_owned(),
                 ]
+            },
+            Self::UnsatisfiedConstraint { explicit, .. } => {
+                explicit
+                    .iter()
+                    .filter_map(|implementation| {
+                        implementation.name().map(|name| {
+                            format!(
+                                "`{name:?}` is explicit, and a call passes it as an entry: \
+                             `{{{name:?}}}`"
+                            )
+                        })
+                    })
+                    .collect()
             },
             Self::RequiredNotAMember { .. } => {
                 vec![

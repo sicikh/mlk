@@ -200,13 +200,42 @@ impl Reducer<'_, '_> {
         stack.push(projection);
 
         let reduced = self
-            .given(class, assoc, &args)
+            .alias(class, assoc, subject, own)
+            .or_else(|| self.given(class, assoc, &args))
             .or_else(|| self.equation(class, assoc, subject, own, stack))
             .map(|reduced| self.normalize(&reduced, stack));
 
         stack.pop();
 
         reduced.unwrap_or_else(neutral)
+    }
+
+    /// The type a class alias reduces to: its body at the class's arguments and its own
+    /// ([ADR-0036]).
+    ///
+    /// A class alias is transparent: it carries no dictionary field, and an impl never provides
+    /// it, so the body is the meaning of the projection wherever it is written.
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    fn alias(
+        &self,
+        class: &EntityLoc<ClassLoc>,
+        assoc: &EntityLoc<AssocLoc>,
+        subject: &[Ty],
+        own: &[Ty],
+    ) -> Option<Ty> {
+        let shape = self.class(class)?;
+        let alias = shape.assoc(assoc)?;
+        let body = alias.body()?;
+        let parameters: Vec<Ty> = shape
+            .parameters()
+            .iter()
+            .chain(alias.parameters())
+            .cloned()
+            .collect();
+        let args: Vec<Ty> = subject.iter().chain(own).cloned().collect();
+
+        Some(body.substitute(&parameters, &args))
     }
 
     /// The type an ascribed projection reduces to, if a given of the body ascribes it.

@@ -1278,8 +1278,14 @@ impl Checker<'_> {
         for (goal, result) in results {
             match result {
                 crate::goal::GoalResult::Solved(_) | crate::goal::GoalResult::Deferred => {},
-                crate::goal::GoalResult::Unsatisfied => {
-                    self.report(TypeError::UnsatisfiedConstraint { goal }, expr);
+                crate::goal::GoalResult::Unsatisfied(explicit) => {
+                    self.report(
+                        TypeError::UnsatisfiedConstraint {
+                            goal,
+                            explicit: explicit.into_iter().map(|entity| entity.item).collect(),
+                        },
+                        expr,
+                    );
                 },
                 crate::goal::GoalResult::Ambiguous(implementations) => {
                     self.report(
@@ -1913,9 +1919,15 @@ impl Checker<'_> {
                                 crate::goal::GoalResult::Solved(evidence) => {
                                     superclasses.push(evidence);
                                 },
-                                crate::goal::GoalResult::Unsatisfied => {
+                                crate::goal::GoalResult::Unsatisfied(explicit) => {
                                     self.report(
-                                        TypeError::UnsatisfiedConstraint { goal: goal.clone() },
+                                        TypeError::UnsatisfiedConstraint {
+                                            goal: goal.clone(),
+                                            explicit: explicit
+                                                .into_iter()
+                                                .map(|entity| entity.item)
+                                                .collect(),
+                                        },
                                         expr,
                                     );
 
@@ -2041,9 +2053,12 @@ impl Checker<'_> {
 
         match solver.solve(goal) {
             crate::goal::GoalResult::Solved(evidence) => Some(evidence),
-            crate::goal::GoalResult::Unsatisfied => {
+            crate::goal::GoalResult::Unsatisfied(explicit) => {
                 self.report(
-                    TypeError::UnsatisfiedConstraint { goal: goal.clone() },
+                    TypeError::UnsatisfiedConstraint {
+                        goal: goal.clone(),
+                        explicit: explicit.into_iter().map(|entity| entity.item).collect(),
+                    },
                     expr,
                 );
 

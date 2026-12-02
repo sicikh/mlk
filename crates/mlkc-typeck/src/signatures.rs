@@ -1401,6 +1401,33 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_class_alias_reduces_to_its_body() {
+        let tree = module("pub class Named[a] =\n    type Item = Int\nend\n");
+        let (resolution, deps) = world(&tree);
+        let (types, diagnostics) = resolve_module_types(&tree, &resolution, &deps);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+
+        let class = class_of(&tree, "Named");
+        let assoc = types
+            .class(&class)
+            .expect("the shape of `Named`")
+            .associates()[0]
+            .assoc()
+            .clone();
+        let projection = Ty::Project {
+            class,
+            assoc,
+            args: vec![Ty::adt(adt(&tree, "Int"))],
+        };
+
+        let mut surfaces = BTreeMap::new();
+        surfaces.insert(tree.module(), Arc::new(types));
+        let canonical = canonical_types(surfaces);
+
+        assert_eq!(canonical.normalize(&projection), Ty::adt(adt(&tree, "Int")));
+    }
+
     /// The canonical types of one module of a test, and the coherence of its impl table.
     fn coherence_of(source: &str) -> Vec<crate::coherence::CoherenceDiag> {
         let tree = module(source);

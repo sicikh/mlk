@@ -95,6 +95,7 @@ pub mod id;
 pub mod interface;
 pub mod item_data;
 pub mod item_tree;
+pub mod kind;
 pub mod module_index;
 pub mod name;
 pub mod path;
@@ -123,12 +124,13 @@ pub use crate::{
         ImplData, ModuleAttributes, ParamData, Signature, TypeParameterData, UseData, Visibility,
     },
     item_tree::{Declared, Entity, ItemSyntaxLoc, ItemTree, ItemTreeBuilder, ModuleEntity},
+    kind::Kind,
     module_index::ModuleIndex,
     name::Name,
     path::{PathAnchor, PathData, PathId, PathRoot, PlainPath, PlainPathId},
     prelude::{Prelude, PreludeImport},
     project_graph::{ModuleLocator, ProjectData, ProjectGraph, ProjectId},
     resolution::Resolution,
-    type_ref::{TypeRef, TypeVarId},
+    type_ref::{TypeRef, TypeVarId, TypeVarOwner},
     walk::{ResolveError, Target, Walk},
 };

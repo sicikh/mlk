@@ -10,6 +10,7 @@
 use crate::{
     def_map::LocalScope,
     id::{AdtLoc, EntityLoc, ItemKind, ItemLoc, ModuleId},
+    kind::Kind,
     macros::{define_entity_data, for_each_item_kind},
     name::Name,
     path::PlainPathId,
@@ -204,14 +205,17 @@ pub struct FunctionData {
 
 /// One parameter of a data type: the name it is written under and the kind it stands for.
 ///
-/// An omitted kind is `Type`, which is what `None` says; the kind is a type of the type
-/// language, and the names it is made of are read where a type belongs.
+/// An omitted kind is `Type`, which is what [`Kind::default`] is. The kind is lexical and
+/// ground: it is written where the parameter is declared, and a field type is checked against
+/// it ([ADR-0034]).
+///
+/// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TypeParameterData {
     /// The name the parameter is declared under.
     pub name: Name,
-    /// The kind the parameter stands for, where the declaration writes one.
-    pub kind: Option<TypeRef>,
+    /// The kind the parameter stands for.
+    pub kind: Kind,
 }
 
 /// One field of a data type or of a constructor.
@@ -294,19 +298,13 @@ impl AdtData {
             .enumerate()
             .map(|(index, parameter)| {
                 let var = TypeVarId {
-                    owner: owner.clone(),
+                    owner: crate::type_ref::TypeVarOwner::Entity(owner.clone()),
                     index: index as u32,
                 };
 
                 (parameter.name.clone(), var)
             })
             .collect();
-
-        for parameter in &mut self.parameters {
-            if let Some(kind) = &mut parameter.kind {
-                kind.resolve(scope);
-            }
-        }
 
         for field in &mut self.fields {
             field.ty.resolve_with(scope, &vars);

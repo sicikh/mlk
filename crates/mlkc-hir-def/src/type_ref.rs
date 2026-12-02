@@ -2,7 +2,7 @@
 
 use crate::{
     def_map::{LocalScope, Namespace},
-    id::EntityLoc,
+    id::{EntityLoc, LocalDefId},
     path::PathData,
 };
 
@@ -93,13 +93,26 @@ impl TypeRef {
 
 /// A type variable of an entity, named by its owner and its index in the declaration.
 ///
-/// The name is stable, and the entity that owns it is what a dependent records.
-/// Where the variables are declared belongs with the syntax that declares them,
-/// which the language does not have yet.
+/// The name is stable, and the owner is what a dependent records. The owner is a module-level
+/// entity today, and the enum leaves room for a class or impl member and for a local entity of
+/// a body without changing the identity of the variables a type already holds ([ADR-0034],
+/// [ADR-0038]).
+///
+/// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+/// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct TypeVarId {
-    /// The entity the variable belongs to.
-    pub owner: EntityLoc,
-    /// Which variable of that entity this is, counted from the start of its declaration.
+    /// What declares the variable.
+    pub owner: TypeVarOwner,
+    /// Which variable of that owner this is, counted from the start of its declaration.
     pub index: u32,
+}
+
+/// What declares a type variable.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum TypeVarOwner {
+    /// A module-level entity: a function, a data type, an alias, a class, or an impl.
+    Entity(EntityLoc),
+    /// A local entity of a body: a function, a constant, a data type, or an impl.
+    Local(LocalDefId),
 }

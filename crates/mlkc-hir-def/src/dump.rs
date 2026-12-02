@@ -31,7 +31,7 @@ use crate::{
     name::Name,
     path::{PathAnchor, PathData, PathId, PathSegmentData},
     project_graph::ModuleLocator,
-    type_ref::TypeRef,
+    type_ref::{TypeRef, TypeVarOwner},
 };
 
 /// The indentation of one level of a dump.
@@ -731,19 +731,10 @@ fn entity_data_lines(data: &EntityData, module: ModuleId, item: &ItemLoc) -> Vec
             lines.push(visibility_line(data.visibility));
 
             for parameter in &data.parameters {
-                match &parameter.kind {
-                    Some(kind) => {
-                        lines.push(type_line(
-                            &format!("parameter {}", parameter.name),
-                            Some(kind),
-                            None,
-                            module,
-                        ))
-                    },
-                    None => {
-                        lines.push(field_node(format!("parameter {}", parameter.name)));
-                    },
-                }
+                lines.push(field_node(format!(
+                    "parameter {}: {}",
+                    parameter.name, parameter.kind,
+                )));
             }
 
             for (index, field) in data.fields.iter().enumerate() {
@@ -1004,7 +995,12 @@ fn anchor_text(anchor: &PathAnchor, module: ModuleId) -> String {
         PathAnchor::Use(loc) => format!("{loc:?}"),
         PathAnchor::Local(id) => format!("local {id:?}"),
         PathAnchor::TypeVar(var) => {
-            format!("typevar {}[{}]", item_text(&var.owner, module), var.index)
+            let owner = match &var.owner {
+                TypeVarOwner::Entity(entity) => item_text(entity, module),
+                TypeVarOwner::Local(local) => format!("local {local:?}"),
+            };
+
+            format!("typevar {owner}[{}]", var.index)
         },
         PathAnchor::Binding(pat) => format!("binding {}", pat_ref(*pat)),
         // The keyword names this very project, which the anchor holds no name of; a name at the

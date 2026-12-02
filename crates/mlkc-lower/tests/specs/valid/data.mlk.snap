@@ -34,8 +34,8 @@ pub data Opened(value: String) = private First | Second
 // A data type applied to two parameters, with its fields written in terms of them.
 pub data Pair[a, b](first: a, second: b)
 
-// A parameter may write the kind it stands for.
-pub data Free[f : Type, a] = Pure(a)
+// A parameter may write the kind it stands for: a type constructor is `Type -> Type`.
+pub data Free[f : Type -> Type, a] = Pure(a)
 
 ```
 
@@ -89,15 +89,15 @@ ITEM TREE
     open
   data Pair  @2.8
     visibility: public
-    parameter a
-    parameter b
+    parameter a: Type
+    parameter b: Type
     constructor: Pair (primary)
     field first: a -> typevar data Pair[0]
     field second: b -> typevar data Pair[1]
   data Free  @2.9
     visibility: public
-    parameter f: Type -> unresolved
-    parameter a
+    parameter f: Type -> Type
+    parameter a: Type
     constructor: Pure
     field #0: a -> typevar data Free[1]
   use Int  prelude

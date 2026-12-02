@@ -2,15 +2,16 @@
 
 use mlkc_hir_def::{
     AdtData, AdtLoc, Attributes, BodyEntityLoc, ConstructorData, EntityData, EntityLoc, FieldData,
-    FunctionData, FunctionLoc, ItemLoc, ItemSyntaxLoc, ItemTree, ItemTreeBuilder, LocalTarget,
-    ModuleAttributes, ModuleId, Name, PathRoot, PlainPath, PlainPathId, Prelude, ProjectId,
-    TypeParameterData, UseData, UseLoc, Visibility,
+    FunctionData, FunctionLoc, ItemLoc, ItemSyntaxLoc, ItemTree, ItemTreeBuilder, Kind,
+    LocalTarget, ModuleAttributes, ModuleId, Name, PathRoot, PlainPath, PlainPathId, Prelude,
+    ProjectId, TypeParameterData, UseData, UseLoc, Visibility,
 };
 use mlkc_rowan::{AstNode, AstSeparatedList};
 use mlkc_span::Span;
 use mlkc_syntax::{
-    AdtDecl, AdtField, AdtFields, AttributeList, Constructor as ConstructorSyntax, FunDecl,
-    ModuleItem, ModuleRoot, SyntaxNode, UseDecl, UseGroupItem, UseTree,
+    AdtDecl, AdtField, AdtFields, ArrowParameterList, AttributeList,
+    Constructor as ConstructorSyntax, FunDecl, ModuleItem, ModuleRoot, PathType, SyntaxNode,
+    Type as TypeSyntax, UseDecl, UseGroupItem, UseTree,
 };
 use mlkc_vfs::{FileId, RelPath};
 
@@ -40,6 +41,45 @@ struct LoweredConstructor {
 struct LoweredTypeParameter {
     data: TypeParameterData,
     name_span: Span,
+}
+
+/// Whether a written type is the kind `Type`, which is the one name a kind has.
+fn is_the_type_kind(path_type: &PathType) -> bool {
+    let Ok(path) = path_type.path() else {
+        return false;
+    };
+
+    if path.qualifier().is_some() {
+        return false;
+    }
+
+    let Ok(segment) = path.segment() else {
+        return false;
+    };
+
+    if segment.type_args().is_some() {
+        return false;
+    }
+
+    let Some(root) = segment.root().ok() else {
+        return false;
+    };
+    let Some(name) = root.as_name() else {
+        return false;
+    };
+
+    syntax::name_of(name).as_str() == "Type"
+}
+
+/// The node a type is written as.
+fn type_node(ty: &TypeSyntax) -> &SyntaxNode {
+    match ty {
+        TypeSyntax::ArrowType(ty) => ty.syntax(),
+        TypeSyntax::BogusType(ty) => ty.syntax(),
+        TypeSyntax::InferType(ty) => ty.syntax(),
+        TypeSyntax::ParenType(ty) => ty.syntax(),
+        TypeSyntax::PathType(ty) => ty.syntax(),
+    }
 }
 
 /// Whether a name begins with an uppercase letter.
@@ -681,8 +721,8 @@ impl ItemLowering<'_> {
                 let name = syntax::name(parameter.name());
                 let kind = parameter
                     .kind()
-                    .and_then(|kind| kind.kind().ok())
-                    .map(|kind| ty::type_ref(Some(kind), self.file, &mut self.diagnostics));
+                    .and_then(|annotation| annotation.kind().ok())
+                    .map_or(Kind::Type, |kind| self.kind_of(&kind, &name));
 
                 LoweredTypeParameter {
                     data: TypeParameterData { name, kind },
@@ -690,6 +730,94 @@ impl ItemLowering<'_> {
                 }
             })
             .collect()
+    }
+
+    /// Reads the kind a parameter is declared with.
+    ///
+    /// A kind is `Type`, a parenthesized kind, or an arrow between kinds: `Type -> Type` is
+    /// the kind of a type constructor, and an arrow associates to the right. Anything else is
+    /// what a reader is told about, and the kind it is read as is `Type`.
+    fn kind_of(&mut self, ty: &TypeSyntax, parameter: &Name) -> Kind {
+        match ty {
+            TypeSyntax::PathType(path_type) => {
+                if is_the_type_kind(path_type) {
+                    Kind::Type
+                } else {
+                    self.not_a_kind(type_node(ty), parameter);
+                    Kind::Type
+                }
+            },
+            TypeSyntax::ParenType(paren) => {
+                let mut items = paren
+                    .items()
+                    .iter()
+                    .filter_map(|ty| ty.ok())
+                    .collect::<Vec<_>>();
+
+                match (items.pop(), items.is_empty()) {
+                    (Some(inner), true) => self.kind_of(&inner, parameter),
+                    _ => {
+                        self.not_a_kind(type_node(ty), parameter);
+                        Kind::Type
+                    },
+                }
+            },
+            TypeSyntax::ArrowType(arrow) => {
+                let from = self.arrow_parameter_kind(arrow.parameters().ok(), parameter);
+                let to = arrow
+                    .result()
+                    .ok()
+                    .map_or(Kind::Type, |result| self.kind_of(&result, parameter));
+
+                Kind::arrow(from, to)
+            },
+            TypeSyntax::InferType(_) | TypeSyntax::BogusType(_) => {
+                self.not_a_kind(type_node(ty), parameter);
+                Kind::Type
+            },
+        }
+    }
+
+    /// Reads the kind on the left of an arrow: one kind, or a parenthesized list of one.
+    fn arrow_parameter_kind(
+        &mut self,
+        parameters: Option<ArrowParameterList>,
+        parameter: &Name,
+    ) -> Kind {
+        match parameters {
+            Some(ArrowParameterList::ArrowParameter(inner)) => {
+                inner
+                    .ty()
+                    .ok()
+                    .map_or(Kind::Type, |ty| self.kind_of(&ty, parameter))
+            },
+            Some(ArrowParameterList::TupleType(tuple)) => {
+                let mut items = tuple
+                    .items()
+                    .iter()
+                    .filter_map(|ty| ty.ok())
+                    .collect::<Vec<_>>();
+
+                match (items.pop(), items.is_empty()) {
+                    (Some(inner), true) => self.kind_of(&inner, parameter),
+                    _ => {
+                        self.not_a_kind(tuple.syntax(), parameter);
+                        Kind::Type
+                    },
+                }
+            },
+            None => Kind::Type,
+        }
+    }
+
+    /// Reports a type written where a kind belongs.
+    fn not_a_kind(&mut self, ty: &SyntaxNode, parameter: &Name) {
+        let error = LoweringError::NotAKind {
+            parameter: parameter.clone(),
+        };
+        let diagnostic = LoweringDiag::new(error, syntax::span(self.file, ty));
+
+        self.diagnostics.push(diagnostic);
     }
 
     /// Reports a parameter name another parameter of the same data type is written with.

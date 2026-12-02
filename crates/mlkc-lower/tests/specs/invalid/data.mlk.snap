@@ -27,6 +27,12 @@ data lower(Int)
 
 data RepeatedParameter[a, a] = C(a)
 
+// A kind is `Type` or an arrow between kinds; a type is not a kind, and an arrow takes one
+// kind on the left.
+data NotAKind[F : Int] = C
+
+data NotAKindArrow[F : (Type, Type) -> Type] = C
+
 ```
 
 ## Item Tree
@@ -72,10 +78,18 @@ ITEM TREE
     field #0: Int -> use Int
   data RepeatedParameter  @2.8
     visibility: private
-    parameter a
-    parameter a
+    parameter a: Type
+    parameter a: Type
     constructor: C (private)
     field #0: a -> typevar data RepeatedParameter[0]
+  data NotAKind  @2.9
+    visibility: private
+    parameter F: Type
+    constructor: C (private)
+  data NotAKindArrow  @2.10
+    visibility: private
+    parameter F: Type -> Type
+    constructor: C (private)
   use Int  prelude
     path: std::prelude::Int
     visibility: private
@@ -111,6 +125,8 @@ No bodies.
 509..510: the constructor `c` of `NotCased` begins with a letter that is not uppercase, and a constructor begins with an uppercase letter while a binding does not
 517..522: the constructor `lower` of `lower` begins with a letter that is not uppercase, and a constructor begins with an uppercase letter while a binding does not
 555..556: `RepeatedParameter` declares the parameter `a` more than once, and a field type cannot tell the two apart
+697..700: the kind written for `F` is not a kind: a kind is `Type` or an arrow between kinds, as in `Type -> Type`
+730..742: the kind written for `F` is not a kind: a kind is `Type` or an arrow between kinds, as in `Type -> Type`
 
 ## Parse Diagnostics
 

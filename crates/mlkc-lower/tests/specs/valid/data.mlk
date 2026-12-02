@@ -27,5 +27,5 @@ pub data Opened(value: String) = private First | Second
 // A data type applied to two parameters, with its fields written in terms of them.
 pub data Pair[a, b](first: a, second: b)
 
-// A parameter may write the kind it stands for.
-pub data Free[f : Type, a] = Pure(a)
+// A parameter may write the kind it stands for: a type constructor is `Type -> Type`.
+pub data Free[f : Type -> Type, a] = Pure(a)

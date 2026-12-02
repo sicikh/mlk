@@ -19,3 +19,9 @@ data NotCased = c
 data lower(Int)
 
 data RepeatedParameter[a, a] = C(a)
+
+// A kind is `Type` or an arrow between kinds; a type is not a kind, and an arrow takes one
+// kind on the left.
+data NotAKind[F : Int] = C
+
+data NotAKindArrow[F : (Type, Type) -> Type] = C

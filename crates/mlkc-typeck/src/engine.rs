@@ -10,7 +10,7 @@
 //! [ADR-0017]: ../../docs/adr/0017-resolved-types.md
 //! [okmij]: https://okmij.org/ftp/ML/generalization.html
 
-use mlkc_hir_def::{AdtLoc, EntityLoc, TypeVarId};
+use mlkc_hir_def::{AdtLoc, EntityLoc, TypeVarId, TypeVarOwner};
 use mlkc_hir_ty::Ty;
 
 /// The id of an inference variable.
@@ -275,7 +275,7 @@ impl Engine {
             InferTy::Var(var) => {
                 if self.vars[var.0 as usize].level > self.level {
                     let param = TypeVarId {
-                        owner: self.owner.clone(),
+                        owner: TypeVarOwner::Entity(self.owner.clone()),
                         index: self.next_param,
                     };
                     self.next_param += 1;
@@ -365,7 +365,9 @@ impl Engine {
     fn params_of(&self, ty: &InferTy, owner: &EntityLoc, params: &mut Vec<TypeVarId>) {
         match self.repr(ty) {
             InferTy::Param(var) => {
-                if &var.owner == owner && !params.contains(&var) {
+                if matches!(&var.owner, TypeVarOwner::Entity(owner_of_var) if owner_of_var == owner)
+                    && !params.contains(&var)
+                {
                     params.push(var);
                 }
             },

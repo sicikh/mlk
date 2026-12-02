@@ -106,6 +106,14 @@ pub enum LoweringError {
         /// The name the second parameter is written with.
         name: Name,
     },
+    /// A type is written where the kind of a parameter belongs.
+    ///
+    /// A kind is `Type` or an arrow between kinds, and it is lexical: a name of a type is not
+    /// a kind, and nothing infers one.
+    NotAKind {
+        /// The parameter whose kind is written.
+        parameter: Name,
+    },
     /// A string literal holds an escape the language has no meaning for.
     ///
     /// What an escape the language does know is a character it stands for, and one it does
@@ -374,6 +382,12 @@ impl LoweringError {
                      type cannot tell the two apart",
                 )
             },
+            Self::NotAKind { parameter } => {
+                format!(
+                    "the kind written for `{parameter:?}` is not a kind: a kind is `Type` or an \
+                     arrow between kinds, as in `Type -> Type`",
+                )
+            },
             Self::UnknownEscape { escape } => {
                 format!("the language has no escape `{escape}`")
             },
@@ -551,6 +565,7 @@ impl DiagKind for LoweringError {
             Self::PositionalFieldWithoutAName { .. } => "27",
             Self::ConstructorNotCased { .. } => "28",
             Self::DuplicateDataParameter { .. } => "29",
+            Self::NotAKind { .. } => "30",
         }
     }
 }

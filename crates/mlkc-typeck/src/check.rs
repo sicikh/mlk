@@ -1642,7 +1642,7 @@ mod tests {
         // recorded at reads as that parameter: one parameter on both sides of the arrow, and
         // nothing of it a mistake.
         let param = Ty::Param(TypeVarId {
-            owner: EntityLoc::from(owner.clone()),
+            owner: mlkc_hir_def::TypeVarOwner::Entity(EntityLoc::from(owner.clone())),
             index: 0,
         });
         let function = Ty::function(vec![param.clone()], param.clone());

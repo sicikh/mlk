@@ -203,10 +203,10 @@ mod tests {
     #[test]
     fn a_parameter_reads_as_a_letter_and_its_index() {
         let var = TypeVarId {
-            owner: EntityLoc {
+            owner: mlkc_hir_def::TypeVarOwner::Entity(EntityLoc {
                 module: ModuleId(FileId::from_raw(0)),
                 item: mlkc_hir_def::ItemLoc::Adt(adt("Int").item),
-            },
+            }),
             index: 0,
         };
 

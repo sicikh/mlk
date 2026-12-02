@@ -643,7 +643,7 @@ impl Engine {
     /// Replaces every parameter of `owner` with a fresh variable: what a use of an entity does
     /// with the signature it read.
     pub(crate) fn instantiate_owned(&mut self, ty: &InferTy, owner: &EntityLoc) -> InferTy {
-        self.instantiate_owned_with(ty, owner).0
+        self.instantiate_owned_with(ty, owner, &[]).0
     }
 
     /// The signature a use instantiated, with the parameters it replaced and the variables it
@@ -652,9 +652,20 @@ impl Engine {
         &mut self,
         ty: &InferTy,
         owner: &EntityLoc,
+        constraints: &[mlkc_hir_ty::ClassApplication],
     ) -> (InferTy, Vec<TypeVarId>, Vec<InferTy>) {
         let mut params = Vec::new();
         self.params_of(ty, owner, &mut params);
+
+        // A parameter a function uses only in its constraints is still a parameter of the call:
+        // the dictionary the caller supplies fixes it ([ADR-0037]).
+        //
+        // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+        for constraint in constraints {
+            for arg in constraint.args() {
+                self.params_of(&InferTy::of(arg), owner, &mut params);
+            }
+        }
 
         let fresh: Vec<InferTy> = params.iter().map(|_| self.fresh_var()).collect();
         let ty = self.substitute(ty, &params, &fresh);

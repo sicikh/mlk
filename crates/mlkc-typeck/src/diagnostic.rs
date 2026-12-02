@@ -440,6 +440,13 @@ pub enum TypeError {
     ///
     /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
     ImplTypeHere,
+    /// A goal still holds an inference variable at the end of the body ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    DeferredConstraint {
+        /// The class application the body left open, with the mistakes its variables read as.
+        goal: ClassApplication,
+    },
     /// The entry of an alias leaves a parameter of its target free ([ADR-0036]).
     ///
     /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
@@ -597,6 +604,9 @@ impl TypeError {
             },
             Self::ImplTypeHere => {
                 "a type is written with `impl`, and no parameter hides its type there".to_owned()
+            },
+            Self::DeferredConstraint { goal } => {
+                format!("the goal `{goal}` is still open at the end of the body")
             },
             Self::ImplMemberNotInClass {
                 implementation,
@@ -985,6 +995,7 @@ impl TypeError {
             },
             Self::AliasOfPrivateImpl { .. } => "this alias repeats a private impl".to_owned(),
             Self::ImplTypeHere => "this type stands in no parameter".to_owned(),
+            Self::DeferredConstraint { .. } => "this constraint is not discharged".to_owned(),
         }
     }
 
@@ -1154,6 +1165,13 @@ impl TypeError {
                         .to_owned(),
                 ]
             },
+            Self::DeferredConstraint { .. } => {
+                vec![
+                    "there is no defaulting: a type the call left open must be fixed by the \
+                     body"
+                        .to_owned(),
+                ]
+            },
             Self::UnsatisfiedRequired { .. } => {
                 vec![
                     "a `required` formula is lexical: `(eq | neq)` demands at least one of \
@@ -1254,6 +1272,7 @@ impl DiagKind for TypeError {
             Self::AliasMoreVisibleThanTarget { .. } => "61",
             Self::AliasOfPrivateImpl { .. } => "62",
             Self::ImplTypeHere => "63",
+            Self::DeferredConstraint { .. } => "64",
         }
     }
 }

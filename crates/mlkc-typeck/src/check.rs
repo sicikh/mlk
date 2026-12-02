@@ -78,6 +78,7 @@ pub fn check_body(
         class_members: class_members(deps, &info_owner, &givens),
         binder_names: binder_names(tree, &info_owner),
         givens,
+        deferred: Vec::new(),
         diagnostics: Vec::new(),
     };
     checker.run();
@@ -320,8 +321,26 @@ struct Checker<'a> {
     ///
     /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
     givens: Vec<ConstraintEquation>,
+    /// The goals a call left open, to be discharged when the body is done ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    deferred: Vec<DeferredGoal>,
     /// What the check found, in the order of the body.
     diagnostics: Vec<TypeDiag>,
+}
+
+/// A goal a call left for the end of the body, and the evidence slot it fills ([ADR-0037]).
+///
+/// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+struct DeferredGoal {
+    /// The callee whose evidence the goal fills.
+    callee: ExprId,
+    /// Which of the callee's constraints it is, in declaration order.
+    index: usize,
+    /// The goal, over the variables the call left.
+    goal: FlexibleGoal,
+    /// The call the goal is reported at.
+    expr: ExprId,
 }
 
 impl Checker<'_> {
@@ -383,6 +402,66 @@ impl Checker<'_> {
         };
 
         self.check(root, &expected);
+        self.finish_deferred();
+    }
+
+    /// Discharges the goals a call left open, at the variables the body ended with ([ADR-0037]).
+    ///
+    /// A goal that is concrete at the end is solved and its evidence fills the slot the call
+    /// left; one that still holds a variable is a mistake, because there is no defaulting.
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn finish_deferred(&mut self) {
+        let deferred = std::mem::take(&mut self.deferred);
+
+        for goal in deferred {
+            let Some(rigid) = self.rigid_goal(&goal.goal) else {
+                let displayed = self.displayed_goal(&goal.goal);
+
+                self.report(TypeError::DeferredConstraint { goal: displayed }, goal.expr);
+                continue;
+            };
+
+            let assumptions = self.assumptions();
+            let solver = crate::goal::Solver::new(self.deps, self.owner.module(), &assumptions);
+            let result = solver.solve(&rigid);
+
+            match result {
+                crate::goal::GoalResult::Solved(found) => {
+                    if let Some(slot) = self
+                        .evidence
+                        .get_mut(&goal.callee)
+                        .and_then(|evidence| evidence.get_mut(goal.index))
+                    {
+                        *slot = found;
+                    }
+                },
+                crate::goal::GoalResult::Unsatisfied(explicit) => {
+                    self.report(
+                        TypeError::UnsatisfiedConstraint {
+                            goal: rigid,
+                            explicit: explicit.into_iter().map(|entity| entity.item).collect(),
+                        },
+                        goal.expr,
+                    );
+                },
+                crate::goal::GoalResult::Ambiguous(implementations) => {
+                    self.report(
+                        TypeError::AmbiguousConstraint {
+                            goal: rigid,
+                            implementations: implementations
+                                .into_iter()
+                                .map(|entity| entity.item)
+                                .collect(),
+                        },
+                        goal.expr,
+                    );
+                },
+                crate::goal::GoalResult::Deferred => {
+                    self.report(TypeError::DeferredConstraint { goal: rigid }, goal.expr);
+                },
+            }
+        }
     }
 
     /// The type of an expression, computed where nothing fixes it.
@@ -1130,8 +1209,16 @@ impl Checker<'_> {
             return InferTy::Error;
         };
 
+        let constraints = self
+            .deps
+            .types(entity.module())
+            .and_then(|types| types.constraints(entity))
+            .map(<[_]>::to_vec)
+            .unwrap_or_default();
         let ty = InferTy::of(&ty);
-        let (ty, params, fresh) = self.engine.instantiate_owned_with(&ty, entity);
+        let (ty, params, fresh) = self
+            .engine
+            .instantiate_owned_with(&ty, entity, &constraints);
 
         self.instantiations.insert(expr, Instantiation {
             entity: entity.clone(),
@@ -1250,11 +1337,27 @@ impl Checker<'_> {
                     evidence.push(found);
                 },
                 None => {
-                    let Some(goal) = goal.as_ref().and_then(|goal| self.rigid_goal(goal)) else {
+                    let Some(goal) = goal.as_ref() else {
                         evidence.push(Evidence::Error);
                         continue;
                     };
+                    let Some(rigid) = self.rigid_goal(goal) else {
+                        // The call left the goal open; the rest of the body may fix it, and the
+                        // end of the body discharges what is left ([ADR-0037]).
+                        //
+                        // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+                        self.deferred.push(DeferredGoal {
+                            callee,
+                            index,
+                            goal: goal.clone(),
+                            expr,
+                        });
+                        evidence.push(Evidence::Error);
 
+                        continue;
+                    };
+
+                    let goal = rigid;
                     let solver =
                         crate::goal::Solver::new(self.deps, self.owner.module(), &assumptions);
                     let result = solver.solve(&goal);
@@ -3444,6 +3547,35 @@ mod tests {
         assert!(
             diagnostics.iter().any(|diagnostic| {
                 matches!(diagnostic.error(), TypeError::UnsatisfiedConstraint { .. })
+            }),
+            "{diagnostics:?}",
+        );
+    }
+
+    #[test]
+    fn a_goal_the_body_leaves_open_is_reported_at_its_end() {
+        let (_, a, _) = ids();
+        let source = format!(
+            "{BUILTINS}\n\
+             pub class Show[a] =\n    fun show(x: a): String\nend\n\n\
+             pub fun anything[a]{{s : Show[a]}}(): String = \"x\"\n\n\
+             pub fun main(): String = anything()\n"
+        );
+        let (a_tree, a_bodies) = module(a, &source);
+        let a_resolution = resolution(&a_tree, &[]);
+        let base = deps(a, &a_tree, builtins(&a_tree));
+        let (a_types, diagnostics) = resolve_module_types(&a_tree, &a_resolution, &base);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let a_deps = base.with_types(a, Arc::new(a_types));
+
+        let (owner, body) = a_bodies
+            .iter()
+            .find(|(owner, _)| owner.item.name() == Some(&Name::new("main")))
+            .expect("the body of `main`");
+        let (_, diagnostics) = check_body(owner.clone(), &a_tree, body, &a_resolution, &a_deps);
+        assert!(
+            diagnostics.iter().any(|diagnostic| {
+                matches!(diagnostic.error(), TypeError::DeferredConstraint { .. })
             }),
             "{diagnostics:?}",
         );

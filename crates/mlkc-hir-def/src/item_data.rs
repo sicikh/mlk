@@ -9,7 +9,7 @@
 
 use crate::{
     def_map::LocalScope,
-    id::{AdtLoc, EntityLoc, ItemKind, ItemLoc, ModuleId},
+    id::{AdtLoc, AliasLoc, EntityLoc, ItemKind, ItemLoc, ModuleId},
     kind::Kind,
     macros::{define_entity_data, for_each_item_kind},
     name::Name,
@@ -323,6 +323,63 @@ impl AdtData {
     }
 }
 
+/// What a type alias is: its parameters and the type it stands for.
+///
+/// An alias is transparent: the type that names it is the type it stands for, and the alias is
+/// expanded where the type is resolved ([ADR-0034], [ADR-0041]).
+///
+/// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+/// [ADR-0041]: ../../docs/adr/0041-alias-expansion-in-the-surface.md
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AliasData {
+    /// What the declaration says about itself.
+    pub attributes: Attributes,
+    /// How far the alias is visible.
+    pub visibility: Visibility,
+    /// The parameters the alias is applied to, in the order they are declared.
+    pub parameters: Vec<TypeParameterData>,
+    /// The type the alias stands for.
+    pub ty: Option<TypeRef>,
+}
+
+impl AliasData {
+    /// Resolves the anchors the right side of the alias left unresolved.
+    ///
+    /// The parameters of the alias are the type variables of its body, the way the parameters of
+    /// a data type are ([ADR-0034], [ADR-0038]).
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    pub(crate) fn resolve(&mut self, module: ModuleId, alias: AliasLoc, scope: &LocalScope) {
+        let owner = EntityLoc {
+            module,
+            item: ItemLoc::Alias(alias),
+        };
+        let vars: Vec<(Name, TypeVarId)> = self
+            .parameters
+            .iter()
+            .enumerate()
+            .map(|(index, parameter)| {
+                let var = TypeVarId {
+                    owner: crate::type_ref::TypeVarOwner::Entity(owner.clone()),
+                    index: index as u32,
+                };
+
+                (parameter.name.clone(), var)
+            })
+            .collect();
+
+        if let Some(ty) = &mut self.ty {
+            ty.resolve_with(scope, &vars);
+        }
+    }
+
+    /// How many parameters the alias takes.
+    pub fn arity(&self) -> usize {
+        self.parameters.len()
+    }
+}
+
 /// What a module-level constant is.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConstData {
@@ -362,6 +419,7 @@ impl EntityData {
         match self {
             Self::Function(data) => Some(data.visibility),
             Self::Adt(data) => Some(data.visibility),
+            Self::Alias(data) => Some(data.visibility),
             Self::Const(data) => Some(data.visibility),
             Self::Use(data) => Some(data.visibility),
             Self::Impl(_) => None,
@@ -373,6 +431,7 @@ impl EntityData {
         match self {
             Self::Function(data) => Some(&data.attributes),
             Self::Adt(data) => Some(&data.attributes),
+            Self::Alias(data) => Some(&data.attributes),
             Self::Const(data) => Some(&data.attributes),
             // An `impl` carries no attributes: the language writes them in front of a
             // declaration, and an `impl` has no declaration of its own yet.
@@ -393,6 +452,11 @@ impl EntityData {
             Self::Adt(data) => {
                 if let Ok(adt) = AdtLoc::try_from(item.clone()) {
                     data.resolve(module, adt, scope);
+                }
+            },
+            Self::Alias(data) => {
+                if let Ok(alias) = AliasLoc::try_from(item.clone()) {
+                    data.resolve(module, alias, scope);
                 }
             },
             Self::Const(data) => {

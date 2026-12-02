@@ -10,7 +10,8 @@ use std::fmt;
 
 use mlkc_diagnostics::{Category, DiagKind, Diagnostic, Level};
 use mlkc_hir_def::{
-    ExprId, FunctionLoc, ItemLoc, Kind, Name, PatId, ResolveError, dump::TypePlace as DeclaredType,
+    AliasLoc, ExprId, FunctionLoc, ItemLoc, Kind, Name, PatId, ResolveError,
+    dump::TypePlace as DeclaredType,
 };
 use mlkc_hir_ty::Ty;
 use mlkc_span::Span;
@@ -187,6 +188,24 @@ pub enum TypeError {
         /// The type the arguments are applied to.
         ty: Ty,
     },
+    /// An alias is applied to a number of arguments other than its arity ([ADR-0041]).
+    ///
+    /// [ADR-0041]: ../../docs/adr/0041-alias-expansion-in-the-surface.md
+    AliasArity {
+        /// The alias the arguments are applied to.
+        alias: AliasLoc,
+        /// How many parameters the alias declares.
+        expected: usize,
+        /// How many arguments the application supplies.
+        found: usize,
+    },
+    /// An alias is expanded through itself, and an alias is not recursive ([ADR-0041]).
+    ///
+    /// [ADR-0041]: ../../docs/adr/0041-alias-expansion-in-the-surface.md
+    AliasCycle {
+        /// The alias that names itself.
+        alias: AliasLoc,
+    },
 }
 
 impl TypeError {
@@ -301,6 +320,20 @@ impl TypeError {
                     "`{ty}` is applied to type arguments, and only a type constructor takes them"
                 )
             },
+            Self::AliasArity {
+                alias,
+                expected,
+                found,
+            } => {
+                format!(
+                    "the alias `{alias:?}` takes {}, and the application supplies {}",
+                    count(*expected, "type argument"),
+                    count(*found, "type argument"),
+                )
+            },
+            Self::AliasCycle { alias } => {
+                format!("the alias `{alias:?}` is expanded through itself")
+            },
         }
     }
 
@@ -369,6 +402,16 @@ impl TypeError {
                 format!("expected kind `{expected}`, found `{found}`")
             },
             Self::NotATypeConstructor { .. } => "this is not a type constructor".to_owned(),
+            Self::AliasArity {
+                expected, found, ..
+            } => {
+                format!(
+                    "expected {}, found {}",
+                    count(*expected, "type argument"),
+                    count(*found, "type argument"),
+                )
+            },
+            Self::AliasCycle { .. } => "this alias names itself".to_owned(),
         }
     }
 
@@ -451,6 +494,8 @@ impl DiagKind for TypeError {
             Self::TypeArity { .. } => "23",
             Self::KindMismatch { .. } => "24",
             Self::NotATypeConstructor { .. } => "25",
+            Self::AliasArity { .. } => "26",
+            Self::AliasCycle { .. } => "27",
         }
     }
 }

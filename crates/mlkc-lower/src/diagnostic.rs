@@ -106,6 +106,13 @@ pub enum LoweringError {
         /// The name the second parameter is written with.
         name: Name,
     },
+    /// A type alias declares one parameter name twice.
+    DuplicateAliasParameter {
+        /// The alias.
+        alias: Name,
+        /// The name the second parameter is written with.
+        name: Name,
+    },
     /// A type is written where the kind of a parameter belongs.
     ///
     /// A kind is `Type` or an arrow between kinds, and it is lexical: a name of a type is not
@@ -382,6 +389,12 @@ impl LoweringError {
                      type cannot tell the two apart",
                 )
             },
+            Self::DuplicateAliasParameter { alias, name } => {
+                format!(
+                    "`{alias:?}` declares the parameter `{name:?}` more than once, and the right \
+                     side of the alias cannot tell the two apart",
+                )
+            },
             Self::NotAKind { parameter } => {
                 format!(
                     "the kind written for `{parameter:?}` is not a kind: a kind is `Type` or an \
@@ -566,6 +579,7 @@ impl DiagKind for LoweringError {
             Self::ConstructorNotCased { .. } => "28",
             Self::DuplicateDataParameter { .. } => "29",
             Self::NotAKind { .. } => "30",
+            Self::DuplicateAliasParameter { .. } => "31",
         }
     }
 }

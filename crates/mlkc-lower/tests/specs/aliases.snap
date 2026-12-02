@@ -1,0 +1,347 @@
+---
+source: crates/mlkc-lower/tests/project_spec.rs
+expression: snapshot
+---
+## `project::main`
+
+### Item Tree
+
+```
+MODULE #4 project::main
+
+ITEM TREE
+  use Count  @2.0.2
+    path: project::types::Count
+    visibility: private
+  use Endo  @2.1.2
+    path: project::types::Endo
+    visibility: private
+  use Identity  @2.2.2
+    path: project::types::Identity
+    visibility: private
+  use IntPair  @2.3.2
+    path: project::types::IntPair
+    visibility: private
+  use Pair  @2.4.2
+    path: project::types::Pair
+    visibility: private
+  use PairOf  @2.5.2
+    path: project::types::PairOf
+    visibility: private
+  use Reader  @2.6.2
+    path: project::types::Reader
+    visibility: private
+  use Swapped  @2.7.2
+    path: project::types::Swapped
+    visibility: private
+  data Wrap  @2.8
+    visibility: public
+    parameter f: Type -> Type
+    constructor: Wrap (primary)
+    field value: f[Int -> use Int] -> typevar data Wrap[0]
+  fun double  @2.9
+    visibility: public
+    param: Count -> use Count
+    ret: Count -> use Count
+  fun apply  @2.10
+    visibility: public
+    param: Endo -> use Endo
+    param: Int -> use Int
+    ret: Int -> use Int
+  fun sum  @2.11
+    visibility: public
+    param: IntPair -> use IntPair
+    ret: Int -> use Int
+  fun same  @2.12
+    visibility: public
+    param: PairOf[Int -> use Int] -> use PairOf
+    ret: Int -> use Int
+  fun flip  @2.13
+    visibility: public
+    param: Pair[Int -> use Int, Bool -> use Bool] -> use Pair
+    ret: Swapped[Int -> use Int, Bool -> use Bool] -> use Swapped
+  fun unbox  @2.14
+    visibility: public
+    param: Wrap[Identity -> use Identity] -> data Wrap
+    ret: Int -> use Int
+  fun call  @2.15
+    visibility: public
+    param: Wrap[Reader[Int -> use Int] -> use Reader] -> data Wrap
+    ret: Int -> use Int
+  fun main  @2.16
+    attributes: #[entry]
+    visibility: public
+    ret: Unit -> use Unit
+  use Int  prelude
+    path: std::prelude::Int
+    visibility: private
+  use Unit  prelude
+    path: std::prelude::Unit
+    visibility: private
+  use String  prelude
+    path: std::prelude::String
+    visibility: private
+  use Bool  prelude
+    path: std::prelude::Bool
+    visibility: private
+  use print-int  prelude
+    path: std::prelude::print-int
+    visibility: private
+  use print-bool  prelude
+    path: std::prelude::print-bool
+    visibility: private
+```
+
+### Bodies
+
+`fun double`
+
+```
+BODY fun double in module #4
+
+root expr#2
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#0
+  expr#2  binary expr#0 + expr#1
+pats
+  pat#0  bind value
+paths
+  path#0  value -> binding pat#0
+```
+
+`fun apply`
+
+```
+BODY fun apply in module #4
+
+root expr#2
+params
+  pat#0
+  pat#1
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  call expr#0 (expr#1)
+pats
+  pat#0  bind f
+  pat#1  bind value
+paths
+  path#0  f -> binding pat#0
+  path#1  value -> binding pat#1
+```
+
+`fun sum`
+
+```
+BODY fun sum in module #4
+
+root expr#4
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  field expr#0 fst
+  expr#2  path path#0
+  expr#3  field expr#2 snd
+  expr#4  binary expr#1 + expr#3
+pats
+  pat#0  bind pair
+paths
+  path#0  pair -> binding pat#0
+```
+
+`fun same`
+
+```
+BODY fun same in module #4
+
+root expr#4
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  field expr#0 fst
+  expr#2  path path#0
+  expr#3  field expr#2 snd
+  expr#4  binary expr#1 + expr#3
+pats
+  pat#0  bind pair
+paths
+  path#0  pair -> binding pat#0
+```
+
+`fun flip`
+
+```
+BODY fun flip in module #4
+
+root expr#5
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  path path#2
+  expr#3  path path#3
+  expr#4  call expr#1 (expr#2, expr#3)
+  expr#5  match expr#0 with | pat#3 => expr#4
+pats
+  pat#0  bind pair
+  pat#1  bind fst
+  pat#2  bind snd
+  pat#3  constructor path#1 (pat#1, pat#2)
+paths
+  path#0  pair -> binding pat#0
+  path#1  Pair -> use Pair
+  path#2  snd -> binding pat#2
+  path#3  fst -> binding pat#1
+```
+
+`fun unbox`
+
+```
+BODY fun unbox in module #4
+
+root expr#2
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#2
+  expr#2  match expr#0 with | pat#2 => expr#1
+pats
+  pat#0  bind wrap
+  pat#1  bind value
+  pat#2  constructor path#1 (pat#1)
+paths
+  path#0  wrap -> binding pat#0
+  path#1  Wrap -> unresolved
+  path#2  value -> binding pat#1
+```
+
+`fun call`
+
+```
+BODY fun call in module #4
+
+root expr#4
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#2
+  expr#2  literal 1
+  expr#3  call expr#1 (expr#2)
+  expr#4  match expr#0 with | pat#2 => expr#3
+pats
+  pat#0  bind wrap
+  pat#1  bind f
+  pat#2  constructor path#1 (pat#1)
+paths
+  path#0  wrap -> binding pat#0
+  path#1  Wrap -> unresolved
+  path#2  f -> binding pat#1
+```
+
+`fun main`
+
+```
+BODY fun main in module #4
+
+root expr#15
+exprs
+  expr#0  path path#0
+  expr#1  literal 1
+  expr#2  literal 2
+  expr#3  call expr#0 (expr#1, expr#2)
+  expr#4  path path#1
+  expr#5  path path#2
+  expr#6  call expr#4 (expr#5)
+  expr#7  path path#3
+  expr#8  path path#2
+  expr#9  call expr#7 (expr#8)
+  expr#10  binary expr#6 + expr#9
+  expr#11  path path#4
+  expr#12  path path#5
+  expr#13  call expr#11 (expr#12)
+  expr#14  let pat#1 = expr#10 in expr#13
+  expr#15  let pat#0 = expr#3 in expr#14
+pats
+  pat#0  bind pair
+  pat#1  bind total
+paths
+  path#0  Pair -> use Pair
+  path#1  sum -> fun sum
+  path#2  pair -> binding pat#0
+  path#3  same -> fun same
+  path#4  print-int -> use print-int
+  path#5  total -> binding pat#1
+```
+
+## `project::types`
+
+### Item Tree
+
+```
+MODULE #3 project::types
+
+ITEM TREE
+  data Pair  @2.0
+    visibility: public
+    parameter a: Type
+    parameter b: Type
+    constructor: Pair (primary)
+    field fst: a -> typevar data Pair[0]
+    field snd: b -> typevar data Pair[1]
+  type Count  @2.1
+    visibility: public
+    ty: Int -> use Int
+  type PairOf  @2.2
+    visibility: public
+    parameter a: Type
+    ty: Pair[a -> typevar type PairOf[0], a -> typevar type PairOf[0]] -> data Pair
+  type IntPair  @2.3
+    visibility: public
+    ty: PairOf[Int -> use Int] -> type PairOf
+  type Swapped  @2.4
+    visibility: public
+    parameter a: Type
+    parameter b: Type
+    ty: Pair[b -> typevar type Swapped[1], a -> typevar type Swapped[0]] -> data Pair
+  type Endo  @2.5
+    visibility: public
+    ty: (Count -> type Count) -> Count -> type Count
+  type Reader  @2.6
+    visibility: public
+    parameter r: Type
+    ty: fn[a: Type] => (r -> typevar type Reader[0]) -> a -> bound #0
+  type Identity  @2.7
+    visibility: public
+    parameter a: Type
+    ty: a -> typevar type Identity[0]
+  use Int  prelude
+    path: std::prelude::Int
+    visibility: private
+  use Unit  prelude
+    path: std::prelude::Unit
+    visibility: private
+  use String  prelude
+    path: std::prelude::String
+    visibility: private
+  use Bool  prelude
+    path: std::prelude::Bool
+    visibility: private
+  use print-int  prelude
+    path: std::prelude::print-int
+    visibility: private
+  use print-bool  prelude
+    path: std::prelude::print-bool
+    visibility: private
+```
+
+### Bodies
+
+No bodies.

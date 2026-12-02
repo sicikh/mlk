@@ -694,6 +694,55 @@ pub(crate) fn tuple_type(
         Some(SyntaxElement::Token(r_paren_token)),
     ]))
 }
+pub(crate) fn type_alias_decl(
+    attributes: AttributeList,
+    type_token: SyntaxToken,
+    name: Name,
+    eq_token: SyntaxToken,
+    ty: Type,
+) -> TypeAliasDeclBuilder {
+    TypeAliasDeclBuilder {
+        attributes,
+        type_token,
+        name,
+        eq_token,
+        ty,
+        visibility_token: None,
+        parameters: None,
+    }
+}
+pub(crate) struct TypeAliasDeclBuilder {
+    attributes: AttributeList,
+    type_token: SyntaxToken,
+    name: Name,
+    eq_token: SyntaxToken,
+    ty: Type,
+    visibility_token: Option<SyntaxToken>,
+    parameters: Option<TypeParameters>,
+}
+impl TypeAliasDeclBuilder {
+    pub(crate) fn with_visibility_token(mut self, visibility_token: SyntaxToken) -> Self {
+        self.visibility_token = Some(visibility_token);
+        self
+    }
+    pub(crate) fn with_parameters(mut self, parameters: TypeParameters) -> Self {
+        self.parameters = Some(parameters);
+        self
+    }
+    pub(crate) fn build(self) -> TypeAliasDecl {
+        TypeAliasDecl::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::TYPE_ALIAS_DECL, [
+            Some(SyntaxElement::Node(self.attributes.into_syntax())),
+            self.visibility_token
+                .map(|token| SyntaxElement::Token(token)),
+            Some(SyntaxElement::Token(self.type_token)),
+            Some(SyntaxElement::Node(self.name.into_syntax())),
+            self.parameters
+                .map(|token| SyntaxElement::Node(token.into_syntax())),
+            Some(SyntaxElement::Token(self.eq_token)),
+            Some(SyntaxElement::Node(self.ty.into_syntax())),
+        ]))
+    }
+}
 pub(crate) fn type_annotation(colon_token: SyntaxToken, ty: Type) -> TypeAnnotation {
     TypeAnnotation::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::TYPE_ANNOTATION, [
         Some(SyntaxElement::Token(colon_token)),

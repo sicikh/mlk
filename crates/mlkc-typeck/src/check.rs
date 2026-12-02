@@ -509,7 +509,7 @@ impl Checker<'_> {
                 for constructor in 0..shape.constructors().len() {
                     let mut fields: Vec<Ty> = shape
                         .full_fields(constructor)
-                        .map(|field| substitute_params(&field.ty, shape.parameters(), args))
+                        .map(|field| field.ty.substitute(shape.parameters(), args))
                         .collect();
                     fields.extend_from_slice(&tys[1..]);
 
@@ -990,7 +990,9 @@ impl Checker<'_> {
                 args.is_empty()
                     && (adt == self.deps.builtins().int() || adt == self.deps.builtins().boolean())
             },
-            InferTy::Fn { .. } | InferTy::Param(_) | InferTy::App { .. } => false,
+            InferTy::Fn { .. } | InferTy::Param(_) | InferTy::App { .. } | InferTy::Opaque(_) => {
+                false
+            },
         };
 
         if !supported {
@@ -1608,52 +1610,6 @@ impl Checker<'_> {
         }
 
         (checked, self.diagnostics)
-    }
-}
-
-/// Replaces the parameters of a data type in a resolved field type with the arguments of a use.
-fn substitute_params(ty: &Ty, params: &[Ty], args: &[Ty]) -> Ty {
-    match ty {
-        Ty::Param(_) => {
-            match params.iter().position(|param| param == ty) {
-                Some(index) => args.get(index).cloned().unwrap_or_else(|| ty.clone()),
-                None => ty.clone(),
-            }
-        },
-        Ty::Adt { adt, args: fields } => {
-            Ty::Adt {
-                adt: adt.clone(),
-                args: fields
-                    .iter()
-                    .map(|field| substitute_params(field, params, args))
-                    .collect(),
-            }
-        },
-        Ty::Fn { params: inner, ret } => {
-            Ty::Fn {
-                params: inner
-                    .iter()
-                    .map(|param| substitute_params(param, params, args))
-                    .collect(),
-                ret: Box::new(substitute_params(ret, params, args)),
-            }
-        },
-        Ty::App { fun, args: inner } => {
-            let fun = substitute_params(fun, params, args);
-            let inner = inner
-                .iter()
-                .map(|arg| substitute_params(arg, params, args))
-                .collect();
-
-            Ty::app(fun, inner)
-        },
-        Ty::Lam {
-            binder: _,
-            kind,
-            body,
-        } => Ty::lam(kind.clone(), substitute_params(body, params, args)),
-        Ty::Arrow | Ty::Bound(_) => ty.clone(),
-        Ty::Error => Ty::Error,
     }
 }
 

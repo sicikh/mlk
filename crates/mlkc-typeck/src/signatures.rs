@@ -11,8 +11,8 @@
 //! [ADR-0017]: ../../docs/adr/0017-resolved-types.md
 
 use mlkc_hir_def::{
-    AdtLoc, EntityData, EntityLoc, FunctionLoc, ItemTree, Kind, Resolution, TypeRef, TypeVarId,
-    TypeVarOwner, dump::TypePlace as DeclaredType,
+    AdtLoc, EntityData, EntityLoc, FunctionLoc, ItemLoc, ItemTree, Kind, Resolution, TypeRef,
+    TypeVarId, TypeVarOwner, dump::TypePlace as DeclaredType,
 };
 use mlkc_hir_ty::{CheckDeps, ConstructorType, DataTypes, FieldType, ModuleTypes, Ty};
 
@@ -32,11 +32,13 @@ use crate::{
 /// signature of a public function ([ADR-0004]); this pass does not report it again. What it
 /// reports is what the first check requires of every declaration.
 ///
-/// The deps carry the projects and the closure the paths of the surface walk; the type surfaces
-/// of other modules are not read here, since a written type names a data type and never a resolved
-/// type of another module.
+/// The deps carry the projects and the closure the paths of the surface walk, and the surfaces
+/// of the modules an alias may come from. The type surfaces of other modules are not read here
+/// otherwise: a written type names a data type, and the shape of a data type is the resolution's
+/// and the kind checker's to read from the closure ([ADR-0041]).
 ///
 /// [ADR-0004]: ../../docs/adr/0004-module-system.md
+/// [ADR-0041]: ../../docs/adr/0041-alias-expansion-in-the-surface.md
 pub fn resolve_module_types(
     tree: &ItemTree,
     resolution: &Resolution,
@@ -234,9 +236,28 @@ pub fn resolve_module_types(
                     ty,
                 );
             },
+            // An alias is transparent: it contributes no type of its own, and its body is
+            // expanded once the entities of the module are read, so that it may name any of
+            // them ([ADR-0041]).
+            //
+            // [ADR-0041]: ../../docs/adr/0041-alias-expansion-in-the-surface.md
+            Some(EntityData::Alias(_)) => {},
             // An import stands for the entity its path names.
             _ => {},
         }
+    }
+
+    let (aliases, alias_errors) = resolver.resolve_aliases();
+
+    for (alias, shape) in aliases {
+        types.insert_alias(alias, shape);
+    }
+
+    for (alias, error) in alias_errors {
+        diagnostics.push(TypeDiag::new(
+            error,
+            TypePlace::Entity(ItemLoc::Alias(alias.item)),
+        ));
     }
 
     (types, diagnostics)

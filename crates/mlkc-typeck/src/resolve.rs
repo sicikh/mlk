@@ -16,11 +16,13 @@
 //! [ADR-0016]: ../../docs/adr/0016-inter-module-resolution.md
 
 use mlkc_hir_def::{
-    AdtLoc, ConstructorLoc, EntityLoc, Interface, ItemLocLike, ItemTree, Kind, LocalTarget,
-    ModuleId, Name, Namespace, PathAnchor, PathData, PatternMember, ProjectId, Resolution,
-    ResolveError, SelectorLoc, Target, TypePatternLoc, TypeRef, ValueMember, Walk,
+    AdtLoc, AliasLoc, ConstructorLoc, EntityLoc, Interface, ItemLocLike, ItemTree, Kind,
+    LocalTarget, ModuleId, Name, Namespace, PathAnchor, PathData, PatternMember, ProjectId,
+    Resolution, ResolveError, SelectorLoc, Target, TypePatternLoc, TypeRef, TypeVarId,
+    TypeVarOwner, ValueMember, Walk,
 };
-use mlkc_hir_ty::{CheckDeps, DataTypes, Ty};
+use mlkc_hir_ty::{AliasType, CheckDeps, DataTypes, Ty};
+use rustc_hash::FxHashMap;
 
 use crate::diagnostic::TypeError;
 
@@ -35,6 +37,12 @@ pub(crate) type ResolvedValue = (Option<ValueMember>, Vec<TypeError>);
 
 /// What a path written where a pattern belongs denotes, and what could not be resolved.
 pub(crate) type ResolvedPattern = (Option<PatternMember>, Vec<TypeError>);
+
+/// What expanding the aliases of a module produced: the shape of each, and what could not be.
+pub(crate) type ResolvedAliases = (
+    Vec<(EntityLoc<AliasLoc>, AliasType)>,
+    Vec<(EntityLoc<AliasLoc>, TypeError)>,
+);
 
 /// What resolves the paths of one module for the check.
 ///
@@ -53,6 +61,15 @@ pub(crate) struct PathResolver<'a> {
     walk: Walk<'a>,
     /// What the check reads of the rest of the project.
     deps: &'a CheckDeps,
+    /// The aliases of the module that were expanded, by the entity of each.
+    aliases: FxHashMap<EntityLoc<AliasLoc>, AliasType>,
+    /// The aliases of the module being expanded, for a cycle to be a mistake and not a loop.
+    visiting: Vec<EntityLoc<AliasLoc>>,
+    /// The aliases a cycle was already reported at: a cycle is reported once at every alias of
+    /// it, however many of them the expansion comes back through.
+    reported_cycles: Vec<EntityLoc<AliasLoc>>,
+    /// What expanding an alias found wrong, at the alias it is written in.
+    alias_diagnostics: Vec<(EntityLoc<AliasLoc>, TypeError)>,
 }
 
 impl<'a> PathResolver<'a> {
@@ -69,6 +86,10 @@ impl<'a> PathResolver<'a> {
             resolution,
             walk: Walk::of(deps.graph(), deps.closure()),
             deps,
+            aliases: FxHashMap::default(),
+            visiting: Vec::new(),
+            reported_cycles: Vec::new(),
+            alias_diagnostics: Vec::new(),
         }
     }
 
@@ -324,6 +345,17 @@ impl<'a> PathResolver<'a> {
                 };
 
                 if let Some(entity) = target_entity(&target, namespace) {
+                    return (Some(entity), members, Vec::new());
+                }
+
+                // A bare name of a data type is the primary constructor that shares its name,
+                // and the type is in the type namespace whichever namespace the use asks about
+                // ([ADR-0035]).
+                //
+                // [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+                if members.is_empty()
+                    && let Some(entity) = target_entity(&target, Namespace::Ty)
+                {
                     return (Some(entity), members, Vec::new());
                 }
 
@@ -645,7 +677,13 @@ impl<'a> PathResolver<'a> {
         //
         // [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
         if let PathAnchor::Bound(var) = &path.anchor {
-            return (Ty::Bound(*var), errors);
+            let ty = if args.is_empty() {
+                Ty::Bound(*var)
+            } else {
+                Ty::app(Ty::Bound(*var), args)
+            };
+
+            return (ty, errors);
         }
 
         if let PathAnchor::TypeVar(var) = &path.anchor {
@@ -675,10 +713,185 @@ impl<'a> PathResolver<'a> {
                 (Ty::Adt { adt, args }, errors)
             },
             Err(_) => {
-                errors.push(TypeError::NotAType { name: path.name() });
-                (Ty::Error, errors)
+                match AliasLoc::try_from(entity.item.clone()) {
+                    Ok(alias) => {
+                        let alias = EntityLoc {
+                            module: entity.module,
+                            item: alias,
+                        };
+
+                        (self.alias_of(&alias, args, &mut errors), errors)
+                    },
+                    Err(_) => {
+                        errors.push(TypeError::NotAType { name: path.name() });
+                        (Ty::Error, errors)
+                    },
+                }
             },
         }
+    }
+
+    /// Expands every alias the module declares, and returns them in declaration order.
+    ///
+    /// An alias may name another alias of the module, declared before or after it, so the
+    /// expansion is a depth-first walk over the declarations; a cycle is a mistake reported at
+    /// every alias of it ([ADR-0041]).
+    ///
+    /// [ADR-0041]: ../../docs/adr/0041-alias-expansion-in-the-surface.md
+    pub(crate) fn resolve_aliases(&mut self) -> ResolvedAliases {
+        let aliases: Vec<EntityLoc<AliasLoc>> = self
+            .tree
+            .entities()
+            .filter_map(|(item, _)| {
+                AliasLoc::try_from(item.clone()).ok().map(|alias| {
+                    EntityLoc {
+                        module: self.module,
+                        item: alias,
+                    }
+                })
+            })
+            .collect();
+
+        for alias in &aliases {
+            self.ensure_alias(alias);
+        }
+
+        let shapes = aliases
+            .into_iter()
+            .filter_map(|alias| {
+                self.aliases
+                    .get(&alias)
+                    .cloned()
+                    .map(|shape| (alias, shape))
+            })
+            .collect();
+
+        (shapes, std::mem::take(&mut self.alias_diagnostics))
+    }
+
+    /// The shape of an alias, expanding it where it is of this module.
+    fn alias_shape(&mut self, alias: &EntityLoc<AliasLoc>) -> Option<AliasType> {
+        if alias.module == self.module {
+            self.ensure_alias(alias);
+
+            return self.aliases.get(alias).cloned();
+        }
+
+        self.deps.types(alias.module)?.alias(alias).cloned()
+    }
+
+    /// Expands one alias of the module, if it is not expanded already.
+    fn ensure_alias(&mut self, alias: &EntityLoc<AliasLoc>) {
+        if self.aliases.contains_key(alias) {
+            return;
+        }
+
+        if let Some(position) = self.visiting.iter().position(|it| it == alias) {
+            // Every alias of the cycle is reported where it is written, not only the one the
+            // expansion came back to ([ADR-0041]).
+            //
+            // [ADR-0041]: ../../docs/adr/0041-alias-expansion-in-the-surface.md
+            for member in self.visiting[position..].iter().cloned() {
+                if self.reported_cycles.contains(&member) {
+                    continue;
+                }
+
+                self.reported_cycles.push(member.clone());
+                self.alias_diagnostics
+                    .push((member.clone(), TypeError::AliasCycle { alias: member.item }));
+            }
+
+            return;
+        }
+
+        let Some(data) = alias.item.data_in(self.tree).cloned() else {
+            return;
+        };
+
+        self.visiting.push(alias.clone());
+
+        let owner = EntityLoc::from(alias.clone());
+        let parameters: Vec<Ty> = data
+            .parameters
+            .iter()
+            .enumerate()
+            .map(|(index, _)| {
+                Ty::Param(TypeVarId {
+                    owner: TypeVarOwner::Entity(owner.clone()),
+                    index: index as u32,
+                })
+            })
+            .collect();
+        let parameter_kinds: Vec<Kind> = data
+            .parameters
+            .iter()
+            .map(|parameter| parameter.kind.clone())
+            .collect();
+
+        let (body, errors) = match &data.ty {
+            Some(ty) => self.syntax_of(ty),
+            None => (Ty::Error, Vec::new()),
+        };
+
+        for error in errors {
+            self.alias_diagnostics.push((alias.clone(), error));
+        }
+
+        // The kind of the alias is the kind of the constructor its parameters make of the body:
+        // the parameter kinds fold over the kind of the body, and the body is checked with its
+        // own parameters in scope ([ADR-0034]).
+        //
+        // [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+        let constructor = AliasType::constructor_of(&parameters, &parameter_kinds, body.clone());
+        let mut kind_errors = Vec::new();
+        let kind = self.kind_of_bound(&constructor, &[], &mut Vec::new(), &mut kind_errors);
+
+        for error in kind_errors {
+            self.alias_diagnostics.push((alias.clone(), error));
+        }
+
+        self.aliases.insert(
+            alias.clone(),
+            AliasType::new(parameters, parameter_kinds, body, kind),
+        );
+
+        self.visiting.pop();
+    }
+
+    /// The body of an alias applied to `args` ([ADR-0041]).
+    ///
+    /// A bare alias is its constructor: the body with the parameters of the alias as the type
+    /// variables of the alias. An application substitutes the arguments, and a partial one is an
+    /// arity error, the way an application of a data type is ([ADR-0034]).
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    /// [ADR-0041]: ../../docs/adr/0041-alias-expansion-in-the-surface.md
+    fn alias_of(
+        &mut self,
+        alias: &EntityLoc<AliasLoc>,
+        args: Vec<Ty>,
+        errors: &mut Vec<TypeError>,
+    ) -> Ty {
+        let Some(shape) = self.alias_shape(alias) else {
+            return Ty::Error;
+        };
+
+        // A bare alias is its constructor, and an application of it substitutes the arguments:
+        // the constructor is a lambda over the parameters, so applying it β-reduces ([ADR-0034]).
+        // An application supplies the declared arity, the way an application of a data type does.
+        //
+        // [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+        if !args.is_empty() && args.len() != shape.parameters().len() {
+            errors.push(TypeError::AliasArity {
+                alias: alias.item.clone(),
+                expected: shape.parameters().len(),
+                found: args.len(),
+            });
+
+            return Ty::Error;
+        }
+
+        Ty::app(shape.constructor(), args)
     }
 
     /// The kind of a resolved type, checking every application in it.
@@ -763,19 +976,23 @@ impl<'a> PathResolver<'a> {
                 Kind::Type
             },
             Ty::App { fun, args } => {
-                let kind = self.kind_of_bound(fun, params, bound, errors);
-                let Some((expected, _)) = kind.as_arrow() else {
+                let mut kind = self.kind_of_bound(fun, params, bound, errors);
+
+                if kind.as_arrow().is_none() {
                     errors.push(TypeError::NotATypeConstructor {
                         ty: (**fun).clone(),
                     });
 
                     return Kind::Type;
-                };
+                }
 
-                let expected = expected.clone();
+                // A partial application is a value of the remaining arrow kind: `Reader[r]` is
+                // the reader constructor, and `Reader[r][a]` is the function type ([ADR-0034]).
+                //
+                // [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
                 let arity = kind.arity();
 
-                if args.len() != arity {
+                if args.len() > arity {
                     errors.push(TypeError::TypeArity {
                         ty: (**fun).clone(),
                         expected: arity,
@@ -785,18 +1002,16 @@ impl<'a> PathResolver<'a> {
                     return Kind::Type;
                 }
 
-                let mut expected = expected;
                 for arg in args {
-                    self.expect_kind(arg, &expected, params, bound, errors);
-
-                    let Kind::Arrow(_, to) = expected else {
+                    let Kind::Arrow(from, to) = kind else {
                         break;
                     };
 
-                    expected = *to;
+                    self.expect_kind(arg, &from, params, bound, errors);
+                    kind = *to;
                 }
 
-                Kind::Type
+                kind
             },
         }
     }

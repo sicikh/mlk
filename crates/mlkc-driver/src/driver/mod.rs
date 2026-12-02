@@ -82,8 +82,18 @@ pub struct Driver {
     named_modules: FxHashMap<ModuleId, NamedModulesSlot>,
     /// The cycles of the names of every project that has been asked for them.
     import_cycles: FxHashMap<ProjectId, ImportCyclesSlot>,
-    /// The types of every module whose signatures have been resolved.
+    /// The type surface of every module whose signatures have been resolved.
     signatures: FxHashMap<ModuleId, SignaturesSlot>,
+    /// The modules whose signatures are being resolved right now, outermost first.
+    ///
+    /// An alias is expanded from the surface of the module that declares it ([ADR-0041]), so the
+    /// signatures of a module read the signatures of the modules its written types name. A cycle
+    /// of names is a mistake of the source ([ADR-0033]), and a module of one has no surface to
+    /// read: the stack breaks the recursion there.
+    ///
+    /// [ADR-0033]: ../../docs/adr/0033-import-cycles.md
+    /// [ADR-0041]: ../../docs/adr/0041-alias-expansion-in-the-surface.md
+    signatures_stack: Vec<ModuleId>,
     /// The check of every body that has been checked.
     checks: FxHashMap<BodyEntityLoc, CheckSlot>,
     /// The MIR of every body that checks clean, in the CFG form.
@@ -266,6 +276,8 @@ struct SignaturesSlot {
     resolution: Arc<Resolution>,
     /// The modules the written types reach, and the entries of the indexes they read.
     closure: Closure,
+    /// The type surface of every module the written types may expand an alias from, by module.
+    types: BTreeMap<ModuleId, Arc<ModuleTypes>>,
     /// The value, retained so that the driver can hand it out and compare it later.
     signatures: Signatures,
 }

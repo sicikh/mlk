@@ -28,6 +28,7 @@
 //! - [`deps`] --- what a check reads of the rest of the project.
 //! - [`dump`] --- a reading of the values, for a person and for a diff.
 
+pub mod alias_types;
 pub mod builtins;
 pub mod checked;
 pub mod data_types;
@@ -37,6 +38,7 @@ pub mod module_types;
 pub mod ty;
 
 pub use crate::{
+    alias_types::AliasType,
     builtins::Builtins,
     checked::CheckedBody,
     data_types::{ConstructorType, DataTypes, FieldType},

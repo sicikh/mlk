@@ -1,0 +1,68 @@
+// What a type alias is worth: a name for a data type, a name for a function type, an alias with
+// parameters, an alias that names another alias, and an alias whose body is a type lambda. The
+// second module applies the aliases the first exports, which is what a reader of another module
+// expands from the declaring module's surface ([ADR-0041]).
+//
+// [adr-0041]: ../../docs/adr/0041-alias-expansion-in-the-surface.md
+
+//- /types.mlk
+pub data Pair[a, b] (fst: a, snd: b)
+
+pub type Count = Int
+
+pub type PairOf[a] = Pair[a, a]
+
+pub type IntPair = PairOf[Int]
+
+pub type Swapped[a, b] = Pair[b, a]
+
+pub type Endo = (Count) -> Count
+
+pub type Reader[r] = fn[a] => r -> a
+
+pub type Identity[a] = a
+
+//- /main.mlk
+use project::types::Count
+use project::types::Endo
+use project::types::Identity
+use project::types::IntPair
+use project::types::Pair
+use project::types::PairOf
+use project::types::Reader
+use project::types::Swapped
+
+pub data Wrap[f : Type -> Type] (value: f[Int])
+
+pub fun double(value: Count): Count =
+    value + value
+
+pub fun apply(f: Endo, value: Int): Int =
+    f(value)
+
+pub fun sum(pair: IntPair): Int =
+    pair.fst + pair.snd
+
+pub fun same(pair: PairOf[Int]): Int =
+    pair.fst + pair.snd
+
+pub fun flip(pair: Pair[Int, Bool]): Swapped[Int, Bool] =
+    match pair with
+    | Pair(fst, snd) => Pair(snd, fst)
+    end
+
+pub fun unbox(wrap: Wrap[Identity]): Int =
+    match wrap with
+    | Wrap(value) => value
+    end
+
+pub fun call(wrap: Wrap[Reader[Int]]): Int =
+    match wrap with
+    | Wrap(f) => f(1)
+    end
+
+#[entry]
+pub fun main(): Unit =
+    let pair = Pair(1, 2) in
+    let total = sum(pair) + same(pair) in
+    print-int(total)

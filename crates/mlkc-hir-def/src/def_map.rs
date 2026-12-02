@@ -46,6 +46,7 @@ impl ItemKind {
     pub const fn namespaces(self) -> &'static [Namespace] {
         match self {
             Self::Adt => &[Namespace::Ty],
+            Self::Alias => &[Namespace::Ty],
             Self::Function | Self::Const => &[Namespace::Value],
             Self::Impl | Self::Use => &[],
         }

@@ -210,6 +210,10 @@ macro_rules! map_syntax_node {
                         let $pattern = unsafe { $crate::TupleType::new_unchecked(node) };
                         $body
                     },
+                    $crate::SyntaxKind::TYPE_ALIAS_DECL => {
+                        let $pattern = unsafe { $crate::TypeAliasDecl::new_unchecked(node) };
+                        $body
+                    },
                     $crate::SyntaxKind::TYPE_ANNOTATION => {
                         let $pattern = unsafe { $crate::TypeAnnotation::new_unchecked(node) };
                         $body

@@ -8,13 +8,13 @@ use rustc_hash::FxHashMap;
 use crate::{
     def_map::{LocalScope, LocalTarget},
     id::{
-        AdtLoc, BodyLoc, ConstLoc, EntityLoc, FunctionLoc, ImplLoc, ItemKind, ItemLoc, ItemLocLike,
-        ModuleAdtId, ModuleConstId, ModuleDefId, ModuleDefWithBodyId, ModuleFunctionId, ModuleId,
-        ModuleImplId, ModuleUseId, UseLoc,
+        AdtLoc, AliasLoc, BodyLoc, ConstLoc, EntityLoc, FunctionLoc, ImplLoc, ItemKind, ItemLoc,
+        ItemLocLike, ModuleAdtId, ModuleAliasId, ModuleConstId, ModuleDefId, ModuleDefWithBodyId,
+        ModuleFunctionId, ModuleId, ModuleImplId, ModuleUseId, UseLoc,
     },
     item_data::{
-        AdtData, ConstData, EntityData, FunctionData, ImplData, ModuleAttributes, UseData,
-        Visibility,
+        AdtData, AliasData, ConstData, EntityData, FunctionData, ImplData, ModuleAttributes,
+        UseData, Visibility,
     },
     macros::{define_entity_accessors, for_each_item_kind},
     name::Name,

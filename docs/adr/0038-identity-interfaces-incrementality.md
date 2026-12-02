@@ -197,6 +197,8 @@ aliases are expanded, applications are canonical ([ADR-0034](0034-canonical-type
 but an associated-type projection is not reduced through another module's impl.
 It is built from the module's own signatures and the names it imports,
 never from another module's types and never from a body.
+An alias is the exception: a module that applies an imported alias reads the alias table
+of the declaring module ([ADR-0041](0041-alias-expansion-in-the-surface.md)).
 It holds every entity that has a type:
 functions, constants, data fields, constructors, selectors, class members, impl members,
 aliases, and opaque bounds, keyed by their stable locators.

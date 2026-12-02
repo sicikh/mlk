@@ -803,6 +803,20 @@ fn entity_data_lines(data: &EntityData, module: ModuleId, item: &ItemLoc) -> Vec
             }
             lines.push(visibility_line(data.visibility));
         },
+        EntityData::Alias(data) => {
+            lines.push(visibility_line(data.visibility));
+
+            for parameter in &data.parameters {
+                lines.push(field_node(format!(
+                    "parameter {}: {}",
+                    parameter.name, parameter.kind,
+                )));
+            }
+
+            if let Some(ty) = &data.ty {
+                lines.push(type_line("ty", Some(ty), None, module));
+            }
+        },
     }
 
     lines

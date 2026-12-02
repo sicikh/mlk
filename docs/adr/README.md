@@ -69,6 +69,7 @@ Then read the cluster of the area you are about to touch.
 | --------------------------------------------------- | --------------------------------------------------------------- | -------- |
 | [0017](0017-resolved-types.md)                      | Resolved types and a temporary checker                          | accepted |
 | [0034](0034-canonical-type-language.md)             | A canonical, self-contained System Fω type                      | proposed |
+| [0041](0041-alias-expansion-in-the-surface.md)      | Expand type aliases from the surface of the declaring module    | proposed |
 | [0036](0036-classes-impls-associated-types.md)      | Classes, impls, associated types, and coherence                 | proposed |
 | [0037](0037-goal-resolution-and-dictionaries.md)    | Deterministic goal discharge, dictionaries, and opaque packages | proposed |
 | [0039](0039-deriving-equality-ordering-and-show.md) | Derived `Eq`, `Ord`, and `Show`                                 | proposed |
@@ -120,7 +121,7 @@ The code wins; the notes are here so that a plan is not written against a stale 
   Their "later" statements about MIR, codegen, layouts, and naming are partly outdated;
   treat them as history and check the code.
 
-The records 0034–0040 are `proposed` and are the plan for the ADT and type-class features.
+The records 0034–0041 are `proposed` and are the plan for the ADT and type-class features.
 Until one is accepted, the design notes under `docs/design/` remain the material it is written from,
 and nothing in them is normative.
 In particular, [0017](0017-resolved-types.md) remains the accepted record for resolved types

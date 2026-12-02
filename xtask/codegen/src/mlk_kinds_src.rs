@@ -42,7 +42,8 @@ pub const MLK_KINDS_SRC: KindsSrc = KindsSrc {
     ],
     keywords: &[
         "as", "data", "elif", "else", "end", "false", "fn", "fun", "if", "in", "let", "local",
-        "match", "module", "private", "project", "pub", "self", "then", "true", "use", "with",
+        "match", "module", "private", "project", "pub", "self", "then", "true", "type", "use",
+        "with",
     ],
     literals: &["INT_LITERAL", "STRING_LITERAL"],
     tokens: &[
@@ -73,6 +74,7 @@ pub const MLK_KINDS_SRC: KindsSrc = KindsSrc {
         "ATTRIBUTE_LIST",
         "ATTRIBUTE",
         "ADT_DECL",
+        "TYPE_ALIAS_DECL",
         "ADT_FIELDS",
         "ADT_FIELD_LIST",
         "ADT_FIELD",

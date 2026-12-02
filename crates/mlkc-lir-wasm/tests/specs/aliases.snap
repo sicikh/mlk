@@ -1,0 +1,231 @@
+---
+source: crates/mlkc-lir-wasm/tests/project_spec.rs
+expression: snapshot
+---
+## `project::main`
+
+`fun double`
+
+double:
+```
+lir (entry b0) ret (ref i31)
+  params: v0: (ref i31)
+  locals: 
+  b0:
+    v1 = i31.get_s v0
+    v2 = i31.get_s v0
+    v3 = i32.add v1, v2
+    v4 = ref.i31 v3
+    return v4
+```
+
+Structure:
+
+```
+  leaf b0
+  return v4
+```
+
+`fun apply`
+
+apply:
+```
+lir (entry b0) ret (ref i31)
+  params: v0: eqref, v1: (ref i31)
+  locals: 2: (ref #6)
+  b0:
+    v2(local 2) = ref.cast (ref #6) v0
+    v3 = struct.get #6.0 v2
+    v4 = call-ref #5 v3(v2, v1)
+    return v4
+```
+
+Structure:
+
+```
+  leaf b0
+  return v4
+```
+
+`fun sum`
+
+sum:
+```
+lir (entry b0) ret (ref i31)
+  params: v0: eqref
+  locals: 1: (ref i31)
+  b0:
+    v1 = ref.cast (ref #7) v0
+    v2 = struct.get #7.0 v1
+    v3(local 1) = ref.cast (ref i31) v2
+    v4 = ref.cast (ref #7) v0
+    v5 = struct.get #7.1 v4
+    v6 = ref.cast (ref i31) v5
+    v7 = i31.get_s v3
+    v8 = i31.get_s v6
+    v9 = i32.add v7, v8
+    v10 = ref.i31 v9
+    return v10
+```
+
+Structure:
+
+```
+  leaf b0
+  return v10
+```
+
+`fun same`
+
+same:
+```
+lir (entry b0) ret (ref i31)
+  params: v0: eqref
+  locals: 1: (ref i31)
+  b0:
+    v1 = ref.cast (ref #7) v0
+    v2 = struct.get #7.0 v1
+    v3(local 1) = ref.cast (ref i31) v2
+    v4 = ref.cast (ref #7) v0
+    v5 = struct.get #7.1 v4
+    v6 = ref.cast (ref i31) v5
+    v7 = i31.get_s v3
+    v8 = i31.get_s v6
+    v9 = i32.add v7, v8
+    v10 = ref.i31 v9
+    return v10
+```
+
+Structure:
+
+```
+  leaf b0
+  return v10
+```
+
+`fun flip`
+
+flip:
+```
+lir (entry b0) ret eqref
+  params: v0: eqref
+  locals: 1: (ref i31), 2: (ref i31), 3: (ref #7)
+  b0:
+    v1 = ref.cast (ref #7) v0
+    v2 = struct.get #7.0 v1
+    v3(local 1) = ref.cast (ref i31) v2
+    goto b4
+  b1:
+    return v7
+  b2:
+    unreachable
+  b3:
+    v7(local 3) = struct.new #7(v6, v3)
+    goto b1
+  b4:
+    v4 = ref.cast (ref #7) v0
+    v5 = struct.get #7.1 v4
+    v6(local 2) = ref.cast (ref i31) v5
+    goto b3
+```
+
+Structure:
+
+```
+  leaf b0
+  leaf b4
+  leaf b3
+  leaf b1
+  return v7
+```
+
+`fun unbox`
+
+unbox:
+```
+lir (entry b0) ret (ref i31)
+  params: v0: eqref
+  locals: 1: (ref i31)
+  b0:
+    v1(local 1) = ref.cast (ref i31) v0
+    goto b3
+  b1:
+    return v1
+  b2:
+    unreachable
+  b3:
+    goto b1
+```
+
+Structure:
+
+```
+  leaf b0
+  leaf b3
+  leaf b1
+  return v1
+```
+
+`fun call`
+
+call:
+```
+lir (entry b0) ret (ref i31)
+  params: v0: eqref
+  locals: 1: (ref i31), 2: (ref #6), 3: (ref i31)
+  b0:
+    goto b3
+  b1:
+    return v5
+  b2:
+    unreachable
+  b3:
+    v1 = i32.const 1
+    v2(local 1) = ref.i31 v1
+    v3(local 2) = ref.cast (ref #6) v0
+    v4 = struct.get #6.0 v3
+    v5(local 3) = call-ref #5 v4(v3, v2)
+    goto b1
+```
+
+Structure:
+
+```
+  leaf b0
+  leaf b3
+  leaf b1
+  return v5
+```
+
+`fun main`
+
+main:
+```
+lir (entry b0) ret (ref i31)
+  locals: 0: (ref #7), 1: (ref i31)
+  b0:
+    v0 = i32.const 1
+    v1 = ref.i31 v0
+    v2 = i32.const 2
+    v3 = ref.i31 v2
+    v4(local 0) = struct.new #7(v1, v3)
+    v5(local 1) = call $3(v4)
+    v6 = call $4(v4)
+    v7 = i31.get_s v5
+    v8 = i31.get_s v6
+    v9 = i32.add v7, v8
+    v10 = ref.i31 v9
+    v11 = call $0(v10)
+    return v11
+```
+
+Structure:
+
+```
+  leaf b0
+  return v11
+```
+
+## `project::types`
+
+No bodies.

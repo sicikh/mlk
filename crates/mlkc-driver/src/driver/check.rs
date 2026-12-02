@@ -117,14 +117,35 @@ impl Driver {
 
     /// The type surface of `module`, and what resolving its written types reported.
     ///
-    /// The key of the slot is what the pass read: the module's item tree, its resolution, and
-    /// the closure its written types walk. A recomputation that ends up equal to what the driver
-    /// holds is the value it holds, so a reader that came to the same surface came to nothing new
-    /// ([ADR-0008]).
+    /// The key of the slot is what the pass read: the module's item tree, its resolution, the
+    /// closure its written types walk, and the surfaces of the modules the types may expand an
+    /// alias from. A recomputation that ends up equal to what the driver holds is the value it
+    /// holds, so a reader that came to the same surface came to nothing new ([ADR-0008]).
+    ///
+    /// An alias is transparent, and a type that names one is the type it stands for ([ADR-0041]);
+    /// an alias of another module is expanded from that module's surface, so the surfaces of the
+    /// modules the written types name are part of what this one is made of. The recursion stops
+    /// where the names come back: a cycle of names is a mistake of the source ([ADR-0033]), and
+    /// a module of one reads no types from the module it came from.
     ///
     /// [ADR-0008]: ../../docs/adr/0008-compiler-driver.md
     /// [ADR-0017]: ../../docs/adr/0017-resolved-types.md
+    /// [ADR-0033]: ../../docs/adr/0033-import-cycles.md
+    /// [ADR-0041]: ../../docs/adr/0041-alias-expansion-in-the-surface.md
     fn signatures(&mut self, module: ModuleId) -> Option<Signatures> {
+        if self.signatures_stack.contains(&module) {
+            return None;
+        }
+
+        self.signatures_stack.push(module);
+        let signatures = self.signatures_in(module);
+        self.signatures_stack.pop();
+
+        signatures
+    }
+
+    /// The type surface of `module`, resolved with the surfaces its types may expand.
+    fn signatures_in(&mut self, module: ModuleId) -> Option<Signatures> {
         let lowered = self.lower(module.0)?;
         let resolved = self.resolution(module)?;
         let builtins = self.builtins()?;
@@ -139,6 +160,14 @@ impl Driver {
             &mut |module| self.interface(module),
         );
 
+        let mut types: BTreeMap<ModuleId, Arc<ModuleTypes>> = BTreeMap::new();
+
+        for named in closure.interfaces().keys().copied() {
+            if let Some(signatures) = self.signatures(named) {
+                types.insert(named, signatures.value);
+            }
+        }
+
         let held = self.signatures.get(&module);
         let unit = Unit::Module(module);
 
@@ -146,6 +175,7 @@ impl Driver {
             && Arc::ptr_eq(&slot.lowered, &lowered)
             && Arc::ptr_eq(&slot.resolution, resolved.resolution())
             && slot.closure.reads_the_same_as(&closure)
+            && entries_are_the_same(&slot.types, &types)
         {
             self.stats.consulted(Pass::Signatures, &unit, true, true);
 
@@ -156,9 +186,14 @@ impl Driver {
             .consulted(Pass::Signatures, &unit, held.is_some(), false);
 
         let started = self.ticking();
-        let deps = CheckDeps::new(builtins)
+        let mut deps = CheckDeps::new(builtins)
             .with_graph(graph)
             .with_closure(closure.clone());
+
+        for (module, types) in &types {
+            deps = deps.with_types(*module, Arc::clone(types));
+        }
+
         let (value, diagnostics) =
             resolve_module_types(lowered.item_tree(), resolved.resolution(), &deps);
         let signatures = Signatures {
@@ -188,6 +223,7 @@ impl Driver {
             lowered,
             resolution: Arc::clone(resolved.resolution()),
             closure,
+            types,
             signatures: signatures.clone(),
         });
 

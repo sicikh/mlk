@@ -12,9 +12,9 @@ use mlkc_syntax::{
         BOGUS_TYPE, BOGUS_USE_GROUP_ITEM, CONSTRUCTOR, CONSTRUCTOR_LIST, DATA_KW, FUN_BODY,
         FUN_DECL, FUN_KW, FUN_RETURN_TYPE_ANNOTATION, HASH, IDENT, L_BRACK, MODULE_ITEM_LIST,
         MODULE_KW, MODULE_PREAMBLE, MODULE_ROOT, NAMED_FIELD, PARAMETER, PARAMETER_LIST,
-        PARAMETERS, POSITIONAL_FIELD, R_BRACK, TYPE_ANNOTATION, TYPE_PARAMETER,
-        TYPE_PARAMETER_KIND, TYPE_PARAMETER_LIST, TYPE_PARAMETERS, USE_ALIAS, USE_DECL, USE_GROUP,
-        USE_GROUP_ITEM_LIST, USE_SELF, USE_TREE,
+        PARAMETERS, POSITIONAL_FIELD, R_BRACK, TYPE_ALIAS_DECL, TYPE_ANNOTATION, TYPE_KW,
+        TYPE_PARAMETER, TYPE_PARAMETER_KIND, TYPE_PARAMETER_LIST, TYPE_PARAMETERS, USE_ALIAS,
+        USE_DECL, USE_GROUP, USE_GROUP_ITEM_LIST, USE_SELF, USE_TREE,
     },
     T,
 };
@@ -38,7 +38,7 @@ use crate::{
 /// The tokens a broken module item is recovered at: the start of the next declaration or
 /// import, which is `#`, `pub`, or the keyword of one of the items the language has.
 const MODULE_ITEM_RECOVERY_SET: TokenSet<SyntaxKind> =
-    token_set![T![#], T![pub], T![fun], T![data], T![use]];
+    token_set![T![#], T![pub], T![fun], T![data], T![type], T![use]];
 
 /// The tokens a broken parameter is recovered at: the end of the parameter it was written
 /// in, or the end of the list it belongs to.
@@ -59,12 +59,20 @@ const ADT_FIELD_RECOVERY_SET: TokenSet<SyntaxKind> = token_set![T![,], T![')']];
 /// The tokens after a list of constructors: the declaration ends where the next item starts,
 /// which is an item of a module or the `in` of a `local`.
 const CONSTRUCTOR_END_SET: TokenSet<SyntaxKind> =
-    token_set![T![in], T![#], T![pub], T![fun], T![data], T![use]];
+    token_set![T![in], T![#], T![pub], T![fun], T![data], T![type], T![use]];
 
 /// The tokens a broken constructor is recovered at: the constructor that follows it, or the
 /// end of the declaration it belongs to.
-const CONSTRUCTOR_RECOVERY_SET: TokenSet<SyntaxKind> =
-    token_set![T![|], T![in], T![#], T![pub], T![fun], T![data], T![use]];
+const CONSTRUCTOR_RECOVERY_SET: TokenSet<SyntaxKind> = token_set![
+    T![|],
+    T![in],
+    T![#],
+    T![pub],
+    T![fun],
+    T![data],
+    T![type],
+    T![use]
+];
 
 /// Parses the root of the tree: the byte order mark if the file has one, the preamble of the
 /// module, the items of the module, and the end of the file.
@@ -179,6 +187,8 @@ pub(crate) fn parse_module_item(p: &mut MlkParser) -> ParsedSyntax {
         parse_fun_decl(p)
     } else if is_at_declaration(p, DATA_KW) {
         parse_adt_decl(p)
+    } else if is_at_declaration(p, TYPE_KW) {
+        parse_type_alias_decl(p)
     } else {
         ParsedSyntax::Absent
     }
@@ -421,6 +431,36 @@ fn parse_adt_decl(p: &mut MlkParser) -> ParsedSyntax {
     parse_adt_constructors(p).ok();
 
     Present(m.complete(p, ADT_DECL))
+}
+
+/// Parses a type alias: `type Name[params] = Ty` ([ADR-0034]).
+///
+/// An alias is transparent, and its parameters are the ones the right side is written with.
+///
+/// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+// test mlk a_type_alias_names_a_type
+// type Count = Int
+//
+// test mlk a_type_alias_may_take_parameters
+// type Mapper[a, b] = (a) -> b
+fn parse_type_alias_decl(p: &mut MlkParser) -> ParsedSyntax {
+    if !is_at_declaration(p, TYPE_KW) {
+        return ParsedSyntax::Absent;
+    }
+
+    let m = p.start();
+
+    parse_attribute_list(p);
+    parse_visibility(p);
+    p.expect(T![type]);
+    parse_name(p).or_add_diagnostic(p, expected_name);
+
+    parse_type_parameters(p).ok();
+
+    p.expect(T![=]);
+    parse_type(p).or_add_diagnostic(p, expected_type);
+
+    Present(m.complete(p, TYPE_ALIAS_DECL))
 }
 
 /// Parses the parameters a data type is applied to: `Option[a]`.

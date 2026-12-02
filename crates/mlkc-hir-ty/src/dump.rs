@@ -8,9 +8,12 @@
 
 use std::fmt::Write as _;
 
-use mlkc_hir_def::ItemLocLike;
+use mlkc_hir_def::{AliasLoc, EntityLoc, ItemLocLike};
 
-use crate::{checked::CheckedBody, data_types::DataTypes, module_types::ModuleTypes, ty::Ty};
+use crate::{
+    alias_types::AliasType, checked::CheckedBody, data_types::DataTypes, module_types::ModuleTypes,
+    ty::Ty,
+};
 
 /// The surface of a module, as text, one entity per line: `fun double: (Int) -> Int`.
 pub fn module_types(types: &ModuleTypes) -> String {
@@ -35,7 +38,40 @@ pub fn module_types(types: &ModuleTypes) -> String {
         let _ = write!(out, "\n  data {}", data_text(data));
     }
 
+    for (alias, shape) in types.aliases() {
+        let _ = write!(out, "\n  type {}", alias_text(alias, shape));
+    }
+
     out.push('\n');
+    out
+}
+
+/// An alias as a reader of a dump reads it: its name, its parameters, and the type it stands for.
+fn alias_text(alias: &EntityLoc<AliasLoc>, shape: &AliasType) -> String {
+    let mut out = String::new();
+
+    match alias.item.name() {
+        Some(name) => out.push_str(name.as_str()),
+        None => {
+            let _ = write!(out, "{:?}", alias.item);
+        },
+    }
+
+    if !shape.parameters().is_empty() {
+        out.push('[');
+
+        for (index, parameter) in shape.parameters().iter().enumerate() {
+            if index > 0 {
+                out.push_str(", ");
+            }
+
+            let _ = write!(out, "{parameter}: {}", shape.parameter_kinds()[index]);
+        }
+
+        out.push(']');
+    }
+
+    let _ = write!(out, ": {}", shape.body());
     out
 }
 

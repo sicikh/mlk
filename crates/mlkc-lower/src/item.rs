@@ -1,8 +1,8 @@
 //! The surface of one module: the items it declares, and the bodies they own.
 
 use mlkc_hir_def::{
-    AdtData, AdtLoc, Attributes, BodyEntityLoc, ConstructorData, EntityData, EntityLoc, FieldData,
-    FunctionData, FunctionLoc, ItemLoc, ItemSyntaxLoc, ItemTree, ItemTreeBuilder, Kind,
+    AdtData, AdtLoc, AliasData, Attributes, BodyEntityLoc, ConstructorData, EntityData, EntityLoc,
+    FieldData, FunctionData, FunctionLoc, ItemLoc, ItemSyntaxLoc, ItemTree, ItemTreeBuilder, Kind,
     LocalTarget, ModuleAttributes, ModuleId, Name, PathRoot, PlainPath, PlainPathId, Prelude,
     ProjectId, TypeParameterData, UseData, UseLoc, Visibility,
 };
@@ -10,7 +10,8 @@ use mlkc_rowan::{AstNode, AstSeparatedList};
 use mlkc_span::Span;
 use mlkc_syntax::{
     AdtDecl, AdtField, AdtFields, AttributeList, Constructor as ConstructorSyntax, FunDecl,
-    ModuleItem, ModuleRoot, SyntaxNode, UseDecl, UseGroupItem, UseTree,
+    ModuleItem, ModuleRoot, SyntaxNode, TypeAliasDecl, TypeParameters, UseDecl, UseGroupItem,
+    UseTree,
 };
 use mlkc_vfs::{FileId, RelPath};
 
@@ -333,6 +334,7 @@ impl ItemLowering<'_> {
             match ModuleItem::cast(node) {
                 Some(ModuleItem::FunDecl(decl)) => self.function(&decl, position),
                 Some(ModuleItem::AdtDecl(decl)) => self.adt(&decl, position),
+                Some(ModuleItem::TypeAliasDecl(decl)) => self.alias(&decl, position),
                 Some(ModuleItem::UseDecl(decl)) => self.import(&decl, position),
                 Some(ModuleItem::BogusDecl(_)) | None => {},
             }
@@ -669,7 +671,46 @@ impl ItemLowering<'_> {
 
     /// Lowers the parameters a data type declares.
     fn adt_parameters(&mut self, decl: &AdtDecl) -> Vec<LoweredTypeParameter> {
-        let Some(parameters) = decl.parameters() else {
+        self.type_parameters(decl.parameters())
+    }
+
+    /// Lowers a type alias: its parameters and the type it stands for ([ADR-0034], [ADR-0041]).
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    /// [ADR-0041]: ../../docs/adr/0041-alias-expansion-in-the-surface.md
+    fn alias(&mut self, decl: &TypeAliasDecl, position: ItemSyntaxLoc) {
+        let attributes = self.attributes(&decl.attributes());
+        let visibility = decl::visibility(decl.visibility_token());
+        let name = syntax::name(decl.name());
+        let parameters = self.type_parameters(decl.parameters());
+
+        self.repeated_alias_parameters(&name, &parameters);
+
+        // The names of the right side are read by the resolution, once the parameters of the
+        // alias are the type variables of its body: a name of a parameter is not a name the
+        // module has to know ([ADR-0041]).
+        //
+        // [ADR-0041]: ../../docs/adr/0041-alias-expansion-in-the-surface.md
+        let data = EntityData::Alias(AliasData {
+            attributes,
+            visibility,
+            parameters: parameters
+                .into_iter()
+                .map(|parameter| parameter.data)
+                .collect(),
+            ty: Some(ty::type_ref(
+                decl.ty().ok(),
+                self.file,
+                &mut self.diagnostics,
+            )),
+        });
+
+        self.entity(decl.syntax(), position, Some(name), data);
+    }
+
+    /// Lowers the parameters a declaration takes, in the order they are written.
+    fn type_parameters(&mut self, parameters: Option<TypeParameters>) -> Vec<LoweredTypeParameter> {
+        let Some(parameters) = parameters else {
             return Vec::new();
         };
 
@@ -692,6 +733,26 @@ impl ItemLowering<'_> {
                 }
             })
             .collect()
+    }
+
+    /// Reports a parameter name another parameter of the same alias is written with.
+    fn repeated_alias_parameters(&mut self, alias: &Name, parameters: &[LoweredTypeParameter]) {
+        let mut seen: Vec<Name> = Vec::new();
+
+        for parameter in parameters {
+            if !seen.contains(&parameter.data.name) {
+                seen.push(parameter.data.name.clone());
+                continue;
+            }
+
+            let error = LoweringError::DuplicateAliasParameter {
+                alias: alias.clone(),
+                name: parameter.data.name.clone(),
+            };
+            let diagnostic = LoweringDiag::new(error, parameter.name_span);
+
+            self.diagnostics.push(diagnostic);
+        }
     }
 
     /// Reports a parameter name another parameter of the same data type is written with.

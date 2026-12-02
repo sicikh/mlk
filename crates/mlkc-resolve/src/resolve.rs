@@ -338,6 +338,7 @@ impl<'w, 'a> Resolver<'w, 'a> {
                         .collect()
                 },
                 EntityData::Const(data) => data.ty.iter().map(|ty| (None, ty)).collect(),
+                EntityData::Alias(data) => data.ty.iter().map(|ty| (None, ty)).collect(),
                 EntityData::Impl(data) => {
                     data.ty_class
                         .iter()

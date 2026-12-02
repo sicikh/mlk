@@ -21,6 +21,7 @@ macro_rules! for_each_item_kind {
             Const(ConstData, ConstLoc, ModuleConstId, "const"),
             Impl(ImplData, ImplLoc, ModuleImplId, "impl"),
             Use(UseData, UseLoc, ModuleUseId, "use"),
+            Alias(AliasData, AliasLoc, ModuleAliasId, "type"),
         }
     };
 }

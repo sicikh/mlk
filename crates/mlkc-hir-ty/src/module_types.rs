@@ -1,9 +1,9 @@
 //! The type surface of a module: the types of its entities, as the modules that read it see them.
 
-use mlkc_hir_def::{AdtLoc, EntityLoc, ItemLocLike};
+use mlkc_hir_def::{AdtLoc, AliasLoc, EntityLoc, ItemLocLike};
 use mlkc_stdx::FxIndexMap;
 
-use crate::{data_types::DataTypes, ty::Ty};
+use crate::{alias_types::AliasType, data_types::DataTypes, ty::Ty};
 
 /// The types of a module's entities.
 ///
@@ -20,6 +20,8 @@ pub struct ModuleTypes {
     types: FxIndexMap<EntityLoc, Ty>,
     /// The shape of every data type that has one, in the order the module declares them.
     datas: FxIndexMap<EntityLoc<AdtLoc>, DataTypes>,
+    /// The shape of every type alias, in the order the module declares them.
+    aliases: FxIndexMap<EntityLoc<AliasLoc>, AliasType>,
 }
 
 impl ModuleTypes {
@@ -56,6 +58,25 @@ impl ModuleTypes {
     /// The shapes of the data types of the surface, in the order the module declares them.
     pub fn datas(&self) -> impl ExactSizeIterator<Item = (&EntityLoc<AdtLoc>, &DataTypes)> {
         self.datas.iter()
+    }
+
+    /// Records the shape of a type alias, replacing what it had.
+    pub fn insert_alias(
+        &mut self,
+        alias: EntityLoc<AliasLoc>,
+        shape: AliasType,
+    ) -> Option<AliasType> {
+        self.aliases.insert(alias, shape)
+    }
+
+    /// The shape of a type alias, if the surface holds one.
+    pub fn alias(&self, alias: &EntityLoc<AliasLoc>) -> Option<&AliasType> {
+        self.aliases.get(alias)
+    }
+
+    /// The shapes of the aliases of the surface, in the order the module declares them.
+    pub fn aliases(&self) -> impl ExactSizeIterator<Item = (&EntityLoc<AliasLoc>, &AliasType)> {
+        self.aliases.iter()
     }
 
     /// How many entities of the module have a type.

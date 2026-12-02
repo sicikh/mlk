@@ -99,6 +99,7 @@ ModuleItemList = ModuleItem*
 ModuleItem =
     FunDecl
     | AdtDecl
+    | TypeAliasDecl
     | UseDecl
     | BogusDecl
 
@@ -123,6 +124,21 @@ AdtDecl =
     parameters: TypeParameters?
     fields: AdtFields?
     constructors: AdtConstructors?
+
+// A type alias: `type Name[params] = Ty` ([ADR-0034]).
+//
+// An alias is transparent: a type that names it is the type it stands for, and the alias is
+// not a type of its own at any stage after resolution.
+//
+// [adr-0034]: ../../../docs/adr/0034-canonical-type-language.md
+TypeAliasDecl =
+    attributes: AttributeList
+    visibility: 'pub'?
+    'type'
+    name: Name
+    parameters: TypeParameters?
+    '='
+    ty: Type
 
 // The parameters a data type is applied to: `Result[ok, err]`.
 //

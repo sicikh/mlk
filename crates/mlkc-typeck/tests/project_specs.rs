@@ -102,6 +102,13 @@ project_specs! {
     //
     // [adr-0034]: ../../docs/adr/0034-canonical-type-language.md
     generics: "generics",
+
+    // What a type alias is worth: a name for a data type and for a function type, an alias with
+    // parameters, an alias that names another alias, and an alias whose body is a type lambda
+    // ([ADR-0041]).
+    //
+    // [adr-0041]: ../../docs/adr/0041-alias-expansion-in-the-surface.md
+    aliases: "aliases",
 }
 
 /// A project of the corpus without a test is a snapshot nobody looks at.

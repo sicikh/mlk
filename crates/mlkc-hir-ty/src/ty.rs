@@ -165,10 +165,71 @@ impl Ty {
         }
     }
 
+    /// The type with `params` replaced by `args` ([ADR-0034]).
+    ///
+    /// The parameters are the variables of an alias ([ADR-0041]); an argument that is itself a
+    /// binder is shifted for every lambda the substitution enters, so it keeps referring to the
+    /// lambda that wrote it. A parameter with no argument is left where it is.
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    /// [ADR-0041]: ../../docs/adr/0041-alias-expansion-in-the-surface.md
+    pub fn substitute(&self, params: &[Self], args: &[Self]) -> Self {
+        self.substitute_at(params, args, 0)
+    }
+
+    /// What [`Ty::substitute`] walks with: how many lambdas it entered.
+    fn substitute_at(&self, params: &[Self], args: &[Self], cutoff: u32) -> Self {
+        match self {
+            Self::Param(_) => {
+                match params.iter().position(|param| param == self) {
+                    Some(index) => {
+                        args.get(index)
+                            .map_or_else(|| self.clone(), |arg| shift_bound(arg, cutoff, 0))
+                    },
+                    None => self.clone(),
+                }
+            },
+            Self::Adt { adt, args: fields } => {
+                Self::Adt {
+                    adt: adt.clone(),
+                    args: fields
+                        .iter()
+                        .map(|field| field.substitute_at(params, args, cutoff))
+                        .collect(),
+                }
+            },
+            Self::App { fun, args: fields } => {
+                Self::app(
+                    fun.substitute_at(params, args, cutoff),
+                    fields
+                        .iter()
+                        .map(|field| field.substitute_at(params, args, cutoff))
+                        .collect(),
+                )
+            },
+            Self::Fn { params: tys, ret } => {
+                Self::Fn {
+                    params: tys
+                        .iter()
+                        .map(|ty| ty.substitute_at(params, args, cutoff))
+                        .collect(),
+                    ret: Box::new(ret.substitute_at(params, args, cutoff)),
+                }
+            },
+            Self::Lam { kind, body, .. } => {
+                Self::lam(kind.clone(), body.substitute_at(params, args, cutoff + 1))
+            },
+            Self::Error | Self::Arrow | Self::Bound(_) => self.clone(),
+        }
+    }
+
     /// A type-level function of one binder ([ADR-0034]).
     ///
     /// Eta reduces a lambda whose body is a constructor spine ending in the binder: `fn[t] =>
-    /// F[t]` is `F` when `t` is not free in `F` ([ADR-0034]).
+    /// F[t]` is `F` when `t` is not free in `F` ([ADR-0034]). A lambda whose body is a one-parameter
+    /// function type returning the binder is the partial arrow: `fn[t] => r -> t` is `(->)[r]`,
+    /// which is what makes the body of `Reader` the arrow rather than a lambda around a function
+    /// type.
     ///
     /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
     pub fn lam(kind: Kind, body: Self) -> Self {
@@ -194,6 +255,14 @@ impl Ty {
                         .any(|arg| occurs_bound(arg, binder)) =>
             {
                 Self::app((**fun).clone(), args[..args.len() - 1].to_vec())
+            },
+            Self::Fn { params, ret }
+                if kind == Kind::Type
+                    && params.len() == 1
+                    && **ret == Self::Bound(binder)
+                    && !occurs_bound(&params[0], binder) =>
+            {
+                Self::app(Self::Arrow, vec![params[0].clone()])
             },
             _ => {
                 Self::Lam {
@@ -538,6 +607,41 @@ mod tests {
         };
 
         assert_eq!(Ty::lam(Kind::Type, body), Ty::adt(adt("List")));
+    }
+
+    #[test]
+    fn a_lambda_over_a_function_returning_its_binder_is_the_partial_arrow() {
+        use mlkc_hir_def::{BoundVar, Kind};
+
+        // `fn[a] => r -> a` is the reader: the arrow applied to `r`, not a lambda around
+        // a function type ([ADR-0034]).
+        //
+        // [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+        let body = Ty::Fn {
+            params: vec![Ty::adt(adt("Int"))],
+            ret: Box::new(Ty::Bound(BoundVar(0))),
+        };
+
+        assert_eq!(Ty::lam(Kind::Type, body), Ty::App {
+            fun: Box::new(Ty::Arrow),
+            args: vec![Ty::adt(adt("Int"))],
+        });
+    }
+
+    #[test]
+    fn the_partial_arrow_applied_to_its_argument_is_a_function() {
+        let int = Ty::adt(adt("Int"));
+        let boolean = Ty::adt(adt("Bool"));
+        let partial = Ty::app(Ty::Arrow, vec![int.clone()]);
+
+        assert_eq!(partial, Ty::App {
+            fun: Box::new(Ty::Arrow),
+            args: vec![int.clone()],
+        });
+        assert_eq!(Ty::app(partial, vec![boolean.clone()]), Ty::Fn {
+            params: vec![int],
+            ret: Box::new(boolean),
+        });
     }
 
     #[test]

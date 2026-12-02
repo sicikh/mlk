@@ -1,0 +1,93 @@
+---
+source: crates/mlkc-resolve/tests/project_spec.rs
+expression: snapshot
+---
+## `project::main`
+
+### Resolution
+
+```
+SCOPE
+  Count
+    ty: type Count in module #3 (private)
+  Endo
+    ty: type Endo in module #3 (private)
+  Identity
+    ty: type Identity in module #3 (private)
+  IntPair
+    ty: type IntPair in module #3 (private)
+  Pair
+    ty: data Pair in module #3 (private)
+  PairOf
+    ty: type PairOf in module #3 (private)
+  Reader
+    ty: type Reader in module #3 (private)
+  Swapped
+    ty: type Swapped in module #3 (private)
+  Wrap
+    ty: data Wrap in module #4 (public)
+  double
+    value: fun double in module #4 (public)
+  apply
+    value: fun apply in module #4 (public)
+  sum
+    value: fun sum in module #4 (public)
+  same
+    value: fun same in module #4 (public)
+  flip
+    value: fun flip in module #4 (public)
+  unbox
+    value: fun unbox in module #4 (public)
+  call
+    value: fun call in module #4 (public)
+  main
+    value: fun main in module #4 (public)
+  Int
+    ty: data Int in module #0 (private)
+  Unit
+    ty: data Unit in module #0 (private)
+  String
+    ty: data String in module #0 (private)
+  Bool
+    ty: data Bool in module #0 (private)
+  print-int
+    value: fun print-int in module #2 (private)
+  print-bool
+    value: fun print-bool in module #2 (private)
+```
+
+## `project::types`
+
+### Resolution
+
+```
+SCOPE
+  Pair
+    ty: data Pair in module #3 (public)
+  Count
+    ty: type Count in module #3 (public)
+  PairOf
+    ty: type PairOf in module #3 (public)
+  IntPair
+    ty: type IntPair in module #3 (public)
+  Swapped
+    ty: type Swapped in module #3 (public)
+  Endo
+    ty: type Endo in module #3 (public)
+  Reader
+    ty: type Reader in module #3 (public)
+  Identity
+    ty: type Identity in module #3 (public)
+  Int
+    ty: data Int in module #0 (private)
+  Unit
+    ty: data Unit in module #0 (private)
+  String
+    ty: data String in module #0 (private)
+  Bool
+    ty: data Bool in module #0 (private)
+  print-int
+    value: fun print-int in module #2 (private)
+  print-bool
+    value: fun print-bool in module #2 (private)
+```

@@ -50,7 +50,7 @@ use mlkc_syntax::{
         GT, GT_EQ, HASH, IDENT, IF_KW, IN_KW, INT_LITERAL, L_BRACK, L_CURLY, L_PAREN, LET_KW,
         LOCAL_KW, LT, LT_EQ, MATCH_KW, MINUS, MODULE_KW, MULTILINE_COMMENT, NEWLINE, OR2, PIPE,
         PIPE_BAR, PLUS, PRIVATE_KW, PROJECT_KW, PUB_KW, R_BRACK, R_CURLY, R_PAREN, SELF_KW,
-        SEMICOLON, SLASH, STAR, STRING_LITERAL, THEN_KW, TOMBSTONE, TRUE_KW, UNDERSCORE,
+        SEMICOLON, SLASH, STAR, STRING_LITERAL, THEN_KW, TOMBSTONE, TRUE_KW, TYPE_KW, UNDERSCORE,
         UNICODE_BOM, USE_KW, WHITESPACE, WITH_KW,
     },
     TextRange, TextSize,
@@ -121,6 +121,8 @@ enum Tok {
     ThenKw,
     #[token("true")]
     TrueKw,
+    #[token("type")]
+    TypeKw,
     #[token("use")]
     UseKw,
     #[token("with")]
@@ -239,6 +241,7 @@ impl Tok {
             Self::SelfKw => SELF_KW,
             Self::ThenKw => THEN_KW,
             Self::TrueKw => TRUE_KW,
+            Self::TypeKw => TYPE_KW,
             Self::DataKw => DATA_KW,
             Self::UseKw => USE_KW,
             Self::WithKw => WITH_KW,

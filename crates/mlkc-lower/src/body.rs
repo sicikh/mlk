@@ -695,6 +695,10 @@ impl BodyLowering<'_> {
                     self.report_unread_local_item(ItemKind::Adt, decl.syntax());
                     continue;
                 },
+                ModuleItem::TypeAliasDecl(decl) => {
+                    self.report_unread_local_item(ItemKind::Alias, decl.syntax());
+                    continue;
+                },
                 ModuleItem::UseDecl(decl) => {
                     self.report_unread_local_item(ItemKind::Use, decl.syntax());
                     continue;

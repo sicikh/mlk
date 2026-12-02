@@ -43,27 +43,102 @@ pub(crate) enum InferTy {
     App {
         /// The parameter being applied.
         fun: Box<InferTy>,
-        /// The arguments.
+        /// The arguments, in the order they are applied.
         args: Vec<InferTy>,
     },
+    /// A type the check carries but does not decompose: the arrow, a type lambda, or
+    /// a partial application of one ([ADR-0034]).
+    ///
+    /// A value type of kind `Type` is never one; an argument of a parameter of an arrow kind
+    /// is, and so is what a variable of such a kind is solved to. The type is ground: the
+    /// constructors of the type language that reach a body are closed over the binders they
+    /// write, and the check only applies and compares them.
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    Opaque(Ty),
     /// A variable the check does not know yet.
     Var(VarId),
 }
 
 impl InferTy {
-    /// An application, with a data type's own argument list kept flat.
+    /// An application, with a data type's own argument list kept flat and a ground argument
+    /// list applied to a constructor the check carries.
     fn app(fun: Self, args: Vec<Self>) -> Self {
+        if args.is_empty() {
+            return fun;
+        }
+
         match fun {
             Self::Adt { adt, args: mut own } => {
                 own.extend(args);
 
                 Self::Adt { adt, args: own }
             },
+            Self::App { fun, args: mut own } => {
+                own.extend(args);
+
+                Self::app(*fun, own)
+            },
+            // An application of a constructor is reduced where the arguments are known: the
+            // partial arrow stays an application, and a full one is a function type ([ADR-0034]).
+            //
+            // [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+            Self::Opaque(ty) => {
+                let Some(args) = args.iter().map(Self::ground).collect::<Option<Vec<Ty>>>() else {
+                    return Self::App {
+                        fun: Box::new(Self::Opaque(ty)),
+                        args,
+                    };
+                };
+
+                Self::reduced(Ty::app(ty, args))
+            },
             fun => {
                 Self::App {
                     fun: Box::new(fun),
                     args,
                 }
+            },
+        }
+    }
+
+    /// A reduced type as the check sees it.
+    ///
+    /// A type that is still a constructor or an application of one stays opaque: the check
+    /// compares it and applies it, and does not look inside it.
+    fn reduced(ty: Ty) -> Self {
+        match &ty {
+            Ty::Adt { .. } | Ty::Fn { .. } | Ty::Param(_) | Ty::Error => Self::of(&ty),
+            Ty::Arrow | Ty::Bound(_) | Ty::Lam { .. } | Ty::App { .. } => Self::Opaque(ty),
+        }
+    }
+
+    /// The resolved type this is, if it holds no variable and no mistake.
+    fn ground(&self) -> Option<Ty> {
+        match self {
+            Self::Error | Self::Var(_) => None,
+            Self::Adt { adt, args } => {
+                Some(Ty::Adt {
+                    adt: adt.clone(),
+                    args: args.iter().map(Self::ground).collect::<Option<Vec<Ty>>>()?,
+                })
+            },
+            Self::Fn { params, ret } => {
+                Some(Ty::Fn {
+                    params: params
+                        .iter()
+                        .map(Self::ground)
+                        .collect::<Option<Vec<Ty>>>()?,
+                    ret: Box::new(ret.ground()?),
+                })
+            },
+            Self::Param(var) => Some(Ty::Param(var.clone())),
+            Self::Opaque(ty) => Some(ty.clone()),
+            Self::App { fun, args } => {
+                Some(Ty::app(
+                    fun.ground()?,
+                    args.iter().map(Self::ground).collect::<Option<Vec<Ty>>>()?,
+                ))
             },
         }
     }
@@ -85,11 +160,16 @@ impl InferTy {
                 }
             },
             Ty::Param(var) => Self::Param(var.clone()),
-            Ty::App { fun, args } => Self::app(Self::of(fun), args.iter().map(Self::of).collect()),
-            // A type of kind `Type` is the only one a body holds; the constructors and binders
-            // of the type language are not values, and a body that met one has already been
-            // told about it by the check of the type.
-            Ty::Arrow | Ty::Bound(_) | Ty::Lam { .. } => Self::Error,
+            // An application of a parameter is what the check reasons about: the parameter is
+            // a prefix of the arguments, and unification splits them ([`Engine::unify_application`]).
+            // An application of any other constructor is a constructor the check carries whole.
+            Ty::App { fun, args } if matches!(**fun, Ty::Param(_)) => {
+                Self::App {
+                    fun: Box::new(Self::of(fun)),
+                    args: args.iter().map(Self::of).collect(),
+                }
+            },
+            Ty::Arrow | Ty::Bound(_) | Ty::Lam { .. } | Ty::App { .. } => Self::Opaque(ty.clone()),
         }
     }
 
@@ -178,8 +258,8 @@ impl Engine {
 
     /// Unifies what a place expects with what is written there.
     pub(crate) fn unify(&mut self, expected: &InferTy, found: &InferTy) -> Result<(), UnifyError> {
-        let expected = self.repr(expected);
-        let found = self.repr(found);
+        let expected = self.reduce(self.repr(expected));
+        let found = self.reduce(self.repr(found));
 
         match (expected, found) {
             // A mistake reports once and does not cascade.
@@ -188,6 +268,7 @@ impl Engine {
             (InferTy::Var(var), ty) => self.bind(var, &ty),
             (ty, InferTy::Var(var)) => self.bind(var, &ty),
             (InferTy::Param(left), InferTy::Param(right)) if left == right => Ok(()),
+            (InferTy::Opaque(left), InferTy::Opaque(right)) if left == right => Ok(()),
             (
                 InferTy::App {
                     fun: left,
@@ -329,6 +410,26 @@ impl Engine {
         }
     }
 
+    /// What a type is after the applications whose arguments are known are reduced.
+    ///
+    /// An application of a variable is what unification reasons about, and it stays as it is;
+    /// an application of a constructor the check carries is reduced with [`Ty::app`], which is
+    /// what turns `(->)[Int, Bool]` into a function type and leaves `(->)[Int]` partial
+    /// ([ADR-0034]).
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    fn reduce(&self, ty: InferTy) -> InferTy {
+        match self.repr(&ty) {
+            InferTy::App { fun, args } => {
+                InferTy::app(
+                    self.reduce(*fun),
+                    args.into_iter().map(|arg| self.reduce(arg)).collect(),
+                )
+            },
+            ty => ty,
+        }
+    }
+
     /// Binds a variable to a type, if the type can hold it.
     fn bind(&mut self, var: VarId, ty: &InferTy) -> Result<(), UnifyError> {
         let ty = self.repr(ty);
@@ -363,7 +464,7 @@ impl Engine {
     /// contain to `level`.
     fn occurs(&mut self, var: VarId, ty: &InferTy, level: u32) -> Result<(), UnifyError> {
         match ty {
-            InferTy::Error | InferTy::Param(_) => Ok(()),
+            InferTy::Error | InferTy::Param(_) | InferTy::Opaque(_) => Ok(()),
             InferTy::Var(other) if *other == var => Err(UnifyError::Recursive),
             InferTy::Var(other) => {
                 if let Some(binding) = self.vars[other.0 as usize].binding.clone() {
@@ -587,6 +688,7 @@ impl Engine {
                 }
             },
             InferTy::Param(var) => Ty::Param(var),
+            InferTy::Opaque(ty) => ty,
         }
     }
 
@@ -671,6 +773,37 @@ mod tests {
             params,
             ret: Box::new(InferTy::Error),
         }
+    }
+
+    #[test]
+    fn a_partial_arrow_is_applied_by_the_check() {
+        let (owner, int) = entities();
+        let mut engine = Engine::new(owner);
+        let int_ty = InferTy::Adt {
+            adt: int.clone(),
+            args: Vec::new(),
+        };
+        let reader = InferTy::of(&Ty::app(Ty::Arrow, vec![Ty::adt(int.clone())]));
+
+        // A parameter solved to the reader, applied to its argument, is the function type:
+        // the check applies the constructor it carries instead of failing to see into it.
+        let var = engine.fresh_var();
+        assert_eq!(engine.unify(&var, &reader), Ok(()));
+
+        let applied = InferTy::App {
+            fun: Box::new(var),
+            args: vec![int_ty.clone()],
+        };
+        let function = InferTy::Fn {
+            params: vec![int_ty.clone()],
+            ret: Box::new(int_ty.clone()),
+        };
+
+        assert_eq!(engine.unify(&applied, &function), Ok(()));
+        assert_eq!(
+            engine.zonk(&applied),
+            Ty::function(vec![Ty::adt(int.clone())], Ty::adt(int)),
+        );
     }
 
     #[test]

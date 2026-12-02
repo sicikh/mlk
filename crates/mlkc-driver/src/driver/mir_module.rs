@@ -190,8 +190,12 @@ impl Driver {
 
             callees.insert(entity.module, Arc::clone(&callee_types));
 
-            let Some(Ty::Fn { params, ret }) = callee_types.get(&EntityLoc::from(entity.clone()))
-            else {
+            // The signature a caller passes is the ABI one: the dictionaries of the callee's
+            // constraints come first ([ADR-0037]).
+            //
+            // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+            let ty = callee_types.abi_signature(&EntityLoc::from(entity.clone()))?;
+            let Ty::Fn { params, ret } = &ty else {
                 return None;
             };
             let callee_lowered = self.lower(entity.module.0)?;

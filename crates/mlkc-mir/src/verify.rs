@@ -711,8 +711,13 @@ fn rvalue_operands(rvalue: &Rvalue) -> Vec<&Operand> {
         Rvalue::Call { callee, args } => {
             let mut operands: Vec<&Operand> = args.iter().collect();
 
-            if let crate::Callee::Indirect(operand) = callee {
-                operands.push(operand);
+            match callee {
+                crate::Callee::Direct(_) => {},
+                crate::Callee::Indirect(operand)
+                | crate::Callee::Dictionary {
+                    dictionary: operand,
+                    ..
+                } => operands.push(operand),
             }
 
             operands
@@ -720,7 +725,9 @@ fn rvalue_operands(rvalue: &Rvalue) -> Vec<&Operand> {
         Rvalue::Closure { captures, .. } => captures.iter().collect(),
         Rvalue::Capture { .. } => Vec::new(),
         Rvalue::Prim { args, .. } => args.iter().collect(),
-        Rvalue::Data { fields, .. } => fields.iter().collect(),
+        Rvalue::Data { fields, .. } | Rvalue::Dictionary { fields, .. } => fields.iter().collect(),
+        Rvalue::DictionaryField { dictionary, .. } => vec![dictionary],
+        Rvalue::Function { .. } => Vec::new(),
         Rvalue::Field { value, .. } | Rvalue::IsConstructor { value, .. } => vec![value],
     }
 }

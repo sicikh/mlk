@@ -1140,6 +1140,14 @@ impl<'a> PathResolver<'a> {
     ) -> Kind {
         match ty {
             Ty::Error => Kind::Type,
+            // A dictionary is a value of kind `Type`, and its arguments are the class's.
+            Ty::Dict { args, .. } => {
+                for arg in args {
+                    self.expect_kind(arg, &Kind::Type, outer, member, bound, errors);
+                }
+
+                Kind::Type
+            },
             // A parameter of the entity being resolved is the variable the lowerer anchored it
             // to; its kind is the one the declaration wrote. A member of a class or an impl has
             // its own parameters beside the ones of its owner ([ADR-0038]).

@@ -2,7 +2,7 @@
 
 use mlkc_hir_def::{
     AdtLoc, AliasLoc, BodyEntityLoc, BodyLoc, ClassLoc, EntityLoc, ImplLoc, ItemLoc, ItemLocLike,
-    MemberLoc,
+    MemberLoc, MemberOwner,
 };
 use mlkc_stdx::FxIndexMap;
 
@@ -73,6 +73,90 @@ impl ModuleTypes {
             },
             BodyLoc::Member(member) => self.member(member),
         }
+    }
+
+    /// The signature of a body as the ABI carries it ([ADR-0037], [ADR-0040]).
+    ///
+    /// A declaration's constraints are dictionaries the caller supplies, and they cross as
+    /// hidden parameters before the parameters the surface writes: the binders in the order
+    /// they are declared, then the `impl` arguments in parameter order.
+    /// A member takes the dictionary of its class first, because a dictionary field is a
+    /// function applied to it ([ADR-0040]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    pub fn abi_signature_of(&self, owner: &BodyEntityLoc) -> Option<Ty> {
+        match &owner.item {
+            BodyLoc::Function(loc) => {
+                self.abi_signature(&EntityLoc {
+                    module: owner.module,
+                    item: ItemLoc::Function(loc.clone()),
+                })
+            },
+            BodyLoc::Const(_) => self.signature_of(owner).cloned(),
+            BodyLoc::Member(member) => self.member_abi_signature(member),
+        }
+    }
+
+    /// The ABI signature of a function entity: the dictionaries of its constraints first.
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    pub fn abi_signature(&self, entity: &EntityLoc) -> Option<Ty> {
+        let ty = self.get(entity)?;
+        let Ty::Fn { params, ret } = ty else {
+            return Some(ty.clone());
+        };
+        let dictionaries: Vec<Ty> = self
+            .constraints(entity)
+            .unwrap_or_default()
+            .iter()
+            .map(dictionary_type)
+            .collect();
+
+        Some(with_dictionaries(dictionaries, params, ret))
+    }
+
+    /// The ABI signature of a class or impl member: the dictionary of the class, the
+    /// dictionaries of the member's own constraints, then the parameters the class declares.
+    ///
+    /// The parameters and the result are the class's declared method type, not the impl's
+    /// instantiation of it: every dictionary of a class holds functions of one shape, so that
+    /// a call through a dictionary has one shape whatever the impl is ([ADR-0040]).
+    ///
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    fn member_abi_signature(&self, member: &MemberLoc) -> Option<Ty> {
+        let (class, receiver_args) = match &member.owner {
+            MemberOwner::Class(class) => (class.clone(), self.class(class)?.parameters().to_vec()),
+            MemberOwner::Impl(implementation) => {
+                let head = self.implementation(implementation)?.head()?;
+
+                (head.class().clone(), head.args().to_vec())
+            },
+        };
+        let class_shape = self.class(&class)?;
+        let method = class_shape
+            .methods()
+            .iter()
+            .find(|method| method.member().name == member.name)?;
+        let Ty::Fn { params, ret } = method.ty() else {
+            return None;
+        };
+        let receiver = Ty::Dict {
+            class,
+            args: receiver_args,
+        };
+        let own: Vec<Ty> = self
+            .member_constraints(member)
+            .unwrap_or_default()
+            .iter()
+            .map(dictionary_type)
+            .collect();
+        let mut dictionaries = Vec::with_capacity(1 + own.len());
+
+        dictionaries.push(receiver);
+        dictionaries.extend(own);
+
+        Some(with_dictionaries(dictionaries, params, ret))
     }
 
     /// Records the shape of a data type, replacing what it had.
@@ -204,6 +288,26 @@ impl ModuleTypes {
     pub fn is_empty(&self) -> bool {
         self.types.is_empty()
     }
+}
+
+/// The type a class application crosses the ABI as: a dictionary of one class applied to its
+/// arguments ([ADR-0040]).
+///
+/// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+fn dictionary_type(application: &crate::ClassApplication) -> Ty {
+    Ty::Dict {
+        class: application.class().clone(),
+        args: application.args().to_vec(),
+    }
+}
+
+/// A function type with the hidden dictionaries before the written parameters.
+fn with_dictionaries(dictionaries: Vec<Ty>, params: &[Ty], ret: &Ty) -> Ty {
+    let mut all = dictionaries;
+
+    all.extend_from_slice(params);
+
+    Ty::function(all, ret.clone())
 }
 
 impl std::fmt::Display for ModuleTypes {

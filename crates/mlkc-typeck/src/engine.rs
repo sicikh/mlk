@@ -109,9 +109,12 @@ impl InferTy {
     fn reduced(ty: Ty) -> Self {
         match &ty {
             Ty::Adt { .. } | Ty::Fn { .. } | Ty::Param(_) | Ty::Error => Self::of(&ty),
-            Ty::Arrow | Ty::Bound(_) | Ty::Lam { .. } | Ty::App { .. } | Ty::Project { .. } => {
-                Self::Opaque(Box::new(ty))
-            },
+            Ty::Arrow
+            | Ty::Bound(_)
+            | Ty::Lam { .. }
+            | Ty::App { .. }
+            | Ty::Project { .. }
+            | Ty::Dict { .. } => Self::Opaque(Box::new(ty)),
         }
     }
 
@@ -171,9 +174,12 @@ impl InferTy {
                     args: args.iter().map(Self::of).collect(),
                 }
             },
-            Ty::Arrow | Ty::Bound(_) | Ty::Lam { .. } | Ty::App { .. } | Ty::Project { .. } => {
-                Self::Opaque(Box::new(ty.clone()))
-            },
+            Ty::Arrow
+            | Ty::Bound(_)
+            | Ty::Lam { .. }
+            | Ty::App { .. }
+            | Ty::Project { .. }
+            | Ty::Dict { .. } => Self::Opaque(Box::new(ty.clone())),
         }
     }
 

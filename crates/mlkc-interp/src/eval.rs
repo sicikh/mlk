@@ -363,6 +363,30 @@ impl<'a> Interpreter<'a> {
             // ([ADR-0040][adr-0040]); the representation is the back end's business.
             //
             // [adr-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+            Rvalue::Dictionary { fields, .. } => {
+                let fields = self.operands(frame, fields, stmt.span)?;
+
+                Value::Dictionary(Arc::new(fields))
+            },
+            Rvalue::DictionaryField {
+                dictionary, index, ..
+            } => {
+                let dictionary = self.operand(frame, dictionary, stmt.span)?;
+                let Value::Dictionary(fields) = dictionary else {
+                    panic!("a field read of a value that is not a dictionary");
+                };
+
+                fields
+                    .get(*index as usize)
+                    .cloned()
+                    .unwrap_or_else(|| panic!("a dictionary field the dictionary does not have"))
+            },
+            Rvalue::Function { function } => {
+                Value::Closure(Arc::new(Closure {
+                    function: function.clone(),
+                    captures: Vec::new(),
+                }))
+            },
             Rvalue::Data {
                 data,
                 constructor,
@@ -531,6 +555,31 @@ impl<'a> Interpreter<'a> {
                 let Value::Closure(closure) = callee else {
                     return Err(Trap::Unsupported {
                         what: "a call of a value that is not a closure",
+                        span,
+                    });
+                };
+
+                self.call_closure(&closure, args)
+            },
+            Callee::Dictionary {
+                dictionary, index, ..
+            } => {
+                let dictionary = self.operand(frame, dictionary, span)?;
+                let Value::Dictionary(fields) = dictionary else {
+                    return Err(Trap::Unsupported {
+                        what: "a method of a value that is not a dictionary",
+                        span,
+                    });
+                };
+                let Some(field) = fields.get(*index as usize).cloned() else {
+                    return Err(Trap::Unsupported {
+                        what: "a method the dictionary does not have",
+                        span,
+                    });
+                };
+                let Value::Closure(closure) = field else {
+                    return Err(Trap::Unsupported {
+                        what: "a dictionary field that is not a function",
                         span,
                     });
                 };

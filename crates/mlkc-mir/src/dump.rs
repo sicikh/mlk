@@ -185,6 +185,31 @@ fn rvalue_text(rvalue: &Rvalue) -> String {
                 operand_text(value),
             )
         },
+        Rvalue::Dictionary { class, fields } => {
+            format!(
+                "dictionary {} ({})",
+                class
+                    .item
+                    .name()
+                    .map_or_else(|| format!("{:?}", class.item), ToString::to_string),
+                arguments_text(fields),
+            )
+        },
+        Rvalue::DictionaryField {
+            class,
+            dictionary,
+            index,
+        } => {
+            format!(
+                "dictionary-field {} #{index} ({})",
+                class
+                    .item
+                    .name()
+                    .map_or_else(|| format!("{:?}", class.item), ToString::to_string),
+                operand_text(dictionary),
+            )
+        },
+        Rvalue::Function { function } => format!("{} as a value", function_text(function)),
         Rvalue::IsConstructor {
             data,
             constructor,
@@ -206,6 +231,21 @@ fn callee_text(callee: &Callee) -> String {
     match callee {
         Callee::Direct(function) => function_text(function),
         Callee::Indirect(operand) => operand_text(operand),
+        Callee::Dictionary {
+            class,
+            dictionary,
+            index,
+            ..
+        } => {
+            format!(
+                "{}#{index}.{}",
+                class
+                    .item
+                    .name()
+                    .map_or_else(|| format!("{:?}", class.item), ToString::to_string),
+                operand_text(dictionary),
+            )
+        },
     }
 }
 

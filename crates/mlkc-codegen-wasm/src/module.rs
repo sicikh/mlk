@@ -23,15 +23,15 @@ use std::{
     sync::Arc,
 };
 
-use mlkc_hir_def::{AdtLoc, BodyLoc, EntityLoc, FunctionLoc, Name};
+use mlkc_hir_def::{AdtLoc, BodyLoc, ClassLoc, EntityLoc, FunctionLoc, Name};
 use mlkc_hir_ty::{Builtins, DataTypes, Ty};
 use mlkc_lir_wasm::Body as LirBody;
 use mlkc_mir::{Body as MirBody, CodeRef, FunctionLoc as MirFunctionLoc, Rvalue, StmtKind};
 use wasm_encoder::{
-    CodeSection, CompositeInnerType, CompositeType, ElementSection, Elements, EntityType,
-    ExportKind, ExportSection, FieldType, FuncType, FunctionSection, HeapType, ImportSection,
-    IndirectNameMap, NameMap, NameSection, RefType, StorageType, StructType, SubType, TypeSection,
-    ValType,
+    ArrayType, CodeSection, CompositeInnerType, CompositeType, ElementSection, Elements,
+    EntityType, ExportKind, ExportSection, FieldType, FuncType, FunctionSection, HeapType,
+    ImportSection, IndirectNameMap, NameMap, NameSection, RefType, StorageType, StructType,
+    SubType, TypeSection, ValType,
 };
 
 use crate::{
@@ -187,6 +187,26 @@ impl ConstructorPlan {
     /// The ABI of the full fields, in declaration order.
     pub fn fields(&self) -> &[AbiType] {
         &self.fields
+    }
+}
+
+/// How one class is represented as a dictionary ([ADR-0040][adr-0040]).
+///
+/// A dictionary is a heap array of words: its superclass dictionaries first, then its method
+/// function values, in class declaration order. The array type is the class's own, so that a
+/// dictionary of one class is not a dictionary of another.
+///
+/// [adr-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DictPlan {
+    /// The type of the dictionary array, by its index in the module's type section.
+    ty: u32,
+}
+
+impl DictPlan {
+    /// The type of the dictionary array, by its index in the module's type section.
+    pub fn ty(&self) -> u32 {
+        self.ty
     }
 }
 
@@ -434,6 +454,9 @@ pub struct ModuleLayout {
     envs: Vec<(FnShape, Vec<AbiType>)>,
     /// The data types the module's code uses, in the order of their entities.
     datas: BTreeMap<EntityLoc<AdtLoc>, DataPlan>,
+    /// The classes whose dictionaries the module's code builds or reads, in the order of their
+    /// entities.
+    dicts: BTreeMap<EntityLoc<ClassLoc>, DictPlan>,
 }
 
 impl ModuleLayout {
@@ -527,6 +550,16 @@ impl ModuleLayout {
     /// The data types the type section declares, in index order.
     pub fn data_plans(&self) -> impl ExactSizeIterator<Item = (&EntityLoc<AdtLoc>, &DataPlan)> {
         self.datas.iter()
+    }
+
+    /// The representation of a class's dictionary, if the module's code uses one.
+    pub fn dict(&self, class: &EntityLoc<ClassLoc>) -> Option<&DictPlan> {
+        self.dicts.get(class)
+    }
+
+    /// The dictionaries the type section declares, in index order.
+    pub fn dict_plans(&self) -> impl ExactSizeIterator<Item = (&EntityLoc<ClassLoc>, &DictPlan)> {
+        self.dicts.iter()
     }
 
     /// Whether a concrete type of the module is the type `to` or one of its constructor types:
@@ -659,6 +692,21 @@ pub fn layout(module: &ModuleMir) -> ModuleLayout {
         datas.insert(data, DataPlan::of(shape, &builtins, &mut next));
     }
 
+    // The dictionaries come after the data types, in the order of their classes: one array type
+    // per class the code builds or reads, for the same reason the data types are ordered by
+    // entity ([ADR-0008], [ADR-0040]).
+    //
+    // [ADR-0008]: ../../docs/adr/0008-compiler-driver.md
+    // [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    let mut dicts = BTreeMap::new();
+
+    for class in dictionary_classes_of(module) {
+        let ty = next;
+        next += 1;
+
+        dicts.insert(class, DictPlan { ty });
+    }
+
     for (function, closure) in pending {
         let types = ClosureTypes {
             fn_type: shape_base + 2 * closure.at as u32,
@@ -683,6 +731,7 @@ pub fn layout(module: &ModuleMir) -> ModuleLayout {
         shapes,
         envs,
         datas,
+        dicts,
     }
 }
 
@@ -705,6 +754,39 @@ fn data_types_of(module: &ModuleMir) -> BTreeSet<EntityLoc<AdtLoc>> {
                     | Rvalue::Field { data, .. }
                     | Rvalue::IsConstructor { data, .. } => {
                         named.insert(data.clone());
+                    },
+                    _ => {},
+                }
+            }
+        }
+    }
+
+    named
+}
+
+/// The classes whose dictionaries the code of a module builds or reads.
+///
+/// A dictionary constructor and a field read name a class; the set is in the order of the
+/// entities, which is the order their array types take in the type section ([ADR-0040]).
+///
+/// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+fn dictionary_classes_of(module: &ModuleMir) -> BTreeSet<EntityLoc<ClassLoc>> {
+    let mut named = BTreeSet::new();
+
+    for function in &module.functions {
+        for (_, block) in function.body.code().blocks.iter() {
+            for stmt in &block.stmts {
+                let StmtKind::Assign { rvalue, .. } = &stmt.kind;
+
+                match rvalue {
+                    Rvalue::Dictionary { class, .. } | Rvalue::DictionaryField { class, .. } => {
+                        named.insert(class.clone());
+                    },
+                    Rvalue::Call {
+                        callee: mlkc_mir::Callee::Dictionary { class, .. },
+                        ..
+                    } => {
+                        named.insert(class.clone());
                     },
                     _ => {},
                 }
@@ -1167,6 +1249,24 @@ pub fn assemble_module(
                 types.ty().rec(group);
             },
         }
+    }
+
+    // A dictionary is an array of words: the superclass dictionaries and the method function
+    // values, in the order the class declares them ([ADR-0040]). One array type per class keeps
+    // the dictionaries of two classes apart, and the index is the one the layout planned.
+    //
+    // [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    for (..) in layout.dict_plans() {
+        types.ty().subtype(&SubType {
+            is_final: true,
+            supertype_idxs: Vec::new(),
+            composite_type: CompositeType {
+                inner: CompositeInnerType::Array(ArrayType(field_type(AbiType::Word))),
+                shared: false,
+                descriptor: None,
+                describes: None,
+            },
+        });
     }
 
     let mut import_section = ImportSection::new();

@@ -294,7 +294,9 @@ fn rvalue_refinement(
                             of_ty(&sig.ret, layout.builtins())
                         })
                 },
-                Callee::Indirect(_) => of_ty(place_ty, layout.builtins()),
+                Callee::Indirect(_) | Callee::Dictionary { .. } => {
+                    of_ty(place_ty, layout.builtins())
+                },
             }
         },
         Rvalue::Closure { .. } => {
@@ -303,6 +305,14 @@ fn rvalue_refinement(
         },
         Rvalue::Capture { .. } => of_ty(place_ty, layout.builtins()),
         Rvalue::Data { data, .. } => Refinement::Data(data.clone()),
+        Rvalue::Dictionary { .. } => Refinement::Word,
+        Rvalue::DictionaryField { .. } => of_ty(place_ty, layout.builtins()),
+        // A function value is a plain function reference, which is a word; it is not a closure
+        // of the source, and a call through a dictionary reads it as a function of the class
+        // ([ADR-0040]).
+        //
+        // [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+        Rvalue::Function { .. } => Refinement::Word,
         Rvalue::Field { .. } => of_ty(place_ty, layout.builtins()),
         Rvalue::IsConstructor { .. } => Refinement::Bool,
     }

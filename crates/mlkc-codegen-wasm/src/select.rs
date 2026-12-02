@@ -15,7 +15,7 @@
 //! [adr-0020]: ../../docs/adr/0020-wasm-backend.md
 //! [adr-0022]: ../../docs/adr/0022-wasm-lir.md
 
-use mlkc_hir_def::{AdtLoc, EntityLoc};
+use mlkc_hir_def::{AdtLoc, ClassLoc, EntityLoc};
 use mlkc_hir_ty::Ty as CheckedTy;
 use mlkc_lir_wasm::{
     Block, BlockId, BlockTarget as LirTarget, BodyBuilder, Inst, Op, RefTy, Terminator, Ty,
@@ -260,6 +260,13 @@ impl<'a> Selector<'a> {
                 constructor,
                 value,
             } => self.is_constructor(data, *constructor, value, stmt.span),
+            Rvalue::Dictionary { class, fields } => self.dictionary_new(class, fields, stmt.span),
+            Rvalue::DictionaryField {
+                class,
+                dictionary,
+                index,
+            } => self.dictionary_field(class, dictionary, *index, abi, stmt.span),
+            Rvalue::Function { function } => self.function_value(function, stmt.span),
         };
         let selected = self.coerce(selected, abi, stmt.span);
 
@@ -529,6 +536,107 @@ impl<'a> Selector<'a> {
         }
     }
 
+    /// Selects the construction of a dictionary: the fields in the order the class declares them
+    /// ([ADR-0040]).
+    ///
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    fn dictionary_new(
+        &mut self,
+        class: &EntityLoc<ClassLoc>,
+        fields: &[Operand],
+        span: Span,
+    ) -> ValueId {
+        let ty = self.ctx.layout.dict(class).map_or_else(
+            || panic!("a dictionary of a class the module did not plan"),
+            |plan| plan.ty(),
+        );
+        let elements = fields
+            .iter()
+            .map(|field| self.operand_word(field, span))
+            .collect();
+
+        self.inst(
+            Op::ArrayNew { ty, elements },
+            Ty::Ref(RefTy::Type(ty)),
+            span,
+        )
+    }
+
+    /// Selects one field of a dictionary ([ADR-0040]).
+    ///
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    fn dictionary_field(
+        &mut self,
+        class: &EntityLoc<ClassLoc>,
+        dictionary: &Operand,
+        index: u32,
+        abi: AbiType,
+        span: Span,
+    ) -> ValueId {
+        let (ty, dictionary) = self.dictionary_value(class, dictionary, span);
+
+        self.inst(
+            Op::ArrayGet {
+                ty,
+                value: dictionary,
+                index,
+            },
+            ty_of(abi),
+            span,
+        )
+    }
+
+    /// A dictionary as a reference to the array type of its class ([ADR-0040]).
+    ///
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    fn dictionary_value(
+        &mut self,
+        class: &EntityLoc<ClassLoc>,
+        dictionary: &Operand,
+        span: Span,
+    ) -> (u32, ValueId) {
+        let ty = self.ctx.layout.dict(class).map_or_else(
+            || panic!("a dictionary of a class the module did not plan"),
+            |plan| plan.ty(),
+        );
+        let dictionary = self.operand_word(dictionary, span);
+        let dictionary = match self.builder.value_data(dictionary).ty {
+            Ty::Ref(RefTy::Type(found)) if found == ty => dictionary,
+            _ => {
+                self.inst(
+                    Op::RefCast(RefTy::Type(ty), dictionary),
+                    Ty::Ref(RefTy::Type(ty)),
+                    span,
+                )
+            },
+        };
+
+        (ty, dictionary)
+    }
+
+    /// Selects a function of the module as a value: what a dictionary field holds ([ADR-0040]).
+    ///
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    fn function_value(&mut self, function: &FunctionLoc, span: Span) -> ValueId {
+        let layout = self.ctx.layout;
+        let index = layout.function_index(function).unwrap_or_else(|| {
+            panic!("a function value of a function the module does not declare")
+        });
+        let shape = layout
+            .signature_of(function)
+            .expect("a function with an index to have a signature")
+            .shape(layout.builtins());
+        let ty = layout.plain_type(&shape).unwrap_or_else(|| {
+            panic!("a function value to have a plain function type, and a lambda is a closure")
+        });
+
+        self.inst(
+            Op::RefFunc { function: index },
+            Ty::Ref(RefTy::Type(ty)),
+            span,
+        )
+    }
+
     /// A data value as a reference to one of its concrete types, casting a word where nothing
     /// more is known.
     fn data_ref(&mut self, operand: &Operand, ty: u32, span: Span) -> ValueId {
@@ -772,6 +880,71 @@ impl<'a> Selector<'a> {
                 self.inst(
                     Op::Call {
                         function: index,
+                        args: arguments,
+                    },
+                    ty_of(shape.ret),
+                    span,
+                )
+            },
+            Callee::Dictionary {
+                class,
+                dictionary,
+                index,
+                ty,
+            } => {
+                // A method of a dictionary is a function of the dictionary first
+                // ([ADR-0040]): the field is read from the record, cast to the shape every
+                // dictionary of the class holds, and called with the dictionary as the first
+                // argument the lowering passed.
+                //
+                // [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+                let layout = self.ctx.layout;
+                let builtins = layout.builtins();
+                let CheckedTy::Fn { params, ret } = ty else {
+                    panic!("a dictionary method whose type is not a function type")
+                };
+                let shape = crate::module::FnShape {
+                    params: params
+                        .iter()
+                        .map(|param| refine::of_ty(param, builtins).abi())
+                        .collect(),
+                    ret: refine::of_ty(ret, builtins).abi(),
+                };
+                let plain = layout.plain_type(&shape).unwrap_or_else(|| {
+                    panic!("the shape of a dictionary method to be in the type plan")
+                });
+                let (array, dictionary) = self.dictionary_value(class, dictionary, span);
+                let field = self.inst(
+                    Op::ArrayGet {
+                        ty: array,
+                        value: dictionary,
+                        index: *index,
+                    },
+                    Ty::EQREF,
+                    span,
+                );
+                let field = self.inst(
+                    Op::RefCast(RefTy::Type(plain), field),
+                    Ty::Ref(RefTy::Type(plain)),
+                    span,
+                );
+
+                assert_eq!(
+                    args.len(),
+                    shape.params.len(),
+                    "a call to pass one argument per parameter of its callee, the dictionary first",
+                );
+
+                let mut arguments = Vec::with_capacity(args.len());
+
+                for (argument, abi) in args.iter().zip(&shape.params) {
+                    arguments.push(self.operand_into(argument, *abi, span));
+                }
+
+                self.inst(
+                    Op::CallRef {
+                        signature: plain,
+                        callee: field,
                         args: arguments,
                     },
                     ty_of(shape.ret),

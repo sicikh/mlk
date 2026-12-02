@@ -38,6 +38,11 @@ pub enum Value {
     ///
     /// [adr-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
     Data(Arc<DataValue>),
+    /// A dictionary: its fields, the superclass dictionaries first and then the methods
+    /// ([ADR-0040][adr-0040]).
+    ///
+    /// [adr-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    Dictionary(Arc<Vec<Value>>),
 }
 
 /// A data value as the interpreter holds it ([ADR-0040][adr-0040]).
@@ -80,7 +85,7 @@ impl Value {
             Self::Unit => Some(0),
             // A closure and a data value are references: they are not immediates, whatever they
             // carry.
-            Self::Closure(_) | Self::Data(_) => None,
+            Self::Closure(_) | Self::Data(_) | Self::Dictionary(_) => None,
         }
     }
 

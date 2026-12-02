@@ -57,10 +57,6 @@ ITEM TREE
     param: Color -> data Color
     param: Color -> data Color
     ret: Bool -> use Bool
-    member neq:
-    param: Color -> data Color
-    param: Color -> data Color
-    ret: Bool -> use Bool
   impl show-color  @2.6
     visibility: public
     head: Show[Color -> data Color] -> class Show
@@ -101,15 +97,24 @@ ITEM TREE
 ```
 BODY member class Eq::neq in module #3
 
-root expr#0
+root expr#5
 params
   pat#0
   pat#1
 exprs
-  expr#0  literal true
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  path path#2
+  expr#3  call expr#0 (expr#1, expr#2)
+  expr#4  literal false
+  expr#5  binary expr#3 == expr#4
 pats
   pat#0  bind x
   pat#1  bind y
+paths
+  path#0  eq -> unresolved
+  path#1  x -> binding pat#0
+  path#2  y -> binding pat#1
 ```
 
 `member impl eq-color::eq`
@@ -134,29 +139,6 @@ pats
 paths
   path#0  x -> binding pat#0
   path#1  Color::Red -> unresolved
-```
-
-`member impl eq-color::neq`
-
-```
-BODY member impl eq-color::neq in module #3
-
-root expr#3
-params
-  pat#0
-  pat#1
-exprs
-  expr#0  path path#0
-  expr#1  path path#1
-  expr#2  path path#2
-  expr#3  call expr#0 (expr#1, expr#2)
-pats
-  pat#0  bind x
-  pat#1  bind y
-paths
-  path#0  eq -> unresolved
-  path#1  x -> binding pat#0
-  path#2  y -> binding pat#1
 ```
 
 `member impl show-color::show`

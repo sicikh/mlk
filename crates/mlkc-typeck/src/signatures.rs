@@ -713,9 +713,10 @@ fn class_shape<'a>(
 fn has_member_params(ty: &Ty) -> bool {
     match ty {
         Ty::Param(var) => matches!(var.owner, TypeVarOwner::Member(_)),
-        Ty::Adt { args, .. } | Ty::Project { args, .. } | Ty::App { args, .. } => {
-            args.iter().any(has_member_params)
-        },
+        Ty::Adt { args, .. }
+        | Ty::Project { args, .. }
+        | Ty::App { args, .. }
+        | Ty::Dict { args, .. } => args.iter().any(has_member_params),
         Ty::Fn { params, ret } => params.iter().any(has_member_params) || has_member_params(ret),
         Ty::Lam { body, .. } => has_member_params(body),
         Ty::Error | Ty::Arrow | Ty::Bound(_) => false,

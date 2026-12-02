@@ -35,11 +35,13 @@ use std::sync::Arc;
 use mlkc_diagnostics::ice;
 use mlkc_hir_def::{
     AdtLoc, BinaryOp, Body, BodyEntityLoc, BodyLoc, BodySourceMap, ConstructorLoc, EntityLoc, Expr,
-    ExprId, ItemLocLike, ItemTree, LambdaParam, Literal, LocalDefId, MemberOwner, ModuleId, Name,
-    Namespace, Pat, PatArg, PatId, PathAnchor, PathData, PatternMember, Resolution, SelectorLoc,
-    UnaryOp, ValueMember, Walk,
+    ExprId, ImplLoc, ItemLocLike, ItemTree, LambdaParam, Literal, LocalDefId, MemberOwner,
+    ModuleId, Name, Namespace, Pat, PatArg, PatId, PathAnchor, PathData, PatternMember, Resolution,
+    SelectorLoc, UnaryOp, ValueMember, Walk,
 };
-use mlkc_hir_ty::{CheckDeps, CheckedBody, DataTypes, INT_MAX, INT_MIN, Ty};
+use mlkc_hir_ty::{
+    CheckDeps, CheckedBody, ClassApplication, DataTypes, Evidence, INT_MAX, INT_MIN, Ty,
+};
 use mlkc_la_arena::ArenaMap;
 use mlkc_mir::{
     Block, BlockId, BlockTarget, Bodies, Body as MirBody, BodyBuilder, Callee, CaptureData, Const,
@@ -94,12 +96,23 @@ pub fn lower_body(
     // bodies lifted out of it follow it.
     let ty = deps
         .types(module)
-        .and_then(|types| types.signature_of(&owner).cloned())
+        .and_then(|types| types.abi_signature_of(&owner))
         .unwrap_or(Ty::Error);
+    // The hidden dictionary parameters come before the written ones, and no name binds them.
+    let mut names = Vec::new();
+
+    if let Ty::Fn { params, .. } = &ty
+        && let Some(hidden) = params.len().checked_sub(body.params().len())
+    {
+        names.resize(hidden, None);
+    }
+
+    names.extend(param_names(body, body.params()));
+
     let function = FunctionLoc::Entity(owner.clone());
-    let mut builder = BodyBuilder::new(function, ty)
+    let mut builder = BodyBuilder::new(function, ty.clone())
         .name(owner.item.name().cloned())
-        .param_names(param_names(body, body.params()));
+        .param_names(names);
     let entry = open_block(&mut builder);
     let lowerer = Lowerer {
         origin: owner.clone(),
@@ -116,9 +129,11 @@ pub fn lower_body(
         pat_slots: ArenaMap::default(),
         current: entry,
         stmts: Vec::new(),
+        receiver: None,
+        dictionaries: Vec::new(),
     };
 
-    let root = lowerer.run_root(entry);
+    let root = lowerer.run_root(entry, ty);
 
     // The functions declared in a `local`, in the order the arena of the HIR body holds them.
     let mut locals = Vec::new();
@@ -155,6 +170,8 @@ pub fn lower_body(
             pat_slots: ArenaMap::default(),
             current: entry,
             stmts: Vec::new(),
+            receiver: None,
+            dictionaries: Vec::new(),
         };
 
         locals.push(lowerer.run(entry, root, &data.params));
@@ -242,13 +259,43 @@ struct Lowerer<'a, 'g> {
     current: BlockId,
     /// The statements of the block being built, in the order they were lowered.
     stmts: Vec<Stmt>,
+    /// The slot of the dictionary of the class or impl the body is a member of, where it is one
+    /// ([ADR-0040]).
+    ///
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    receiver: Option<LocalId>,
+    /// The slots of the dictionaries the constraints of the body bind, in the order the
+    /// declaration writes them ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    dictionaries: Vec<LocalId>,
 }
 
 impl Lowerer<'_, '_> {
     /// Lowers the body of the entity itself and finishes it.
-    fn run_root(mut self, entry: BlockId) -> MirBody {
-        for pat in self.body.params() {
-            self.parameter(*pat);
+    ///
+    /// The hidden dictionaries come first, in the order the ABI signature lists them: the
+    /// dictionary of the class for a member, then the dictionaries of the constraints the
+    /// declaration binds ([ADR-0037], [ADR-0040]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    fn run_root(mut self, entry: BlockId, abi: Ty) -> MirBody {
+        let written = self.body.params().len();
+        let Ty::Fn { params, .. } = abi else {
+            ice!("the ABI signature of a body to be a function type")
+        };
+        let hidden = params
+            .len()
+            .checked_sub(written)
+            .unwrap_or_else(|| ice!("the ABI signature of a body to hold its parameters"));
+
+        for ty in &params[..hidden] {
+            self.hidden_parameter(ty.clone());
+        }
+
+        for (pat, ty) in self.body.params().iter().zip(&params[hidden..]) {
+            self.parameter(*pat, ty.clone());
         }
 
         let root = self.body.root();
@@ -268,7 +315,9 @@ impl Lowerer<'_, '_> {
     /// and there is no environment to bind.
     fn run(mut self, entry: BlockId, root: ExprId, params: &[PatId]) -> MirBody {
         for pat in params {
-            self.parameter(*pat);
+            let ty = self.checked.pat_type(*pat).cloned().unwrap_or(Ty::Error);
+
+            self.parameter(*pat, ty);
         }
 
         let value = self.expr(root);
@@ -326,7 +375,13 @@ impl Lowerer<'_, '_> {
         }
 
         for param in params {
-            self.parameter(param.pat);
+            let ty = self
+                .checked
+                .pat_type(param.pat)
+                .cloned()
+                .unwrap_or(Ty::Error);
+
+            self.parameter(param.pat, ty);
         }
 
         let value = self.expr(root);
@@ -491,6 +546,8 @@ impl Lowerer<'_, '_> {
             pat_slots: ArenaMap::default(),
             current: entry,
             stmts: Vec::new(),
+            receiver: None,
+            dictionaries: Vec::new(),
         };
 
         let lowered = lowerer.run_lambda(entry, *body, params, captures);
@@ -541,11 +598,17 @@ impl Lowerer<'_, '_> {
                     lowered.push(Operand::Local(self.expr(*arg)));
                 }
 
-                let callee = self.callee(*callee);
+                let (callee, mut dictionaries) = self.callee(*callee);
+
+                // The hidden dictionaries are the first parameters of the callee, before the
+                // arguments the call writes ([ADR-0037]).
+                //
+                // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+                dictionaries.append(&mut lowered);
 
                 Rvalue::Call {
                     callee,
-                    args: lowered,
+                    args: dictionaries,
                 }
             },
             // A field read is lowered by `Lowerer::field_expr`, which `Lowerer::expr` calls
@@ -1304,15 +1367,43 @@ impl Lowerer<'_, '_> {
     }
 
     /// Binds a parameter of the body: a value, and the slot it is bound to.
-    fn parameter(&mut self, pat: PatId) {
+    ///
+    /// `abi` is the type the parameter crosses the ABI as, which for a member of an impl is the
+    /// class's declared type and not the impl's instantiation of it: the slot the pattern binds
+    /// keeps the checked type, and selection converts one to the other where it defines the
+    /// value ([ADR-0040]).
+    ///
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    fn parameter(&mut self, pat: PatId, abi: Ty) {
         let span = self.span_pat(pat);
         let ty = self.checked.pat_type(pat).cloned().unwrap_or(Ty::Error);
+        let value = self.builder.param(ValueData { span, ty: abi });
+
+        self.binding(pat, Rvalue::Use(Operand::Value(value)), span, ty);
+    }
+
+    /// Binds a hidden dictionary parameter: a value, and the slot a call reads it from.
+    ///
+    /// The first hidden parameter of a member is the dictionary of its class, which the body
+    /// reads its other members through; the rest are the dictionaries of the constraints the
+    /// declaration binds, in the order the check numbers them ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn hidden_parameter(&mut self, ty: Ty) {
+        let span = Span::dummy();
         let value = self.builder.param(ValueData {
             span,
             ty: ty.clone(),
         });
+        let slot = self.slot(span, None, ty);
 
-        self.binding(pat, Rvalue::Use(Operand::Value(value)), span, ty);
+        self.assign(Place::Local(slot), Rvalue::Use(Operand::Value(value)), span);
+
+        if self.receiver.is_none() && matches!(self.origin.item, BodyLoc::Member(_)) {
+            self.receiver = Some(slot);
+        } else {
+            self.dictionaries.push(slot);
+        }
     }
 
     /// Binds the pattern of a `let` to the slot of the expression it is bound to.
@@ -1410,11 +1501,14 @@ impl Lowerer<'_, '_> {
         }
     }
 
-    /// Resolves the callee of a call.
-    fn callee(&mut self, expr: ExprId) -> Callee {
+    /// Resolves the callee of a call, and the dictionaries it is passed first.
+    fn callee(&mut self, expr: ExprId) -> (Callee, Vec<Operand>) {
         let Expr::Path(path) = self.body[expr].clone() else {
             // A callee that is not a name is a value that is called: a word held in a slot.
-            return Callee::Indirect(Operand::Local(self.expr(expr)));
+            return (
+                Callee::Indirect(Operand::Local(self.expr(expr))),
+                Vec::new(),
+            );
         };
 
         let path = self.body[path].clone();
@@ -1422,7 +1516,7 @@ impl Lowerer<'_, '_> {
         match path.anchor.clone() {
             PathAnchor::Binding(pat) => {
                 match self.pat_slots.get(pat) {
-                    Some(slot) => Callee::Indirect(Operand::Local(*slot)),
+                    Some(slot) => (Callee::Indirect(Operand::Local(*slot)), Vec::new()),
                     None => {
                         ice!(
                             "the lowering met a call of the binding `{}`, which no pattern of the body \
@@ -1433,10 +1527,13 @@ impl Lowerer<'_, '_> {
                 }
             },
             PathAnchor::Local(LocalDefId::Function(local)) => {
-                Callee::Direct(FunctionLoc::Lifted {
-                    origin: self.origin.clone(),
-                    id: LiftedId::Local(local),
-                })
+                (
+                    Callee::Direct(FunctionLoc::Lifted {
+                        origin: self.origin.clone(),
+                        id: LiftedId::Local(local),
+                    }),
+                    Vec::new(),
+                )
             },
             PathAnchor::Local(LocalDefId::Const(_)) => {
                 ice!(
@@ -1445,46 +1542,27 @@ impl Lowerer<'_, '_> {
                 )
             },
             _ => {
-                // A member body names a sibling directly. In an impl the dictionary is the
-                // impl itself, so the member function is known and is called directly: the
-                // check resolved a class default here only when the impl does not override it.
-                // A default body of a class goes through its dictionary instead, which the
-                // lowering does not build yet ([ADR-0037]).
-                //
-                // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
-                if let Some(ValueMember::Member(member)) = self.checked.value_member(expr) {
-                    let direct = matches!(
-                        &self.origin.item,
-                        BodyLoc::Member(caller)
-                            if matches!(caller.owner, MemberOwner::Impl(_))
-                    );
-
-                    if !direct {
-                        ice!(
-                            "the lowering met a call of the member `{}` from a body that reads \
-                         it through a dictionary, and the lowering does not build one yet",
-                            member.name,
-                        );
-                    }
-
-                    return Callee::Direct(FunctionLoc::Entity(EntityLoc {
-                        module: self.origin.module(),
-                        item: BodyLoc::Member(member.clone()),
-                    }));
+                if let Some(ValueMember::Member(member)) = self.checked.value_member(expr).cloned()
+                {
+                    return self.member_callee(member, expr);
                 }
 
                 let (entity, _) =
                     self.walk
                         .entity_of(self.module, self.resolution, &path, Namespace::Value);
+                let dictionaries = self.evidence(expr);
 
                 match entity {
                     Some(entity) => {
                         match BodyLoc::try_from(entity.item.clone()) {
                             Ok(item @ BodyLoc::Function(_)) => {
-                                Callee::Direct(FunctionLoc::Entity(EntityLoc {
-                                    module: entity.module,
-                                    item,
-                                }))
+                                (
+                                    Callee::Direct(FunctionLoc::Entity(EntityLoc {
+                                        module: entity.module,
+                                        item,
+                                    })),
+                                    dictionaries,
+                                )
                             },
                             _ => {
                                 ice!(
@@ -1505,6 +1583,247 @@ impl Lowerer<'_, '_> {
                 }
             },
         }
+    }
+
+    /// Resolves a call of a class or impl member ([ADR-0037]).
+    ///
+    /// A member body of an impl calls the member of the impl directly: the dictionary the body
+    /// was entered with is the dictionary of the impl, and it is the first argument of the
+    /// call. A body of a class reads the member through its own dictionary, so that the impl's
+    /// override is what the call sees ([ADR-0040]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    fn member_callee(
+        &mut self,
+        member: mlkc_hir_def::MemberLoc,
+        expr: ExprId,
+    ) -> (Callee, Vec<Operand>) {
+        let Some(receiver) = self.receiver else {
+            ice!(
+                "the lowering met a call of the member `{}` from a body that is not a member",
+                member.name,
+            )
+        };
+        let mut dictionaries = vec![Operand::Local(receiver)];
+
+        dictionaries.extend(self.evidence(expr));
+
+        let BodyLoc::Member(caller) = &self.origin.item else {
+            ice!(
+                "the lowering met a call of the member `{}` from a body that is not a member",
+                member.name,
+            )
+        };
+
+        match &caller.owner {
+            MemberOwner::Impl(_) => {
+                let (function, _) = self.member_body(&member);
+
+                (Callee::Direct(function), dictionaries)
+            },
+            MemberOwner::Class(class) => {
+                let class = class.clone();
+                let class_shape = self
+                    .deps
+                    .types(class.module)
+                    .and_then(|types| types.class(&class))
+                    .unwrap_or_else(|| ice!("a class the check read to have a shape"));
+                let position = class_shape
+                    .methods()
+                    .iter()
+                    .position(|method| method.member() == &member)
+                    .unwrap_or_else(|| {
+                        ice!(
+                            "the lowering met a call of the member `{}`, which the class does not \
+                             declare",
+                            member.name,
+                        )
+                    });
+                let index = class_shape.superclasses().len() as u32 + position as u32;
+                let method = &class_shape.methods()[position];
+                let Ty::Fn { params, ret } = method.ty() else {
+                    ice!("a class method whose type is not a function type")
+                };
+                let receiver_ty = Ty::Dict {
+                    class: class.clone(),
+                    args: class_shape.parameters().to_vec(),
+                };
+                let mut all = Vec::with_capacity(1 + params.len());
+
+                all.push(receiver_ty);
+                all.extend(params.iter().cloned());
+
+                (
+                    Callee::Dictionary {
+                        class,
+                        dictionary: Operand::Local(receiver),
+                        index,
+                        ty: Ty::function(all, ret.as_ref().clone()),
+                    },
+                    dictionaries,
+                )
+            },
+        }
+    }
+
+    /// The function a member body is, and the type it crosses the ABI as.
+    ///
+    /// A member body is a function of the module that declares the class or the impl it belongs
+    /// to; a body of another module is an import this lowering does not write yet.
+    ///
+    /// # Panics
+    ///
+    /// Panics when the member body belongs to another module.
+    fn member_body(&self, member: &mlkc_hir_def::MemberLoc) -> (FunctionLoc, Ty) {
+        let module = match &member.owner {
+            MemberOwner::Class(class) => class.module,
+            MemberOwner::Impl(implementation) => implementation.module,
+        };
+
+        if module != self.module {
+            ice!(
+                "the lowering met a call of the member `{}` of another module, which is not \
+                 written yet",
+                member.name,
+            )
+        }
+
+        let function = FunctionLoc::Entity(EntityLoc {
+            module,
+            item: BodyLoc::Member(member.clone()),
+        });
+        let ty = self
+            .deps
+            .types(module)
+            .and_then(|types| {
+                types.abi_signature_of(&BodyEntityLoc {
+                    module,
+                    item: BodyLoc::Member(member.clone()),
+                })
+            })
+            .unwrap_or_else(|| ice!("a member body to have an ABI signature"));
+
+        (function, ty)
+    }
+
+    /// The dictionaries a call discharges, in the order the callee declares its constraints.
+    fn evidence(&mut self, expr: ExprId) -> Vec<Operand> {
+        let Some(evidence) = self.checked.evidence(expr).map(<[_]>::to_vec) else {
+            return Vec::new();
+        };
+
+        evidence
+            .iter()
+            .map(|found| self.evidence_operand(found))
+            .collect()
+    }
+
+    /// One dictionary a call discharges ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn evidence_operand(&mut self, evidence: &Evidence) -> Operand {
+        match evidence {
+            Evidence::Assumption(index) => {
+                match self.dictionaries.get(*index) {
+                    Some(slot) => Operand::Local(*slot),
+                    None => {
+                        ice!(
+                            "the lowering met a call of the assumption #{index}, which the body does not bind"
+                        )
+                    },
+                }
+            },
+            Evidence::Impl {
+                implementation,
+                goal,
+                context,
+            } => Operand::Local(self.dictionary_of(implementation, goal, context)),
+            Evidence::Error => {
+                ice!(
+                    "the lowering met a call whose constraint the check could not discharge, and the \
+                 body checks clean"
+                )
+            },
+        }
+    }
+
+    /// Builds the dictionary of an impl at the application a goal solved it at ([ADR-0037]).
+    ///
+    /// The fields are the superclass dictionaries, then the methods in class declaration order,
+    /// then the dictionaries of the impl's own context: a member body reads its context from
+    /// the dictionary it is called with ([ADR-0040]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    fn dictionary_of(
+        &mut self,
+        implementation: &EntityLoc<ImplLoc>,
+        goal: &ClassApplication,
+        context: &[Evidence],
+    ) -> LocalId {
+        if implementation.module != self.module {
+            ice!(
+                "the lowering met a dictionary of an impl of another module, which is not built \
+                 yet"
+            );
+        }
+
+        let span = Span::dummy();
+        let class = goal.class().clone();
+        let class_shape = self
+            .deps
+            .types(class.module)
+            .and_then(|types| types.class(&class))
+            .unwrap_or_else(|| ice!("a class a goal solved to have a shape"));
+
+        if !class_shape.superclasses().is_empty() {
+            ice!(
+                "the lowering met a dictionary of a class with a superclass, which is not built \
+                 yet"
+            );
+        }
+
+        let mut fields = Vec::with_capacity(class_shape.methods().len() + context.len());
+
+        for method in class_shape.methods() {
+            let member = self
+                .deps
+                .types(implementation.module)
+                .and_then(|types| {
+                    types
+                        .members()
+                        .find(|(loc, _)| {
+                            loc.name == method.member().name
+                                && matches!(&loc.owner, MemberOwner::Impl(entity) if entity == implementation)
+                        })
+                        .map(|(loc, _)| loc.clone())
+                })
+                .unwrap_or_else(|| method.member().clone());
+            let (function, ty) = self.member_body(&member);
+            let slot = self.slot(span, None, ty);
+
+            self.assign(Place::Local(slot), Rvalue::Function { function }, span);
+            fields.push(Operand::Local(slot));
+        }
+
+        for evidence in context {
+            fields.push(self.evidence_operand(evidence));
+        }
+
+        let ty = Ty::Dict {
+            class: class.clone(),
+            args: goal.args().to_vec(),
+        };
+        let slot = self.slot(span, None, ty);
+
+        self.assign(
+            Place::Local(slot),
+            Rvalue::Dictionary { class, fields },
+            span,
+        );
+
+        slot
     }
 
     /// Lowers a binary operation into a primitive.

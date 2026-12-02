@@ -1649,6 +1649,9 @@ fn stmt_kind(stmt: &Stmt) -> &'static str {
         Rvalue::Data { .. } => "data",
         Rvalue::Field { .. } => "field",
         Rvalue::IsConstructor { .. } => "is-constructor",
+        Rvalue::Dictionary { .. } => "dictionary",
+        Rvalue::DictionaryField { .. } => "dictionary-field",
+        Rvalue::Function { .. } => "function",
     }
 }
 

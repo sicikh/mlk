@@ -176,6 +176,22 @@ pub enum Op {
         /// The structure.
         value: ValueId,
     },
+    /// `array.new_fixed $t n`: an array of its elements, in the order they are listed.
+    ArrayNew {
+        /// The type of the array, by its index in the module's type section.
+        ty: u32,
+        /// The elements, in the order they are stored.
+        elements: Vec<ValueId>,
+    },
+    /// `array.get $t $i`: one element of an array, by its constant index.
+    ArrayGet {
+        /// The type of the array, by its index in the module's type section.
+        ty: u32,
+        /// The array.
+        value: ValueId,
+        /// Which element.
+        index: u32,
+    },
     /// A string constant.
     String(Interned<str>),
 }
@@ -208,6 +224,8 @@ impl Op {
             Self::RefNull(_) => "ref.null",
             Self::StructNew { .. } => "struct.new",
             Self::StructGet { .. } => "struct.get",
+            Self::ArrayNew { .. } => "array.new",
+            Self::ArrayGet { .. } => "array.get",
             Self::String(_) => "str",
         }
     }
@@ -222,7 +240,8 @@ impl Op {
             | Self::RefI31(operand)
             | Self::I31GetS(operand)
             | Self::RefCast(_, operand)
-            | Self::StructGet { value: operand, .. } => vec![*operand],
+            | Self::StructGet { value: operand, .. }
+            | Self::ArrayGet { value: operand, .. } => vec![*operand],
             Self::I32Eq(lhs, rhs)
             | Self::I32Ne(lhs, rhs)
             | Self::I32LtS(lhs, rhs)
@@ -238,6 +257,7 @@ impl Op {
             | Self::RefEq(lhs, rhs) => vec![*lhs, *rhs],
             Self::Call { args, .. } => args.clone(),
             Self::StructNew { fields, .. } => fields.clone(),
+            Self::ArrayNew { elements, .. } => elements.clone(),
             Self::CallRef {
                 signature: _,
                 callee,
@@ -260,7 +280,8 @@ impl Op {
             | Self::RefI31(operand)
             | Self::I31GetS(operand)
             | Self::RefCast(_, operand)
-            | Self::StructGet { value: operand, .. } => *operand = map(*operand),
+            | Self::StructGet { value: operand, .. }
+            | Self::ArrayGet { value: operand, .. } => *operand = map(*operand),
             Self::I32Eq(lhs, rhs)
             | Self::I32Ne(lhs, rhs)
             | Self::I32LtS(lhs, rhs)
@@ -277,7 +298,9 @@ impl Op {
                 *lhs = map(*lhs);
                 *rhs = map(*rhs);
             },
-            Self::Call { args, .. } | Self::StructNew { fields: args, .. } => {
+            Self::Call { args, .. }
+            | Self::StructNew { fields: args, .. }
+            | Self::ArrayNew { elements: args, .. } => {
                 for arg in args {
                     *arg = map(*arg);
                 }

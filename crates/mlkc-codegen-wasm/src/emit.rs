@@ -574,6 +574,21 @@ impl<'a> Emitter<'a> {
                     field_index: *field,
                 });
             },
+            Op::ArrayNew { ty, elements } => {
+                for element in elements {
+                    self.value(*element, span);
+                }
+
+                self.insn(span, Instruction::ArrayNewFixed {
+                    array_type_index: *ty,
+                    array_size: elements.len() as u32,
+                });
+            },
+            Op::ArrayGet { ty, value, index } => {
+                self.value(*value, span);
+                self.insn(span, Instruction::I32Const(*index as i32));
+                self.insn(span, Instruction::ArrayGet(*ty));
+            },
             Op::String(_) => self.unsupported("a string constant", span),
         }
     }

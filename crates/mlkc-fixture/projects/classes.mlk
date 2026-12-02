@@ -8,7 +8,7 @@
 pub class Eq[a] =
     required eq
     fun eq(x: a, y: a): Bool
-    fun neq(x: a, y: a): Bool = true
+    fun neq(x: a, y: a): Bool = eq(x, y) == false
 end
 
 pub class Index[Collection, Key] =
@@ -31,9 +31,6 @@ pub impl eq-color : Eq[Color] =
         | Color::Red => true
         | _ => false
         end
-
-    fun neq(x: Color, y: Color): Bool =
-        eq(x, y)
 end
 
 pub impl show-color : Show[Color] =

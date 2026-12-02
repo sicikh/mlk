@@ -36,7 +36,12 @@ MODULE TYPES
 
 ```
 CHECKED BODY
-  expr #0: Bool
+  expr #0: ('0, '0) -> Bool
+  expr #1: '0
+  expr #2: '0
+  expr #3: Bool
+  expr #4: Bool
+  expr #5: Bool
   pat #0: '0
   pat #1: '0
 ```
@@ -53,18 +58,6 @@ CHECKED BODY
   pat #1: Color
   pat #2: Color
   pat #3: Color
-```
-
-`member impl eq-color::neq`
-
-```
-CHECKED BODY
-  expr #0: (Color, Color) -> Bool
-  expr #1: Color
-  expr #2: Color
-  expr #3: Bool
-  pat #0: Color
-  pat #1: Color
 ```
 
 `member impl show-color::show`

@@ -97,6 +97,20 @@ pub enum Ty {
     /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
     Bound(BoundVar),
 
+    /// A dictionary of a class at its arguments ([ADR-0040]).
+    ///
+    /// It is not a source type: no declaration writes one, and it reaches only the ABI of a
+    /// constrained function, the hidden parameter it is passed as, and the value a call builds.
+    /// A dictionary is one word, and a heap record of its fields.
+    ///
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    Dict {
+        /// The class the dictionary is of.
+        class: EntityLoc<ClassLoc>,
+        /// The arguments of the class, in the order it declares its parameters.
+        args: Vec<Ty>,
+    },
+
     /// A type-level function: its binder and the kind it stands for, and the type they abstract.
     ///
     /// A surface lambda of several binders is a nest of one-binder lambdas, so `binder` is the
@@ -243,6 +257,18 @@ impl Ty {
                         .collect(),
                 }
             },
+            Self::Dict {
+                class,
+                args: fields,
+            } => {
+                Self::Dict {
+                    class: class.clone(),
+                    args: fields
+                        .iter()
+                        .map(|field| field.substitute_at(params, args, cutoff))
+                        .collect(),
+                }
+            },
             Self::App { fun, args: fields } => {
                 Self::app(
                     fun.substitute_at(params, args, cutoff),
@@ -353,9 +379,10 @@ fn occurs_bound(ty: &Ty, binder: BoundVar) -> bool {
     match ty {
         Ty::Bound(var) => *var == binder,
         Ty::Lam { body, .. } => occurs_bound(body, BoundVar(binder.0 + 1)),
-        Ty::Adt { args, .. } | Ty::App { args, .. } | Ty::Project { args, .. } => {
-            args.iter().any(|arg| occurs_bound(arg, binder))
-        },
+        Ty::Adt { args, .. }
+        | Ty::App { args, .. }
+        | Ty::Project { args, .. }
+        | Ty::Dict { args, .. } => args.iter().any(|arg| occurs_bound(arg, binder)),
         Ty::Fn { params: tys, ret } => {
             tys.iter().any(|ty| occurs_bound(ty, binder)) || occurs_bound(ret, binder)
         },
@@ -394,6 +421,15 @@ fn substitute_bound(ty: &Ty, binder: BoundVar, arg: &Ty) -> Ty {
             Ty::Project {
                 class: class.clone(),
                 assoc: assoc.clone(),
+                args: args
+                    .iter()
+                    .map(|field| substitute_bound(field, binder, arg))
+                    .collect(),
+            }
+        },
+        Ty::Dict { class, args } => {
+            Ty::Dict {
+                class: class.clone(),
                 args: args
                     .iter()
                     .map(|field| substitute_bound(field, binder, arg))
@@ -446,6 +482,15 @@ fn shift_bound(ty: &Ty, amount: u32, cutoff: u32) -> Ty {
             Ty::Project {
                 class: class.clone(),
                 assoc: assoc.clone(),
+                args: args
+                    .iter()
+                    .map(|arg| shift_bound(arg, amount, cutoff))
+                    .collect(),
+            }
+        },
+        Ty::Dict { class, args } => {
+            Ty::Dict {
+                class: class.clone(),
                 args: args
                     .iter()
                     .map(|arg| shift_bound(arg, amount, cutoff))
@@ -539,6 +584,29 @@ impl fmt::Display for Ty {
                     Self::Fn { .. } => write!(f, "({ret})"),
                     ret => write!(f, "{ret}"),
                 }
+            },
+            Self::Dict { class, args } => {
+                let name = class
+                    .item
+                    .name()
+                    .map_or_else(|| format!("{:?}", class.item), ToString::to_string);
+                write!(f, "dict {name}")?;
+
+                if !args.is_empty() {
+                    f.write_str("[")?;
+
+                    for (index, arg) in args.iter().enumerate() {
+                        if index > 0 {
+                            f.write_str(", ")?;
+                        }
+
+                        write!(f, "{arg}")?;
+                    }
+
+                    f.write_str("]")?;
+                }
+
+                Ok(())
             },
             Self::Param(var) => write!(f, "'{}", var.index),
             Self::Bound(var) => write!(f, "#{}", var.0),

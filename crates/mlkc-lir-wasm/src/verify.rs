@@ -557,9 +557,9 @@ impl Body {
     /// [adr-0022]: ../../docs/adr/0022-wasm-lir.md
     fn check_inst(&self, inst: &crate::Inst) -> Result<(), Invalid> {
         use Op::{
-            Call, CallRef, I31GetS, I32Add, I32And, I32Const, I32DivS, I32Eq, I32Eqz, I32GeS,
-            I32GtS, I32LeS, I32LtS, I32Mul, I32Ne, I32Or, I32Sub, RefCast, RefEq, RefFunc, RefI31,
-            RefNull, String, StructGet, StructNew,
+            ArrayGet, ArrayNew, Call, CallRef, I31GetS, I32Add, I32And, I32Const, I32DivS, I32Eq,
+            I32Eqz, I32GeS, I32GtS, I32LeS, I32LtS, I32Mul, I32Ne, I32Or, I32Sub, RefCast, RefEq,
+            RefFunc, RefI31, RefNull, String, StructGet, StructNew,
         };
 
         let produced = match &inst.op {
@@ -668,6 +668,29 @@ impl Body {
             },
             StructGet { value, .. } => {
                 // The field's type is the module's; what is checked here is that both sides
+                // are references.
+                self.expect_ref(*value)?;
+
+                if !self.values[inst.value].ty.is_ref() {
+                    return Err(Invalid::ResultType {
+                        value: inst.value,
+                        expected: Ty::EQREF,
+                        found: self.values[inst.value].ty,
+                    });
+                }
+
+                return Ok(());
+            },
+            ArrayNew { ty, elements } => {
+                // Every field of a dictionary is a word, which is a reference.
+                for element in elements {
+                    self.expect_ref(*element)?;
+                }
+
+                Ty::Ref(RefTy::Type(*ty))
+            },
+            ArrayGet { value, .. } => {
+                // The element type is the module's; what is checked here is that both sides
                 // are references.
                 self.expect_ref(*value)?;
 

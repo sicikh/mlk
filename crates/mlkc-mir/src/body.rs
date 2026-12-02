@@ -9,7 +9,7 @@
 
 use std::sync::Arc;
 
-use mlkc_hir_def::{AdtLoc, BodyEntityLoc, EntityLoc, LocalFunctionId, ModuleId, Name};
+use mlkc_hir_def::{AdtLoc, BodyEntityLoc, ClassLoc, EntityLoc, LocalFunctionId, ModuleId, Name};
 use mlkc_hir_ty::Ty;
 use mlkc_intern::Interned;
 use mlkc_la_arena::{Arena, Idx};
@@ -464,6 +464,41 @@ pub enum Rvalue {
         /// The data value.
         value: Operand,
     },
+    /// A dictionary: its class and its fields, in the order a class declares them
+    /// ([ADR-0040]).
+    ///
+    /// The fields are the superclass dictionaries first, then the method function values, in
+    /// class declaration order. A method is a function value of the same shape the class
+    /// declares.
+    ///
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    Dictionary {
+        /// The class the dictionary is of.
+        class: EntityLoc<ClassLoc>,
+        /// The fields, in the order the class declares them.
+        fields: Vec<Operand>,
+    },
+    /// One field of a dictionary, by its place in the dictionary ([ADR-0040]).
+    ///
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    DictionaryField {
+        /// The class the dictionary is of.
+        class: EntityLoc<ClassLoc>,
+        /// The dictionary.
+        dictionary: Operand,
+        /// The place of the field.
+        index: u32,
+    },
+    /// A function of the module as a value: what a dictionary field holds.
+    ///
+    /// A function value is a closure with no captures: the function itself, and nothing to
+    /// carry into it ([ADR-0026]).
+    ///
+    /// [ADR-0026]: ../../docs/adr/0026-closure-representation.md
+    Function {
+        /// The function.
+        function: FunctionLoc,
+    },
     /// Whether a data value was built with one constructor ([ADR-0040]).
     ///
     /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
@@ -485,6 +520,24 @@ pub enum Callee {
     Direct(FunctionLoc),
     /// A function held in an operand: a closure.
     Indirect(Operand),
+    /// A method of a dictionary: the function value of one field of it ([ADR-0040]).
+    ///
+    /// The dictionary is the first argument of the call, because a method is a function of the
+    /// dictionary it belongs to: a default body reads the other members through it, and an
+    /// override is what a call sees ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    Dictionary {
+        /// The class the dictionary is of.
+        class: EntityLoc<ClassLoc>,
+        /// The dictionary.
+        dictionary: Operand,
+        /// The place of the method in the dictionary: the superclass dictionaries come first.
+        index: u32,
+        /// The type of the function the field holds, the dictionary first.
+        ty: Ty,
+    },
 }
 
 /// A constant of the language.

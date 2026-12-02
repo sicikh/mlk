@@ -286,6 +286,19 @@ impl<'a> Ssa<'a> {
                     callee: match callee {
                         Callee::Direct(function) => Callee::Direct(function.clone()),
                         Callee::Indirect(operand) => Callee::Indirect(self.operand(operand, at)),
+                        Callee::Dictionary {
+                            class,
+                            dictionary,
+                            index,
+                            ty,
+                        } => {
+                            Callee::Dictionary {
+                                class: class.clone(),
+                                dictionary: self.operand(dictionary, at),
+                                index: *index,
+                                ty: ty.clone(),
+                            }
+                        },
                     },
                     args: args.iter().map(|arg| self.operand(arg, at)).collect(),
                 }
@@ -297,6 +310,28 @@ impl<'a> Ssa<'a> {
                         .iter()
                         .map(|capture| self.operand(capture, at))
                         .collect(),
+                }
+            },
+            Rvalue::Dictionary { class, fields } => {
+                Rvalue::Dictionary {
+                    class: class.clone(),
+                    fields: fields.iter().map(|field| self.operand(field, at)).collect(),
+                }
+            },
+            Rvalue::DictionaryField {
+                class,
+                dictionary,
+                index,
+            } => {
+                Rvalue::DictionaryField {
+                    class: class.clone(),
+                    dictionary: self.operand(dictionary, at),
+                    index: *index,
+                }
+            },
+            Rvalue::Function { function } => {
+                Rvalue::Function {
+                    function: function.clone(),
                 }
             },
             Rvalue::Capture { index } => Rvalue::Capture { index: *index },
@@ -684,6 +719,19 @@ fn remap_rvalue(rvalue: Rvalue, map: &impl Fn(ValueId) -> ValueId) -> Rvalue {
                 callee: match callee {
                     Callee::Direct(function) => Callee::Direct(function.clone()),
                     Callee::Indirect(operand) => Callee::Indirect(remap_operand(operand, map)),
+                    Callee::Dictionary {
+                        class,
+                        dictionary,
+                        index,
+                        ty,
+                    } => {
+                        Callee::Dictionary {
+                            class: class.clone(),
+                            dictionary: remap_operand(dictionary, map),
+                            index,
+                            ty: ty.clone(),
+                        }
+                    },
                 },
                 args: args
                     .into_iter()
@@ -724,6 +772,27 @@ fn remap_rvalue(rvalue: Rvalue, map: &impl Fn(ValueId) -> ValueId) -> Rvalue {
                     .collect(),
             }
         },
+        Rvalue::Dictionary { class, fields } => {
+            Rvalue::Dictionary {
+                class,
+                fields: fields
+                    .into_iter()
+                    .map(|field| remap_operand(field, map))
+                    .collect(),
+            }
+        },
+        Rvalue::DictionaryField {
+            class,
+            dictionary,
+            index,
+        } => {
+            Rvalue::DictionaryField {
+                class,
+                dictionary: remap_operand(dictionary, map),
+                index,
+            }
+        },
+        Rvalue::Function { function } => Rvalue::Function { function },
         Rvalue::Field {
             data,
             constructor,

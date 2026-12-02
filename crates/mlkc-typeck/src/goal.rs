@@ -126,7 +126,7 @@ impl<'a> Solver<'a> {
                 }
 
                 if usable {
-                    candidates.push((entity.clone(), evidence));
+                    candidates.push((entity.clone(), evidence, goal.clone()));
                 }
             }
         }
@@ -136,12 +136,13 @@ impl<'a> Solver<'a> {
         match candidates.len() {
             0 => GoalResult::Unsatisfied,
             1 => {
-                let (implementation, context) = candidates.pop().unwrap_or_else(|| {
+                let (implementation, context, goal) = candidates.pop().unwrap_or_else(|| {
                     unreachable!("a candidate of one is a candidate");
                 });
 
                 GoalResult::Solved(Evidence::Impl {
                     implementation,
+                    goal,
                     context,
                 })
             },
@@ -149,7 +150,7 @@ impl<'a> Solver<'a> {
                 GoalResult::Ambiguous(
                     candidates
                         .into_iter()
-                        .map(|(implementation, _)| implementation)
+                        .map(|(implementation, ..)| implementation)
                         .collect(),
                 )
             },
@@ -184,6 +185,13 @@ fn constructors_of(ty: &Ty, modules: &mut BTreeSet<ModuleId>) {
             }
         },
         Ty::Project { class, args, .. } => {
+            modules.insert(class.module);
+
+            for arg in args {
+                constructors_of(arg, modules);
+            }
+        },
+        Ty::Dict { class, args } => {
             modules.insert(class.module);
 
             for arg in args {
@@ -297,6 +305,25 @@ fn match_type(
                     .zip(goal_args)
                     .all(|(pattern, goal)| match_type(pattern, goal, implementation, bindings))
         },
+        Ty::Dict {
+            class,
+            args: pattern_args,
+        } => {
+            let Ty::Dict {
+                class: goal_class,
+                args: goal_args,
+            } = goal
+            else {
+                return false;
+            };
+
+            class == goal_class
+                && pattern_args.len() == goal_args.len()
+                && pattern_args
+                    .iter()
+                    .zip(goal_args)
+                    .all(|(pattern, goal)| match_type(pattern, goal, implementation, bindings))
+        },
         Ty::App {
             fun,
             args: pattern_args,
@@ -389,6 +416,15 @@ fn substitute_type(ty: &Ty, bindings: &[(TypeVarId, Ty)]) -> Ty {
             Ty::Project {
                 class: class.clone(),
                 assoc: assoc.clone(),
+                args: args
+                    .iter()
+                    .map(|arg| substitute_type(arg, bindings))
+                    .collect(),
+            }
+        },
+        Ty::Dict { class, args } => {
+            Ty::Dict {
+                class: class.clone(),
                 args: args
                     .iter()
                     .map(|arg| substitute_type(arg, bindings))

@@ -171,9 +171,9 @@ fn locals_text(body: &Body) -> String {
 /// What an instruction computes.
 pub fn op_text(op: &Op) -> String {
     use Op::{
-        Call, CallRef, I31GetS, I32Add, I32And, I32Const, I32DivS, I32Eq, I32Eqz, I32GeS, I32GtS,
-        I32LeS, I32LtS, I32Mul, I32Ne, I32Or, I32Sub, RefCast, RefEq, RefFunc, RefI31, RefNull,
-        String, StructGet, StructNew,
+        ArrayGet, ArrayNew, Call, CallRef, I31GetS, I32Add, I32And, I32Const, I32DivS, I32Eq,
+        I32Eqz, I32GeS, I32GtS, I32LeS, I32LtS, I32Mul, I32Ne, I32Or, I32Sub, RefCast, RefEq,
+        RefFunc, RefI31, RefNull, String, StructGet, StructNew,
     };
 
     match op {
@@ -216,6 +216,12 @@ pub fn op_text(op: &Op) -> String {
         },
         StructGet { ty, field, value } => {
             format!("struct.get #{ty}.{field} {}", value_label(*value))
+        },
+        ArrayNew { ty, elements } => {
+            format!("array.new #{ty}({})", value_labels(elements))
+        },
+        ArrayGet { ty, value, index } => {
+            format!("array.get #{ty}.{index} {}", value_label(*value))
         },
         String(value) => format!("str {value:?}"),
     }

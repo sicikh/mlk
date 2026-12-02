@@ -500,6 +500,7 @@ impl Checker<'_> {
             | Ty::Param(_)
             | Ty::App { .. }
             | Ty::Project { .. }
+            | Ty::Dict { .. }
             | Ty::Arrow
             | Ty::Bound(_)
             | Ty::Lam { .. } => !defaults.is_empty() && self.covers(&defaults, &tys[1..]),

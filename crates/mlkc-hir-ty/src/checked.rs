@@ -3,7 +3,7 @@
 use mlkc_hir_def::{EntityLoc, ExprId, ImplLoc, LocalDefId, PatId, PatternMember, ValueMember};
 use rustc_hash::FxHashMap;
 
-use crate::ty::Ty;
+use crate::{class_types::ClassApplication, ty::Ty};
 
 /// Where a dictionary a call passes comes from ([ADR-0037]).
 ///
@@ -18,6 +18,9 @@ pub enum Evidence {
     Impl {
         /// The impl the dictionary is of.
         implementation: EntityLoc<ImplLoc>,
+        /// The class application the goal had: the class of the dictionary, and its arguments
+        /// as the call fixed them.
+        goal: ClassApplication,
         /// The dictionaries of the impl's context, in the order the context declares them.
         context: Vec<Evidence>,
     },

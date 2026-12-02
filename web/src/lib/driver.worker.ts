@@ -184,6 +184,11 @@ function run(program: Program): Run {
 
                     return 0;
                 },
+                "console-log-int": (value: number) => {
+                    console.log(value);
+
+                    return 0;
+                },
             },
         });
         const instances = new Map<string, WebAssembly.Instance>();

@@ -1,0 +1,12 @@
+// The implementations of the runtime names for a program that runs as a native process.
+
+#[no-prelude]
+module project::runtime::native
+
+use project::core::{Bool, String}
+
+#[actual]
+pub fun platform-name(): String = "native"
+
+#[actual]
+pub fun is-browser(): Bool = false

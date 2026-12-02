@@ -1,0 +1,48 @@
+// The operations over texts a program writes in the language rather than the compiler
+// implementing them.
+//
+// A number is turned into its decimal text one digit at a time: the digit is the remainder of
+// a division by ten, and the text of the more significant digits is what the recursion builds.
+// The smallest number of the language is handled without negating it: the division truncates
+// toward zero, and the remainder is made non-negative before it becomes a digit.
+
+#[no-prelude]
+module project::string
+
+use project::core::{Int, String, string-append}
+
+pub fun int-to-string(value: Int): String =
+    if value < 0 then signed-digits(value) else digits(value)
+
+// The digits of a non-negative number.
+fun digits(value: Int): String =
+    if value < 10 then
+        digit(value)
+    else
+        string-append(digits(value / 10), digit(value - (value / 10) * 10))
+
+// The digits and the sign of a negative number. The recursion stops before the sign is added,
+// so no step negates the value: the smallest number of the language is its own magnitude.
+fun signed-digits(value: Int): String =
+    if value > -10 then
+        string-append("-", digit(0 - value))
+    else
+        string-append(
+            signed-digits(value / 10),
+            digit(0 - (value - (value / 10) * 10)),
+        )
+
+// The text of one decimal digit.
+fun digit(value: Int): String =
+    match value with
+    | 0 => "0"
+    | 1 => "1"
+    | 2 => "2"
+    | 3 => "3"
+    | 4 => "4"
+    | 5 => "5"
+    | 6 => "6"
+    | 7 => "7"
+    | 8 => "8"
+    | _ => "9"
+    end

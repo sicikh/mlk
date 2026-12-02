@@ -612,6 +612,9 @@ pub struct BodyBuilder {
     paths: Arena<PathData>,
     /// The paths the body holds, by value, so that a path written twice is one entry.
     path_ids: FxHashMap<PathData, PathId>,
+    /// The paths the compiler wrote rather than a body: a generated path is anchored against
+    /// the value namespace of the module, which a written body leaves to the check.
+    generated_paths: FxHashSet<PathId>,
     local_functions: Arena<LocalFunctionData>,
     local_consts: Arena<LocalConstData>,
     local_adts: Arena<LocalAdtData>,
@@ -652,6 +655,19 @@ impl BodyBuilder {
 
         let id = self.paths.alloc(path.clone());
         self.path_ids.insert(path, id);
+
+        id
+    }
+
+    /// Interns a path the compiler writes, such as one a deriving clause generated.
+    ///
+    /// A generated path that is a bare name names a value of the module --- `string-append`
+    /// in a derived `Show` is one --- and the module's value namespace is what gives it its
+    /// meaning. A written body leaves a bare name to the check, where it may name a member of
+    /// the class or impl the body is of, so only a generated path is anchored here.
+    pub fn intern_generated_path(&mut self, path: PathData) -> PathId {
+        let id = self.intern_path(path);
+        self.generated_paths.insert(id);
 
         id
     }
@@ -894,7 +910,7 @@ impl BodyBuilder {
             })
             .collect();
 
-        for path in self.paths.values_mut() {
+        for (id, path) in self.paths.iter_mut() {
             for arg in &mut path.root_args {
                 arg.resolve(scope);
             }
@@ -915,6 +931,18 @@ impl BodyBuilder {
             //
             // [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
             if matches!(path.anchor, PathAnchor::Unresolved)
+                && path.segments.is_empty()
+                && self.generated_paths.contains(&id)
+                && let Some(name) = path.root.name()
+            {
+                let anchor = scope.anchor(name, Namespace::Value);
+
+                if !matches!(anchor, PathAnchor::Unresolved) {
+                    path.anchor = anchor;
+                }
+            }
+
+            if matches!(path.anchor, PathAnchor::Unresolved)
                 && !path.segments.is_empty()
                 && let Some(name) = path.root.name()
             {
@@ -931,7 +959,21 @@ impl BodyBuilder {
                 if let Some((_, anchor)) = local {
                     path.anchor = anchor.clone();
                 } else {
-                    let anchor = scope.anchor(name, Namespace::Module);
+                    // A generated name with a segment is a constructor path or the name of a
+                    // module. A data type the module declares wins over a prelude name it is
+                    // given, which is the rule a written type path already follows; a class is
+                    // not a type here, and a path through one is left to the check.
+                    let anchor = if self.generated_paths.contains(&id) {
+                        let anchor = scope.anchor(name, Namespace::Ty);
+
+                        if matches!(anchor, PathAnchor::Unresolved) {
+                            scope.anchor(name, Namespace::Module)
+                        } else {
+                            anchor
+                        }
+                    } else {
+                        scope.anchor(name, Namespace::Module)
+                    };
 
                     if !matches!(anchor, PathAnchor::Unresolved) {
                         path.anchor = anchor;

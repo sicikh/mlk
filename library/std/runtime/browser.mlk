@@ -1,0 +1,12 @@
+// The implementations of the runtime names for a program that runs in a browser.
+
+#[no-prelude]
+module project::runtime::browser
+
+use project::core::{Bool, String}
+
+#[actual]
+pub fun platform-name(): String = "browser"
+
+#[actual]
+pub fun is-browser(): Bool = true

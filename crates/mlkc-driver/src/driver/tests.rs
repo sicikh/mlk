@@ -201,14 +201,14 @@ fn types_and_reader(types: &str, reader: &str) -> (Driver, FileId, FileId) {
 
 /// The module of the standard library the driver holds, by the name the library gives it.
 fn std_module(driver: &Driver, name: &str) -> ModuleId {
-    let module = mlkc_stdlib::modules()
-        .iter()
+    let module = mlkc_stdlib::modules(mlkc_stdlib::Platform::Native)
+        .into_iter()
         .find(|module| module.name == name)
         .expect("a module the library has");
 
     ModuleId(
         driver
-            .file_id(&mlkc_stdlib::path(module))
+            .file_id(&mlkc_stdlib::path(&module))
             .expect("a module of the library to be pushed"),
     )
 }
@@ -343,11 +343,11 @@ fn the_hir_of_a_module_is_lowered_from_the_same_parse() {
     let lowered = driver.lower(file).expect("the file to be lowered");
 
     // The module declares `println-int` and `main`, and the prelude of the language brings
-    // in ten more names.
+    // in the names of the library.
     assert_eq!(
         lowered.item_tree().scope().len(),
-        12,
-        "twelve names are declared"
+        2 + Prelude::standard().imports().len(),
+        "the two names and the prelude are declared"
     );
     assert_eq!(lowered.bodies().len(), 1, "one entity owns a body");
 
@@ -462,10 +462,14 @@ fn the_hir_follows_the_text_and_the_old_one_keeps_its_own() {
     let after = driver.lower(file).expect("the file to be lowered");
 
     assert!(!Arc::ptr_eq(&before, &after), "the slot was not rebuilt");
-    assert_eq!(before.item_tree().scope().len(), 12, "the old value stands");
+    assert_eq!(
+        before.item_tree().scope().len(),
+        2 + Prelude::standard().imports().len(),
+        "the old value stands"
+    );
     assert_eq!(
         after.item_tree().scope().len(),
-        11,
+        1 + Prelude::standard().imports().len(),
         "a function without an `in` is still a function"
     );
 }
@@ -739,7 +743,7 @@ fn with_std() -> (Driver, Vec<StdFile>) {
 
 /// The id of a module of the library in a driver that holds it.
 fn std_file(driver: &Driver, files: &[StdFile], name: &str) -> FileId {
-    let at = mlkc_stdlib::modules()
+    let at = mlkc_stdlib::modules(mlkc_stdlib::Platform::Native)
         .iter()
         .position(|module| module.name == name)
         .expect("a module the library has");
@@ -758,7 +762,7 @@ fn the_standard_library_is_the_project_the_compiler_names() {
         .project(&id)
         .expect("the library to be recorded");
 
-    for module in mlkc_stdlib::modules() {
+    for module in mlkc_stdlib::modules(mlkc_stdlib::Platform::Native) {
         let module = ModuleId(std_file(&driver, &files, module.name));
 
         assert_eq!(driver.project_graph().project_of(module), Some(&id));
@@ -773,7 +777,7 @@ fn the_standard_library_is_the_project_the_compiler_names() {
 fn the_standard_library_compiles_without_diagnostics() {
     let (mut driver, files) = with_std();
 
-    for module in mlkc_stdlib::modules() {
+    for module in mlkc_stdlib::modules(mlkc_stdlib::Platform::Native) {
         let file = std_file(&driver, &files, module.name);
         let diagnostics = driver
             .diagnostics(file)
@@ -2294,14 +2298,9 @@ fn the_link_plan_holds_every_module_in_an_order_and_the_entry_point() {
         .map(|module| plan.names[module].as_str())
         .collect();
 
-    // The library comes before the project, and a provider before the modules that import it.
-    assert_eq!(names, [
-        "std::core",
-        "std::prelude",
-        "std::runtime",
-        "the-project::math",
-        "the-project::main",
-    ]);
+    // The program is the project: no module of the library is reached by a call, and a
+    // provider comes before the modules that import it.
+    assert_eq!(names, ["the-project::math", "the-project::main"]);
 
     let (entry, name) = plan.entry.clone().expect("the entry point");
 
@@ -2332,14 +2331,9 @@ fn the_manifest_of_a_plan_names_the_files_and_the_entry() {
         .collect();
 
     // The manifest lists the modules in the order they are instantiated in, and every one of
-    // them under the file its canonical name stands for.
-    assert_eq!(files, [
-        "std/core.wasm",
-        "std/prelude.wasm",
-        "std/runtime.wasm",
-        "the-project/math.wasm",
-        "the-project/main.wasm",
-    ]);
+    // them under the file its canonical name stands for. A module of the library the program
+    // does not call is not a module of the build.
+    assert_eq!(files, ["the-project/math.wasm", "the-project/main.wasm",]);
 
     let main = manifest.modules.last().expect("the module of the entry");
 
@@ -2461,6 +2455,76 @@ fn custom_sections(plan: &LinkPlan) -> Vec<String> {
     }
 
     names
+}
+
+#[test]
+fn an_actual_without_an_expected_declaration_is_reported() {
+    let mut driver = std_project_of("//- /main.mlk\n#[actual]\npub fun number(): Int =\n    1\n");
+    let plan = driver.link(&project()).expect("the project to link");
+
+    assert!(
+        plan.diagnostics
+            .iter()
+            .any(|diagnostic| { diagnostic.category == Category::Link && diagnostic.code == "05" }),
+        "{:?}",
+        plan.diagnostics,
+    );
+}
+
+#[test]
+fn an_expected_declaration_without_an_actual_is_reported() {
+    let mut driver = std_project_of(
+        "//- /main.mlk\n#[expect]\npub fun number(): Int\n\npub fun one(): Int =\n    1\n",
+    );
+    let plan = driver.link(&project()).expect("the project to link");
+
+    assert!(
+        plan.diagnostics
+            .iter()
+            .any(|diagnostic| { diagnostic.category == Category::Link && diagnostic.code == "04" }),
+        "{:?}",
+        plan.diagnostics,
+    );
+}
+
+#[test]
+fn an_actual_with_the_signature_of_another_function_is_reported() {
+    let mut driver = std_project_of(
+        "\
+//- /expected.mlk
+#[expect]
+pub fun number(): Int
+
+//- /actual.mlk
+#[actual]
+pub fun number(): String =
+    \"one\"
+",
+    );
+    let plan = driver.link(&project()).expect("the project to link");
+
+    assert!(
+        plan.diagnostics
+            .iter()
+            .any(|diagnostic| { diagnostic.category == Category::Link && diagnostic.code == "08" }),
+        "{:?}",
+        plan.diagnostics,
+    );
+}
+
+#[test]
+fn an_expected_function_with_a_body_is_reported_by_the_lowering() {
+    let (mut driver, file) =
+        driver_with_std("main.mlk", "#[expect]\npub fun number(): Int =\n    1\n");
+    let diagnostics = driver.diagnostics(file).expect("the file to be diagnosed");
+
+    assert!(
+        diagnostics
+            .lowering()
+            .iter()
+            .any(|diagnostic| diagnostic.code == "54"),
+        "{diagnostics:?}",
+    );
 }
 
 #[test]

@@ -12,7 +12,7 @@
 //! [adr-0021]: ../../docs/adr/0021-translation-units.md
 
 use std::{
-    collections::{BTreeMap, BTreeSet},
+    collections::{BTreeMap, BTreeSet, VecDeque},
     sync::Arc,
 };
 
@@ -145,6 +145,8 @@ struct LinkInputs {
     entries: Vec<EntryCandidate>,
     /// The data types of the language, which say what the unit is.
     builtins: Builtins,
+    /// What pairing the expected and actual declarations of the program reported.
+    actuals: Arc<[Diagnostic]>,
     /// What debug information the assembled modules carry ([ADR-0025][adr-0025]).
     ///
     /// [adr-0025]: ../../docs/adr/0025-debug-information-formats.md
@@ -202,19 +204,56 @@ impl Driver {
             }
         }
 
-        let mut modules: BTreeMap<ModuleId, Arc<ModuleMir>> = BTreeMap::new();
-        let mut lirs: BTreeMap<ModuleId, Vec<Arc<LoweredFunction>>> = BTreeMap::new();
+        // The program is what a host can reach from the project it asked to link. Every module
+        // of that project is a root: a host may call a function of any of them, and the manifest
+        // names them all. A module of a dependency is part of the program only when a root, or a
+        // module a root reaches, imports a function of it: the bodies of the standard library a
+        // program does not call are not compiled, and an edit of one does not assemble the
+        // program again.
+        let mut by_name: BTreeMap<String, ModuleId> = BTreeMap::new();
 
         for it in &projects {
             let index = self.module_index(it)?;
 
             for (_, module) in index.iter() {
-                let mir = self.mir_module(module)?;
-                let bodies = self.module_lir(module)?;
-
-                modules.insert(module, mir);
-                lirs.insert(module, bodies);
+                if let Some(name) = self.module_name(module) {
+                    by_name.insert(name, module);
+                }
             }
+        }
+
+        let root = self.module_index(project)?;
+        let mut queue: VecDeque<ModuleId> = root.iter().map(|(_, module)| module).collect();
+        let mut reached: BTreeSet<ModuleId> = BTreeSet::new();
+        let mut modules: BTreeMap<ModuleId, Arc<ModuleMir>> = BTreeMap::new();
+
+        while let Some(module) = queue.pop_front() {
+            if !reached.insert(module) {
+                continue;
+            }
+
+            let mir = self.mir_module(module)?;
+
+            for import in &mir.imports {
+                // An extern is a host's, and not a module of the program.
+                if import.external {
+                    continue;
+                }
+
+                if let Some(provider) = by_name.get(&import.module)
+                    && !reached.contains(provider)
+                {
+                    queue.push_back(*provider);
+                }
+            }
+
+            modules.insert(module, mir);
+        }
+
+        let mut lirs: BTreeMap<ModuleId, Vec<Arc<LoweredFunction>>> = BTreeMap::new();
+
+        for module in modules.keys() {
+            lirs.insert(*module, self.module_lir(*module)?);
         }
 
         let builtins = self.builtins()?;
@@ -293,11 +332,19 @@ impl Driver {
 
         let started = self.ticking();
         let sources = self.sources_of(&modules);
+
+        // The pairing is a value of the program: a project with an expected declaration and no
+        // actual function is one the link reports, whatever the bodies of its modules are. The
+        // construction of MIR reads the value too, and a program whose modules carry no body
+        // would otherwise reach the link without one.
+        self.actuals()?;
+        let actuals = self.actuals_diagnostics();
         let inputs = LinkInputs {
             modules,
             lirs,
             entries,
             builtins,
+            actuals,
             debug: self.options.debug,
             sources,
         };
@@ -413,6 +460,7 @@ impl Driver {
 /// The plan of a program: its modules compiled, ordered, and read for an entry point.
 fn link_plan(inputs: &LinkInputs) -> LinkPlan {
     let mut diagnostics = Vec::new();
+    diagnostics.extend(inputs.actuals.iter().cloned());
     let mut modules = BTreeMap::new();
 
     for (id, mir) in &inputs.modules {

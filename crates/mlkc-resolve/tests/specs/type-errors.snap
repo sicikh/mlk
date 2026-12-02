@@ -9,64 +9,64 @@ expression: snapshot
 ```
 SCOPE
   one
-    value: fun one in module #3 (private)
+    value: fun one in module #7 (private)
   takes
-    value: fun takes in module #3 (private)
+    value: fun takes in module #7 (private)
   wrong-argument
-    value: fun wrong-argument in module #3 (private)
+    value: fun wrong-argument in module #7 (private)
   wrong-arity
-    value: fun wrong-arity in module #3 (private)
+    value: fun wrong-arity in module #7 (private)
   extra-argument
-    value: fun extra-argument in module #3 (private)
+    value: fun extra-argument in module #7 (private)
   not-callable
-    value: fun not-callable in module #3 (private)
+    value: fun not-callable in module #7 (private)
   applied
-    value: fun applied in module #3 (private)
+    value: fun applied in module #7 (private)
   NoEq
-    ty: data NoEq in module #3 (private)
+    ty: data NoEq in module #7 (private)
   no-equality
-    value: fun no-equality in module #3 (private)
+    value: fun no-equality in module #7 (private)
   condition-not-a-bool
-    value: fun condition-not-a-bool in module #3 (private)
+    value: fun condition-not-a-bool in module #7 (private)
   branch-of-another-type
-    value: fun branch-of-another-type in module #3 (private)
+    value: fun branch-of-another-type in module #7 (private)
   arm-of-another-type
-    value: fun arm-of-another-type in module #3 (private)
+    value: fun arm-of-another-type in module #7 (private)
   non_exhaustive
-    value: fun non_exhaustive in module #3 (private)
+    value: fun non_exhaustive in module #7 (private)
   match_arm_of_another_type
-    value: fun match_arm_of_another_type in module #3 (private)
+    value: fun match_arm_of_another_type in module #7 (private)
   Show
   IntBox
-    ty: data IntBox in module #3 (private)
+    ty: data IntBox in module #7 (private)
   Other
-    ty: data Other in module #3 (private)
+    ty: data Other in module #7 (private)
   Box
-    ty: data Box in module #3 (private)
+    ty: data Box in module #7 (private)
   show
-    value: fun show in module #3 (private)
+    value: fun show in module #7 (private)
   unknown-entry
-    value: fun unknown-entry in module #3 (private)
+    value: fun unknown-entry in module #7 (private)
   duplicate-entry
-    value: fun duplicate-entry in module #3 (private)
+    value: fun duplicate-entry in module #7 (private)
   unused-entry
-    value: fun unused-entry in module #3 (private)
+    value: fun unused-entry in module #7 (private)
   mismatched-entry
-    value: fun mismatched-entry in module #3 (private)
+    value: fun mismatched-entry in module #7 (private)
   ambiguous-entry
-    value: fun ambiguous-entry in module #3 (private)
+    value: fun ambiguous-entry in module #7 (private)
   Counter2
-    ty: data Counter2 in module #3 (private)
+    ty: data Counter2 in module #7 (private)
   need-int
-    value: fun need-int in module #3 (private)
+    value: fun need-int in module #7 (private)
   calls-wrong
-    value: fun calls-wrong in module #3 (private)
+    value: fun calls-wrong in module #7 (private)
   escapes-result
-    value: fun escapes-result in module #3 (private)
+    value: fun escapes-result in module #7 (private)
   escapes-closure-parameter
-    value: fun escapes-closure-parameter in module #3 (private)
+    value: fun escapes-closure-parameter in module #7 (private)
   escapes-closure-result
-    value: fun escapes-closure-result in module #3 (private)
+    value: fun escapes-closure-result in module #7 (private)
   Int
     ty: data Int in module #0 (private)
   Unit
@@ -75,12 +75,51 @@ SCOPE
     ty: data String in module #0 (private)
   Bool
     ty: data Bool in module #0 (private)
+  Eq
+  Ord
+  Ordering
+    ty: data Ordering in module #1 (private)
+  eq-int
+  eq-bool
+  eq-string
+  eq-unit
+  eq-ordering
+  ord-int
+  ord-bool
+  ord-unit
+  ord-ordering
   show-int
+  show-bool
   show-string
+  show-unit
+  show-ordering
+  Option
+    ty: data Option in module #2 (private)
+  Result
+    ty: data Result in module #2 (private)
+  List
+    ty: data List in module #2 (private)
+  option-eq
+  option-ord
+  option-show
+  result-eq
+  result-ord
+  result-show
+  list-eq
+  list-ord
+  list-show
+  string-append
+    value: fun string-append in module #0 (private)
+  int-to-string
+    value: fun int-to-string in module #3 (private)
+  platform-name
+    value: fun platform-name in module #4 (private)
+  is-browser
+    value: fun is-browser in module #4 (private)
   print-int
-    value: fun print-int in module #2 (private)
+    value: fun print-int in module #4 (private)
   print-bool
-    value: fun print-bool in module #2 (private)
+    value: fun print-bool in module #4 (private)
   print-string
-    value: fun print-string in module #2 (private)
+    value: fun print-string in module #4 (private)
 ```

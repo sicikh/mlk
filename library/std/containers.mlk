@@ -1,0 +1,27 @@
+// The container types every program reaches for: a value that may be absent, a result that may
+// be an error, and a list.
+//
+// The classes the data types take part in come from the deriving clause: the compiler writes
+// the structural copies of `Eq`, `Ord`, and `Show`, and a field is compared or shown through
+// the dictionary its type supplies.
+
+#[no-prelude]
+module project::containers
+
+use project::core::{Bool, String, string-append}
+use project::ops::{Eq, Ord, Ordering, Show}
+
+pub data Option[a] = None | Some(value: a)
+    deriving option-eq : Eq,
+             option-ord : Ord,
+             option-show : Show
+
+pub data Result[ok, err] = Ok(ok) | Err(err)
+    deriving result-eq : Eq,
+             result-ord : Ord,
+             result-show : Show
+
+pub data List[a] = Nil | Cons(head: a, tail: List[a])
+    deriving list-eq : Eq,
+             list-ord : Ord,
+             list-show : Show

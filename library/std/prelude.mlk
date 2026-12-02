@@ -1,6 +1,25 @@
+// The names every module of a project is given without writing them.
+//
+// The list is the face of the library: the types of the language, the classes and the
+// implementations over the common types, the containers, and the functions a program writes to
+// the world with. A name the list does not hold is reached with a `use` of the module that
+// declares it.
+
 #[no-prelude]
 module project::prelude
 
-pub use project::core::{Int, Unit, String, Bool}
-pub use project::core::{Show, show-int, show-string}
-pub use project::runtime::{print-int, print-bool, print-string}
+pub use project::core::{Int, Unit, String, Bool, string-append}
+
+pub use project::ops::{Eq, Ord, Ordering, Show}
+pub use project::ops::{eq-int, eq-bool, eq-string, eq-unit, eq-ordering}
+pub use project::ops::{ord-int, ord-bool, ord-unit, ord-ordering}
+pub use project::ops::{show-int, show-bool, show-string, show-unit, show-ordering}
+
+pub use project::containers::{Option, Result, List}
+pub use project::containers::{option-eq, option-ord, option-show}
+pub use project::containers::{result-eq, result-ord, result-show}
+pub use project::containers::{list-eq, list-ord, list-show}
+
+pub use project::string::int-to-string
+
+pub use project::runtime::{platform-name, is-browser, print-int, print-bool, print-string}

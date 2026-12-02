@@ -633,22 +633,12 @@ impl Derived<'_> {
     ///
     /// [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
     fn append_string(&self, builder: &mut BodyBuilder, left: ExprId, right: ExprId) -> ExprId {
-        let path = PathData {
-            root: PathRoot::Named(Name::new("std")),
-            root_args: Vec::new(),
-            segments: vec![
-                PathSegmentData {
-                    name: Name::new("core"),
-                    args: Vec::new(),
-                },
-                PathSegmentData {
-                    name: Name::new(STRING_APPEND),
-                    args: Vec::new(),
-                },
-            ],
-            anchor: PathAnchor::Unresolved,
-        };
-        let path = builder.intern_path(path);
+        // The name is read in the scope of the data's module, like a name a written body
+        // writes: the standard prelude brings it to a module of a project, and a module that
+        // refuses the prelude imports it. The compiler does not spell a path of the standard
+        // library, so a project that replaces it keeps its own concatenation.
+        let path = PathData::ident(Name::new(STRING_APPEND), PathAnchor::Unresolved);
+        let path = builder.intern_generated_path(path);
         let callee = builder.alloc_expr(Expr::Path(path));
 
         builder.alloc_expr(Expr::Call {
@@ -733,7 +723,7 @@ impl Derived<'_> {
             }],
             anchor: PathAnchor::Unresolved,
         };
-        let path = builder.intern_path(path);
+        let path = builder.intern_generated_path(path);
 
         builder.alloc_expr(Expr::Path(path))
     }
@@ -769,7 +759,7 @@ impl Derived<'_> {
             }],
             anchor: PathAnchor::Unresolved,
         };
-        let path = builder.intern_path(path);
+        let path = builder.intern_generated_path(path);
 
         builder.alloc_pat(Pat::Path(path))
     }
@@ -792,7 +782,7 @@ impl Derived<'_> {
             }],
             anchor: PathAnchor::Unresolved,
         };
-        let path = builder.intern_path(path);
+        let path = builder.intern_generated_path(path);
         let count = self.data.fields.len() + constructor.fields.len();
         let mut args = Vec::with_capacity(count);
         let mut exprs = Vec::with_capacity(count);

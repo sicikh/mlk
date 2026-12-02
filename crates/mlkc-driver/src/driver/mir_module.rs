@@ -58,14 +58,15 @@ impl Driver {
     /// is not a value a host assembles.
     pub fn mir_module(&mut self, module: ModuleId) -> Option<Arc<ModuleMir>> {
         let name = self.module_name(module)?;
-        let lowered = self.lower(module.0)?;
-        let builtins = self.builtins()?;
+        let inputs = self.check_inputs(module)?;
+        let lowered = Arc::clone(&inputs.lowered);
+        let builtins = inputs.builtins.clone();
         // The signatures cross the module boundary in their canonical form: a body is lowered
         // against the canonical surface, and an import has to name what the callee declared
         // ([ADR-0038]).
         //
         // [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
-        let canonical = self.canonical_surfaces(module, &BTreeMap::new())?;
+        let canonical = Arc::clone(&inputs.canonical);
         let types = Arc::clone(canonical.types(module)?);
         let mut functions = Vec::new();
         let mut bodies = Vec::new();
@@ -123,7 +124,7 @@ impl Driver {
                 BodyLoc::Const(_) => continue,
             };
 
-            let lifted = self.mir_ssa(owner)?;
+            let lifted = self.mir_ssa_with(owner, &inputs)?;
 
             for mir_body in lifted.iter() {
                 let Ty::Fn { params, ret } = &mir_body.ty else {

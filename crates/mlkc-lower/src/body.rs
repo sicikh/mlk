@@ -309,7 +309,22 @@ impl BodyLowering<'_> {
 
                 match local {
                     Some((_, anchor)) => anchor.clone(),
-                    None => self.tree.scope().anchor(name, Namespace::Module),
+                    None => {
+                        // A qualified path is a constructor path, or the path of a module: a
+                        // name the module declares as a type wins over an import of the same
+                        // name, which is the rule a written type already follows (`Ordering::Less`
+                        // is the module's own data type, not the prelude's). A module name falls
+                        // through to the namespace a path to a module is read in. A class is not
+                        // a type here: `Show::show` stays unresolved, and the check reads it as
+                        // a method of the class.
+                        let anchor = self.tree.scope().anchor(name, Namespace::Ty);
+
+                        if matches!(anchor, PathAnchor::Unresolved) {
+                            self.tree.scope().anchor(name, Namespace::Module)
+                        } else {
+                            anchor
+                        }
+                    },
                 }
             },
         };

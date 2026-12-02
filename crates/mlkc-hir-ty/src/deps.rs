@@ -9,7 +9,7 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use mlkc_hir_def::{Closure, ModuleId, ProjectGraph};
 
-use crate::{Builtins, CanonicalTypes, ModuleTypes};
+use crate::{Actuals, Builtins, CanonicalTypes, ModuleTypes};
 
 /// What checking a body reads of the rest of the project ([ADR-0009]).
 ///
@@ -32,6 +32,8 @@ pub struct CheckDeps {
     canonical: Option<Arc<CanonicalTypes>>,
     /// The data types of the language.
     builtins: Builtins,
+    /// The functions the project pairs with its expected declarations.
+    actuals: Arc<Actuals>,
 }
 
 impl CheckDeps {
@@ -43,6 +45,7 @@ impl CheckDeps {
             types: BTreeMap::new(),
             canonical: None,
             builtins,
+            actuals: Arc::new(Actuals::default()),
         }
     }
 
@@ -100,5 +103,16 @@ impl CheckDeps {
     /// The data types of the language.
     pub fn builtins(&self) -> &Builtins {
         &self.builtins
+    }
+
+    /// With the functions the project pairs with its expected declarations.
+    pub fn with_actuals(mut self, actuals: Arc<Actuals>) -> Self {
+        self.actuals = actuals;
+        self
+    }
+
+    /// The functions the project pairs with its expected declarations.
+    pub fn actuals(&self) -> &Actuals {
+        &self.actuals
     }
 }

@@ -117,16 +117,31 @@ impl Driver {
         true
     }
 
-    /// Records the standard library of the language: pushes its sources, and records the
-    /// project they are.
+    /// Records the standard library of the language for a native program: pushes its sources,
+    /// and records the project they are.
+    ///
+    /// This is [`Driver::use_std_for`] with [`mlkc_stdlib::Platform::Native`].
+    ///
+    /// # Panics
+    ///
+    /// Panics if a file of the library has no id after it was pushed, which cannot happen
+    /// because pushing a file interns its path.
+    pub fn use_std(&mut self) -> Vec<StdFile> {
+        self.use_std_for(mlkc_stdlib::Platform::Native)
+    }
+
+    /// Records the standard library of the language for `platform`: pushes its sources, and
+    /// records the project they are.
     ///
     /// The library is part of the compiler ([`mlkc_stdlib`]) and not of a host, so nothing here
     /// is a host's to say: where the modules land, which project they are, and the imports the
-    /// library gives its own modules are all decided by the compiler.
+    /// library gives its own modules are all decided by the compiler. A host says *when* the
+    /// library goes in and *which platform* the program it compiles runs on; the modules of the
+    /// platform are the ones the compiler takes for it.
     ///
-    /// A host says *when* the library goes in, and a driver whose host never calls this holds no
-    /// library: the tests of this crate want that, and so does a host that compiles against
-    /// another library, which records its own ([`Driver::set_project`]).
+    /// A driver whose host never calls this holds no library: the tests of this crate want that,
+    /// and so does a host that compiles against another library, which records its own
+    /// ([`Driver::set_project`]).
     ///
     /// Returns the files the library is made of, in the order of [`mlkc_stdlib::modules`]:
     /// the path each was recorded at, and its source, which is what a host shows. The library is
@@ -136,12 +151,12 @@ impl Driver {
     ///
     /// Panics if a file of the library has no id after it was pushed, which cannot happen
     /// because pushing a file interns its path.
-    pub fn use_std(&mut self) -> Vec<StdFile> {
-        let files: Vec<StdFile> = mlkc_stdlib::modules()
-            .iter()
+    pub fn use_std_for(&mut self, platform: mlkc_stdlib::Platform) -> Vec<StdFile> {
+        let files: Vec<StdFile> = mlkc_stdlib::modules(platform)
+            .into_iter()
             .map(|module| {
                 StdFile {
-                    path: mlkc_stdlib::path(module),
+                    path: mlkc_stdlib::path(&module),
                     text: module.source,
                 }
             })

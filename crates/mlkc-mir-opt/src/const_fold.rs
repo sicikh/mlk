@@ -133,8 +133,8 @@ pub(crate) fn fold(op: PrimOp, args: &[Operand]) -> Option<Const> {
         PrimOp::BoolNot => Const::Bool(!boolean(0)?),
         // A reference constant is not a value of the language the fold may name: the only
         // reference constants are strings, and their identity is not a constant of the source.
-        PrimOp::RefEq | PrimOp::StringEq | PrimOp::StringAppend => return None,
-        PrimOp::IntToString | PrimOp::StringQuoted => return None,
+        PrimOp::RefEq | PrimOp::StringEq | PrimOp::StringNe | PrimOp::StringAppend => return None,
+        PrimOp::StringQuoted => return None,
     })
 }
 

@@ -9,39 +9,39 @@ expression: snapshot
 ```
 SCOPE
   Count
-    ty: type Count in module #3 (private)
+    ty: type Count in module #7 (private)
   Endo
-    ty: type Endo in module #3 (private)
+    ty: type Endo in module #7 (private)
   Identity
-    ty: type Identity in module #3 (private)
+    ty: type Identity in module #7 (private)
   IntPair
-    ty: type IntPair in module #3 (private)
+    ty: type IntPair in module #7 (private)
   Pair
-    ty: data Pair in module #3 (private)
+    ty: data Pair in module #7 (private)
   PairOf
-    ty: type PairOf in module #3 (private)
+    ty: type PairOf in module #7 (private)
   Reader
-    ty: type Reader in module #3 (private)
+    ty: type Reader in module #7 (private)
   Swapped
-    ty: type Swapped in module #3 (private)
+    ty: type Swapped in module #7 (private)
   Wrap
-    ty: data Wrap in module #4 (public)
+    ty: data Wrap in module #8 (public)
   double
-    value: fun double in module #4 (public)
+    value: fun double in module #8 (public)
   apply
-    value: fun apply in module #4 (public)
+    value: fun apply in module #8 (public)
   sum
-    value: fun sum in module #4 (public)
+    value: fun sum in module #8 (public)
   same
-    value: fun same in module #4 (public)
+    value: fun same in module #8 (public)
   flip
-    value: fun flip in module #4 (public)
+    value: fun flip in module #8 (public)
   unbox
-    value: fun unbox in module #4 (public)
+    value: fun unbox in module #8 (public)
   call
-    value: fun call in module #4 (public)
+    value: fun call in module #8 (public)
   main
-    value: fun main in module #4 (public)
+    value: fun main in module #8 (public)
   Int
     ty: data Int in module #0 (private)
   Unit
@@ -50,15 +50,54 @@ SCOPE
     ty: data String in module #0 (private)
   Bool
     ty: data Bool in module #0 (private)
+  Eq
+  Ord
+  Ordering
+    ty: data Ordering in module #1 (private)
   Show
+  eq-int
+  eq-bool
+  eq-string
+  eq-unit
+  eq-ordering
+  ord-int
+  ord-bool
+  ord-unit
+  ord-ordering
   show-int
+  show-bool
   show-string
+  show-unit
+  show-ordering
+  Option
+    ty: data Option in module #2 (private)
+  Result
+    ty: data Result in module #2 (private)
+  List
+    ty: data List in module #2 (private)
+  option-eq
+  option-ord
+  option-show
+  result-eq
+  result-ord
+  result-show
+  list-eq
+  list-ord
+  list-show
+  string-append
+    value: fun string-append in module #0 (private)
+  int-to-string
+    value: fun int-to-string in module #3 (private)
+  platform-name
+    value: fun platform-name in module #4 (private)
+  is-browser
+    value: fun is-browser in module #4 (private)
   print-int
-    value: fun print-int in module #2 (private)
+    value: fun print-int in module #4 (private)
   print-bool
-    value: fun print-bool in module #2 (private)
+    value: fun print-bool in module #4 (private)
   print-string
-    value: fun print-string in module #2 (private)
+    value: fun print-string in module #4 (private)
 ```
 
 ## `project::types`
@@ -68,21 +107,21 @@ SCOPE
 ```
 SCOPE
   Pair
-    ty: data Pair in module #3 (public)
+    ty: data Pair in module #7 (public)
   Count
-    ty: type Count in module #3 (public)
+    ty: type Count in module #7 (public)
   PairOf
-    ty: type PairOf in module #3 (public)
+    ty: type PairOf in module #7 (public)
   IntPair
-    ty: type IntPair in module #3 (public)
+    ty: type IntPair in module #7 (public)
   Swapped
-    ty: type Swapped in module #3 (public)
+    ty: type Swapped in module #7 (public)
   Endo
-    ty: type Endo in module #3 (public)
+    ty: type Endo in module #7 (public)
   Reader
-    ty: type Reader in module #3 (public)
+    ty: type Reader in module #7 (public)
   Identity
-    ty: type Identity in module #3 (public)
+    ty: type Identity in module #7 (public)
   Int
     ty: data Int in module #0 (private)
   Unit
@@ -91,13 +130,52 @@ SCOPE
     ty: data String in module #0 (private)
   Bool
     ty: data Bool in module #0 (private)
+  Eq
+  Ord
+  Ordering
+    ty: data Ordering in module #1 (private)
   Show
+  eq-int
+  eq-bool
+  eq-string
+  eq-unit
+  eq-ordering
+  ord-int
+  ord-bool
+  ord-unit
+  ord-ordering
   show-int
+  show-bool
   show-string
+  show-unit
+  show-ordering
+  Option
+    ty: data Option in module #2 (private)
+  Result
+    ty: data Result in module #2 (private)
+  List
+    ty: data List in module #2 (private)
+  option-eq
+  option-ord
+  option-show
+  result-eq
+  result-ord
+  result-show
+  list-eq
+  list-ord
+  list-show
+  string-append
+    value: fun string-append in module #0 (private)
+  int-to-string
+    value: fun int-to-string in module #3 (private)
+  platform-name
+    value: fun platform-name in module #4 (private)
+  is-browser
+    value: fun is-browser in module #4 (private)
   print-int
-    value: fun print-int in module #2 (private)
+    value: fun print-int in module #4 (private)
   print-bool
-    value: fun print-bool in module #2 (private)
+    value: fun print-bool in module #4 (private)
   print-string
-    value: fun print-string in module #2 (private)
+    value: fun print-string in module #4 (private)
 ```

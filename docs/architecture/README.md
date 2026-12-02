@@ -62,7 +62,8 @@ so they are also the names to look for when something is slow.
 | `def_map`                | `ModuleScope` and `ProjectDefMap`                                                                                   | [`mlkc-hir-def`](../../crates/mlkc-hir-def), folded by the driver                        |
 | `signatures`             | the declared signatures of a module                                                                                 | [`mlkc-typeck`](../../crates/mlkc-typeck), held by the driver                            |
 | `canonical_types`        | the normal form of every type of the project                                                                        | [`mlkc-hir-ty`](../../crates/mlkc-hir-ty), held by the driver                            |
-| `coherence`              | the conformance and coherence of the class and impl tables of the project                                           | [`mlkc-typeck`](../../crates/mlkc-typeck), held by the driver                            |
+| `coherence`              | the conformance and coherence of the class and impl tables of the project                                           | [`mlkc-typeck`](../../crates/mlkc-typeck)                                                |
+| `actuals`                | the actual function of every expected declaration of the projects of the graph                                      | [`mlkc-driver`](../../crates/mlkc-driver), [`mlkc-hir-ty`](../../crates/mlkc-hir-ty)     |
 | `type_diagnostics`       | type diagnostics, rendered for a host                                                                               | [`mlkc-driver`](../../crates/mlkc-driver)                                                |
 | `parse_diagnostics`      | parse diagnostics, rendered for a host                                                                              | [`mlkc-driver`](../../crates/mlkc-driver)                                                |
 | `check`                  | `CheckedBody`: the types of one body                                                                                | [`mlkc-typeck`](../../crates/mlkc-typeck) into [`mlkc-hir-ty`](../../crates/mlkc-hir-ty) |
@@ -213,9 +214,18 @@ so they are also the names to look for when something is slow.
 
 ### The standard library
 
-- The sources are `library/std/*.mlk`;
-  they are embedded by `crates/mlkc-stdlib/` and handed to the driver by its `use_std`;
-  a host asks for it (`useStd()` in `mlkc-wasm`).
+- The sources are `library/std/*.mlk`, and a platform module stands in a directory of the
+  module it belongs to (`library/std/runtime/native.mlk`).
+- They are embedded by `crates/mlkc-stdlib/`, which says which modules are common and which
+  belong to a platform; a host asks for the library of its platform (`Driver::use_std_for`,
+  `useStd()` in `mlkc-wasm`, which asks for the browser library).
+- A common function declared `#[expect]` is implemented by an `#[actual]` function of the
+  selected platform; the driver pairs the two and the construction of MIR lowers a call of
+  the expected declaration to the actual function
+  ([ADR-0043](../adr/0043-expected-and-actual-declarations.md)).
+- The builtin declarations are the four data types of the language and the two string
+  operations the library cannot express
+  ([ADR-0044](../adr/0044-builtins-are-irreducible.md)).
 - [ADR-0011](../adr/0011-module-prelude.md) and [ADR-0015](../adr/0015-standard-library.md).
 
 ### A host or the editor

@@ -7,7 +7,7 @@ expression: snapshot
 ### Item Tree
 
 ```
-MODULE #6 project::functors
+MODULE #10 project::functors
 
 ITEM TREE
   class Functor  @2.0
@@ -88,14 +88,107 @@ ITEM TREE
   use Bool  prelude
     path: std::prelude::Bool
     visibility: private
+  use Eq  prelude
+    path: std::prelude::Eq
+    visibility: private
+  use Ord  prelude
+    path: std::prelude::Ord
+    visibility: private
+  use Ordering  prelude
+    path: std::prelude::Ordering
+    visibility: private
   use Show  prelude
     path: std::prelude::Show
+    visibility: private
+  use eq-int  prelude
+    path: std::prelude::eq-int
+    visibility: private
+  use eq-bool  prelude
+    path: std::prelude::eq-bool
+    visibility: private
+  use eq-string  prelude
+    path: std::prelude::eq-string
+    visibility: private
+  use eq-unit  prelude
+    path: std::prelude::eq-unit
+    visibility: private
+  use eq-ordering  prelude
+    path: std::prelude::eq-ordering
+    visibility: private
+  use ord-int  prelude
+    path: std::prelude::ord-int
+    visibility: private
+  use ord-bool  prelude
+    path: std::prelude::ord-bool
+    visibility: private
+  use ord-unit  prelude
+    path: std::prelude::ord-unit
+    visibility: private
+  use ord-ordering  prelude
+    path: std::prelude::ord-ordering
     visibility: private
   use show-int  prelude
     path: std::prelude::show-int
     visibility: private
+  use show-bool  prelude
+    path: std::prelude::show-bool
+    visibility: private
   use show-string  prelude
     path: std::prelude::show-string
+    visibility: private
+  use show-unit  prelude
+    path: std::prelude::show-unit
+    visibility: private
+  use show-ordering  prelude
+    path: std::prelude::show-ordering
+    visibility: private
+  use Option  prelude
+    path: std::prelude::Option
+    visibility: private
+  use Result  prelude
+    path: std::prelude::Result
+    visibility: private
+  use List  prelude
+    path: std::prelude::List
+    visibility: private
+  use option-eq  prelude
+    path: std::prelude::option-eq
+    visibility: private
+  use option-ord  prelude
+    path: std::prelude::option-ord
+    visibility: private
+  use option-show  prelude
+    path: std::prelude::option-show
+    visibility: private
+  use result-eq  prelude
+    path: std::prelude::result-eq
+    visibility: private
+  use result-ord  prelude
+    path: std::prelude::result-ord
+    visibility: private
+  use result-show  prelude
+    path: std::prelude::result-show
+    visibility: private
+  use list-eq  prelude
+    path: std::prelude::list-eq
+    visibility: private
+  use list-ord  prelude
+    path: std::prelude::list-ord
+    visibility: private
+  use list-show  prelude
+    path: std::prelude::list-show
+    visibility: private
+  use string-append  prelude
+    path: std::prelude::string-append
+    visibility: private
+  use int-to-string  prelude
+    path: std::prelude::int-to-string
+    visibility: private
+  use platform-name  prelude
+    path: std::prelude::platform-name
+    visibility: private
+  use is-browser  prelude
+    path: std::prelude::is-browser
     visibility: private
   use print-int  prelude
     path: std::prelude::print-int
@@ -113,7 +206,7 @@ ITEM TREE
 `member impl functor-result-ok::fmap`
 
 ```
-BODY member impl functor-result-ok::fmap in module #6
+BODY member impl functor-result-ok::fmap in module #10
 
 root expr#9
 params
@@ -139,17 +232,17 @@ pats
   pat#5  constructor path#4 (pat#4)
 paths
   path#0  values -> binding pat#0
-  path#1  Result::Ok -> unresolved
+  path#1  Result::Ok -> data Result
   path#2  f -> binding pat#1
   path#3  ok -> binding pat#2
-  path#4  Result::Err -> unresolved
+  path#4  Result::Err -> data Result
   path#5  err -> binding pat#4
 ```
 
 `member impl functor-result-err::fmap`
 
 ```
-BODY member impl functor-result-err::fmap in module #6
+BODY member impl functor-result-err::fmap in module #10
 
 root expr#9
 params
@@ -175,9 +268,9 @@ pats
   pat#5  constructor path#3 (pat#4)
 paths
   path#0  values -> binding pat#0
-  path#1  Result::Ok -> unresolved
+  path#1  Result::Ok -> data Result
   path#2  ok -> binding pat#2
-  path#3  Result::Err -> unresolved
+  path#3  Result::Err -> data Result
   path#4  f -> binding pat#1
   path#5  err -> binding pat#4
 ```
@@ -185,7 +278,7 @@ paths
 `fun fmap-over`
 
 ```
-BODY fun fmap-over in module #6
+BODY fun fmap-over in module #10
 
 root expr#3
 params
@@ -208,7 +301,7 @@ paths
 `fun fmap-ambiguous`
 
 ```
-BODY fun fmap-ambiguous in module #6
+BODY fun fmap-ambiguous in module #10
 
 root expr#4
 params
@@ -231,7 +324,7 @@ paths
 `fun fmap-mismatch`
 
 ```
-BODY fun fmap-mismatch in module #6
+BODY fun fmap-mismatch in module #10
 
 root expr#4
 params
@@ -253,7 +346,7 @@ paths
 `fun fold-over`
 
 ```
-BODY fun fold-over in module #6
+BODY fun fold-over in module #10
 
 root expr#3
 params
@@ -276,7 +369,7 @@ paths
 `fun fold-unsatisfied`
 
 ```
-BODY fun fold-unsatisfied in module #6
+BODY fun fold-unsatisfied in module #10
 
 root expr#4
 params
@@ -301,7 +394,7 @@ paths
 ### Item Tree
 
 ```
-MODULE #9 project::instantiation
+MODULE #13 project::instantiation
 
 ITEM TREE
   use Functor  @2.0.2
@@ -333,14 +426,107 @@ ITEM TREE
   use Bool  prelude
     path: std::prelude::Bool
     visibility: private
+  use Eq  prelude
+    path: std::prelude::Eq
+    visibility: private
+  use Ord  prelude
+    path: std::prelude::Ord
+    visibility: private
+  use Ordering  prelude
+    path: std::prelude::Ordering
+    visibility: private
   use Show  prelude
     path: std::prelude::Show
+    visibility: private
+  use eq-int  prelude
+    path: std::prelude::eq-int
+    visibility: private
+  use eq-bool  prelude
+    path: std::prelude::eq-bool
+    visibility: private
+  use eq-string  prelude
+    path: std::prelude::eq-string
+    visibility: private
+  use eq-unit  prelude
+    path: std::prelude::eq-unit
+    visibility: private
+  use eq-ordering  prelude
+    path: std::prelude::eq-ordering
+    visibility: private
+  use ord-int  prelude
+    path: std::prelude::ord-int
+    visibility: private
+  use ord-bool  prelude
+    path: std::prelude::ord-bool
+    visibility: private
+  use ord-unit  prelude
+    path: std::prelude::ord-unit
+    visibility: private
+  use ord-ordering  prelude
+    path: std::prelude::ord-ordering
     visibility: private
   use show-int  prelude
     path: std::prelude::show-int
     visibility: private
+  use show-bool  prelude
+    path: std::prelude::show-bool
+    visibility: private
   use show-string  prelude
     path: std::prelude::show-string
+    visibility: private
+  use show-unit  prelude
+    path: std::prelude::show-unit
+    visibility: private
+  use show-ordering  prelude
+    path: std::prelude::show-ordering
+    visibility: private
+  use Option  prelude
+    path: std::prelude::Option
+    visibility: private
+  use Result#1  prelude
+    path: std::prelude::Result
+    visibility: private
+  use List  prelude
+    path: std::prelude::List
+    visibility: private
+  use option-eq  prelude
+    path: std::prelude::option-eq
+    visibility: private
+  use option-ord  prelude
+    path: std::prelude::option-ord
+    visibility: private
+  use option-show  prelude
+    path: std::prelude::option-show
+    visibility: private
+  use result-eq  prelude
+    path: std::prelude::result-eq
+    visibility: private
+  use result-ord  prelude
+    path: std::prelude::result-ord
+    visibility: private
+  use result-show  prelude
+    path: std::prelude::result-show
+    visibility: private
+  use list-eq  prelude
+    path: std::prelude::list-eq
+    visibility: private
+  use list-ord  prelude
+    path: std::prelude::list-ord
+    visibility: private
+  use list-show  prelude
+    path: std::prelude::list-show
+    visibility: private
+  use string-append  prelude
+    path: std::prelude::string-append
+    visibility: private
+  use int-to-string  prelude
+    path: std::prelude::int-to-string
+    visibility: private
+  use platform-name  prelude
+    path: std::prelude::platform-name
+    visibility: private
+  use is-browser  prelude
+    path: std::prelude::is-browser
     visibility: private
   use print-int  prelude
     path: std::prelude::print-int
@@ -358,7 +544,7 @@ ITEM TREE
 `fun fmap-surplus`
 
 ```
-BODY fun fmap-surplus in module #9
+BODY fun fmap-surplus in module #13
 
 root expr#6
 params
@@ -383,7 +569,7 @@ paths
 `fun fmap-wrong-kind`
 
 ```
-BODY fun fmap-wrong-kind in module #9
+BODY fun fmap-wrong-kind in module #13
 
 root expr#6
 params
@@ -410,7 +596,7 @@ paths
 ### Item Tree
 
 ```
-MODULE #3 project::main
+MODULE #7 project::main
 
 ITEM TREE
   class Show  @2.0
@@ -483,14 +669,107 @@ ITEM TREE
   use Bool  prelude
     path: std::prelude::Bool
     visibility: private
+  use Eq  prelude
+    path: std::prelude::Eq
+    visibility: private
+  use Ord  prelude
+    path: std::prelude::Ord
+    visibility: private
+  use Ordering  prelude
+    path: std::prelude::Ordering
+    visibility: private
   use Show  prelude
     path: std::prelude::Show
+    visibility: private
+  use eq-int  prelude
+    path: std::prelude::eq-int
+    visibility: private
+  use eq-bool  prelude
+    path: std::prelude::eq-bool
+    visibility: private
+  use eq-string  prelude
+    path: std::prelude::eq-string
+    visibility: private
+  use eq-unit  prelude
+    path: std::prelude::eq-unit
+    visibility: private
+  use eq-ordering  prelude
+    path: std::prelude::eq-ordering
+    visibility: private
+  use ord-int  prelude
+    path: std::prelude::ord-int
+    visibility: private
+  use ord-bool  prelude
+    path: std::prelude::ord-bool
+    visibility: private
+  use ord-unit  prelude
+    path: std::prelude::ord-unit
+    visibility: private
+  use ord-ordering  prelude
+    path: std::prelude::ord-ordering
     visibility: private
   use show-int  prelude
     path: std::prelude::show-int
     visibility: private
+  use show-bool  prelude
+    path: std::prelude::show-bool
+    visibility: private
   use show-string  prelude
     path: std::prelude::show-string
+    visibility: private
+  use show-unit  prelude
+    path: std::prelude::show-unit
+    visibility: private
+  use show-ordering  prelude
+    path: std::prelude::show-ordering
+    visibility: private
+  use Option  prelude
+    path: std::prelude::Option
+    visibility: private
+  use Result  prelude
+    path: std::prelude::Result
+    visibility: private
+  use List  prelude
+    path: std::prelude::List
+    visibility: private
+  use option-eq  prelude
+    path: std::prelude::option-eq
+    visibility: private
+  use option-ord  prelude
+    path: std::prelude::option-ord
+    visibility: private
+  use option-show  prelude
+    path: std::prelude::option-show
+    visibility: private
+  use result-eq  prelude
+    path: std::prelude::result-eq
+    visibility: private
+  use result-ord  prelude
+    path: std::prelude::result-ord
+    visibility: private
+  use result-show  prelude
+    path: std::prelude::result-show
+    visibility: private
+  use list-eq  prelude
+    path: std::prelude::list-eq
+    visibility: private
+  use list-ord  prelude
+    path: std::prelude::list-ord
+    visibility: private
+  use list-show  prelude
+    path: std::prelude::list-show
+    visibility: private
+  use string-append  prelude
+    path: std::prelude::string-append
+    visibility: private
+  use int-to-string  prelude
+    path: std::prelude::int-to-string
+    visibility: private
+  use platform-name  prelude
+    path: std::prelude::platform-name
+    visibility: private
+  use is-browser  prelude
+    path: std::prelude::is-browser
     visibility: private
   use print-int  prelude
     path: std::prelude::print-int
@@ -508,7 +787,7 @@ ITEM TREE
 `member impl show-person::show`
 
 ```
-BODY member impl show-person::show in module #3
+BODY member impl show-person::show in module #7
 
 root expr#0
 params
@@ -522,7 +801,7 @@ pats
 `member impl show-list::show`
 
 ```
-BODY member impl show-list::show in module #3
+BODY member impl show-list::show in module #7
 
 root expr#0
 params
@@ -536,7 +815,7 @@ pats
 `member impl show-secret::show`
 
 ```
-BODY member impl show-secret::show in module #3
+BODY member impl show-secret::show in module #7
 
 root expr#0
 params
@@ -550,7 +829,7 @@ pats
 `fun unsealed-local`
 
 ```
-BODY fun unsealed-local in module #3
+BODY fun unsealed-local in module #7
 
 root expr#1
 params
@@ -567,7 +846,7 @@ pats
 ### Item Tree
 
 ```
-MODULE #5 project::rogue
+MODULE #9 project::rogue
 
 ITEM TREE
   use Show  @2.0.2
@@ -594,14 +873,107 @@ ITEM TREE
   use Bool  prelude
     path: std::prelude::Bool
     visibility: private
+  use Eq  prelude
+    path: std::prelude::Eq
+    visibility: private
+  use Ord  prelude
+    path: std::prelude::Ord
+    visibility: private
+  use Ordering  prelude
+    path: std::prelude::Ordering
+    visibility: private
   use Show#1  prelude
     path: std::prelude::Show
+    visibility: private
+  use eq-int  prelude
+    path: std::prelude::eq-int
+    visibility: private
+  use eq-bool  prelude
+    path: std::prelude::eq-bool
+    visibility: private
+  use eq-string  prelude
+    path: std::prelude::eq-string
+    visibility: private
+  use eq-unit  prelude
+    path: std::prelude::eq-unit
+    visibility: private
+  use eq-ordering  prelude
+    path: std::prelude::eq-ordering
+    visibility: private
+  use ord-int  prelude
+    path: std::prelude::ord-int
+    visibility: private
+  use ord-bool  prelude
+    path: std::prelude::ord-bool
+    visibility: private
+  use ord-unit  prelude
+    path: std::prelude::ord-unit
+    visibility: private
+  use ord-ordering  prelude
+    path: std::prelude::ord-ordering
     visibility: private
   use show-int  prelude
     path: std::prelude::show-int
     visibility: private
+  use show-bool  prelude
+    path: std::prelude::show-bool
+    visibility: private
   use show-string  prelude
     path: std::prelude::show-string
+    visibility: private
+  use show-unit  prelude
+    path: std::prelude::show-unit
+    visibility: private
+  use show-ordering  prelude
+    path: std::prelude::show-ordering
+    visibility: private
+  use Option  prelude
+    path: std::prelude::Option
+    visibility: private
+  use Result  prelude
+    path: std::prelude::Result
+    visibility: private
+  use List  prelude
+    path: std::prelude::List
+    visibility: private
+  use option-eq  prelude
+    path: std::prelude::option-eq
+    visibility: private
+  use option-ord  prelude
+    path: std::prelude::option-ord
+    visibility: private
+  use option-show  prelude
+    path: std::prelude::option-show
+    visibility: private
+  use result-eq  prelude
+    path: std::prelude::result-eq
+    visibility: private
+  use result-ord  prelude
+    path: std::prelude::result-ord
+    visibility: private
+  use result-show  prelude
+    path: std::prelude::result-show
+    visibility: private
+  use list-eq  prelude
+    path: std::prelude::list-eq
+    visibility: private
+  use list-ord  prelude
+    path: std::prelude::list-ord
+    visibility: private
+  use list-show  prelude
+    path: std::prelude::list-show
+    visibility: private
+  use string-append  prelude
+    path: std::prelude::string-append
+    visibility: private
+  use int-to-string  prelude
+    path: std::prelude::int-to-string
+    visibility: private
+  use platform-name  prelude
+    path: std::prelude::platform-name
+    visibility: private
+  use is-browser  prelude
+    path: std::prelude::is-browser
     visibility: private
   use print-int  prelude
     path: std::prelude::print-int
@@ -619,7 +991,7 @@ ITEM TREE
 `member impl show-shape-rogue::show`
 
 ```
-BODY member impl show-shape-rogue::show in module #5
+BODY member impl show-shape-rogue::show in module #9
 
 root expr#0
 params
@@ -635,7 +1007,7 @@ pats
 ### Item Tree
 
 ```
-MODULE #4 project::shapes
+MODULE #8 project::shapes
 
 ITEM TREE
   use Show  @2.0.2
@@ -663,14 +1035,107 @@ ITEM TREE
   use Bool  prelude
     path: std::prelude::Bool
     visibility: private
+  use Eq  prelude
+    path: std::prelude::Eq
+    visibility: private
+  use Ord  prelude
+    path: std::prelude::Ord
+    visibility: private
+  use Ordering  prelude
+    path: std::prelude::Ordering
+    visibility: private
   use Show#1  prelude
     path: std::prelude::Show
+    visibility: private
+  use eq-int  prelude
+    path: std::prelude::eq-int
+    visibility: private
+  use eq-bool  prelude
+    path: std::prelude::eq-bool
+    visibility: private
+  use eq-string  prelude
+    path: std::prelude::eq-string
+    visibility: private
+  use eq-unit  prelude
+    path: std::prelude::eq-unit
+    visibility: private
+  use eq-ordering  prelude
+    path: std::prelude::eq-ordering
+    visibility: private
+  use ord-int  prelude
+    path: std::prelude::ord-int
+    visibility: private
+  use ord-bool  prelude
+    path: std::prelude::ord-bool
+    visibility: private
+  use ord-unit  prelude
+    path: std::prelude::ord-unit
+    visibility: private
+  use ord-ordering  prelude
+    path: std::prelude::ord-ordering
     visibility: private
   use show-int  prelude
     path: std::prelude::show-int
     visibility: private
+  use show-bool  prelude
+    path: std::prelude::show-bool
+    visibility: private
   use show-string  prelude
     path: std::prelude::show-string
+    visibility: private
+  use show-unit  prelude
+    path: std::prelude::show-unit
+    visibility: private
+  use show-ordering  prelude
+    path: std::prelude::show-ordering
+    visibility: private
+  use Option  prelude
+    path: std::prelude::Option
+    visibility: private
+  use Result  prelude
+    path: std::prelude::Result
+    visibility: private
+  use List  prelude
+    path: std::prelude::List
+    visibility: private
+  use option-eq  prelude
+    path: std::prelude::option-eq
+    visibility: private
+  use option-ord  prelude
+    path: std::prelude::option-ord
+    visibility: private
+  use option-show  prelude
+    path: std::prelude::option-show
+    visibility: private
+  use result-eq  prelude
+    path: std::prelude::result-eq
+    visibility: private
+  use result-ord  prelude
+    path: std::prelude::result-ord
+    visibility: private
+  use result-show  prelude
+    path: std::prelude::result-show
+    visibility: private
+  use list-eq  prelude
+    path: std::prelude::list-eq
+    visibility: private
+  use list-ord  prelude
+    path: std::prelude::list-ord
+    visibility: private
+  use list-show  prelude
+    path: std::prelude::list-show
+    visibility: private
+  use string-append  prelude
+    path: std::prelude::string-append
+    visibility: private
+  use int-to-string  prelude
+    path: std::prelude::int-to-string
+    visibility: private
+  use platform-name  prelude
+    path: std::prelude::platform-name
+    visibility: private
+  use is-browser  prelude
+    path: std::prelude::is-browser
     visibility: private
   use print-int  prelude
     path: std::prelude::print-int
@@ -688,7 +1153,7 @@ ITEM TREE
 `member impl show-shape::show`
 
 ```
-BODY member impl show-shape::show in module #4
+BODY member impl show-shape::show in module #8
 
 root expr#0
 params
@@ -704,7 +1169,7 @@ pats
 ### Item Tree
 
 ```
-MODULE #7 project::strict
+MODULE #11 project::strict
 
 ITEM TREE
   class Container  @2.0
@@ -753,14 +1218,107 @@ ITEM TREE
   use Bool  prelude
     path: std::prelude::Bool
     visibility: private
+  use Eq  prelude
+    path: std::prelude::Eq
+    visibility: private
+  use Ord  prelude
+    path: std::prelude::Ord
+    visibility: private
+  use Ordering  prelude
+    path: std::prelude::Ordering
+    visibility: private
   use Show  prelude
     path: std::prelude::Show
+    visibility: private
+  use eq-int  prelude
+    path: std::prelude::eq-int
+    visibility: private
+  use eq-bool  prelude
+    path: std::prelude::eq-bool
+    visibility: private
+  use eq-string  prelude
+    path: std::prelude::eq-string
+    visibility: private
+  use eq-unit  prelude
+    path: std::prelude::eq-unit
+    visibility: private
+  use eq-ordering  prelude
+    path: std::prelude::eq-ordering
+    visibility: private
+  use ord-int  prelude
+    path: std::prelude::ord-int
+    visibility: private
+  use ord-bool  prelude
+    path: std::prelude::ord-bool
+    visibility: private
+  use ord-unit  prelude
+    path: std::prelude::ord-unit
+    visibility: private
+  use ord-ordering  prelude
+    path: std::prelude::ord-ordering
     visibility: private
   use show-int  prelude
     path: std::prelude::show-int
     visibility: private
+  use show-bool  prelude
+    path: std::prelude::show-bool
+    visibility: private
   use show-string  prelude
     path: std::prelude::show-string
+    visibility: private
+  use show-unit  prelude
+    path: std::prelude::show-unit
+    visibility: private
+  use show-ordering  prelude
+    path: std::prelude::show-ordering
+    visibility: private
+  use Option  prelude
+    path: std::prelude::Option
+    visibility: private
+  use Result  prelude
+    path: std::prelude::Result
+    visibility: private
+  use List  prelude
+    path: std::prelude::List
+    visibility: private
+  use option-eq  prelude
+    path: std::prelude::option-eq
+    visibility: private
+  use option-ord  prelude
+    path: std::prelude::option-ord
+    visibility: private
+  use option-show  prelude
+    path: std::prelude::option-show
+    visibility: private
+  use result-eq  prelude
+    path: std::prelude::result-eq
+    visibility: private
+  use result-ord  prelude
+    path: std::prelude::result-ord
+    visibility: private
+  use result-show  prelude
+    path: std::prelude::result-show
+    visibility: private
+  use list-eq  prelude
+    path: std::prelude::list-eq
+    visibility: private
+  use list-ord  prelude
+    path: std::prelude::list-ord
+    visibility: private
+  use list-show  prelude
+    path: std::prelude::list-show
+    visibility: private
+  use string-append  prelude
+    path: std::prelude::string-append
+    visibility: private
+  use int-to-string  prelude
+    path: std::prelude::int-to-string
+    visibility: private
+  use platform-name  prelude
+    path: std::prelude::platform-name
+    visibility: private
+  use is-browser  prelude
+    path: std::prelude::is-browser
     visibility: private
   use print-int  prelude
     path: std::prelude::print-int
@@ -778,7 +1336,7 @@ ITEM TREE
 `member impl container-result::first`
 
 ```
-BODY member impl container-result::first in module #7
+BODY member impl container-result::first in module #11
 
 root expr#0
 params
@@ -792,7 +1350,7 @@ pats
 `fun first-over`
 
 ```
-BODY fun first-over in module #7
+BODY fun first-over in module #11
 
 root expr#8
 params
@@ -819,7 +1377,7 @@ paths
 `fun first-result`
 
 ```
-BODY fun first-result in module #7
+BODY fun first-result in module #11
 
 root expr#4
 params
@@ -843,7 +1401,7 @@ paths
 ### Item Tree
 
 ```
-MODULE #8 project::superclasses
+MODULE #12 project::superclasses
 
 ITEM TREE
   class Eq2  @2.0
@@ -883,14 +1441,107 @@ ITEM TREE
   use Bool  prelude
     path: std::prelude::Bool
     visibility: private
+  use Eq  prelude
+    path: std::prelude::Eq
+    visibility: private
+  use Ord  prelude
+    path: std::prelude::Ord
+    visibility: private
+  use Ordering  prelude
+    path: std::prelude::Ordering
+    visibility: private
   use Show  prelude
     path: std::prelude::Show
+    visibility: private
+  use eq-int  prelude
+    path: std::prelude::eq-int
+    visibility: private
+  use eq-bool  prelude
+    path: std::prelude::eq-bool
+    visibility: private
+  use eq-string  prelude
+    path: std::prelude::eq-string
+    visibility: private
+  use eq-unit  prelude
+    path: std::prelude::eq-unit
+    visibility: private
+  use eq-ordering  prelude
+    path: std::prelude::eq-ordering
+    visibility: private
+  use ord-int  prelude
+    path: std::prelude::ord-int
+    visibility: private
+  use ord-bool  prelude
+    path: std::prelude::ord-bool
+    visibility: private
+  use ord-unit  prelude
+    path: std::prelude::ord-unit
+    visibility: private
+  use ord-ordering  prelude
+    path: std::prelude::ord-ordering
     visibility: private
   use show-int  prelude
     path: std::prelude::show-int
     visibility: private
+  use show-bool  prelude
+    path: std::prelude::show-bool
+    visibility: private
   use show-string  prelude
     path: std::prelude::show-string
+    visibility: private
+  use show-unit  prelude
+    path: std::prelude::show-unit
+    visibility: private
+  use show-ordering  prelude
+    path: std::prelude::show-ordering
+    visibility: private
+  use Option  prelude
+    path: std::prelude::Option
+    visibility: private
+  use Result  prelude
+    path: std::prelude::Result
+    visibility: private
+  use List  prelude
+    path: std::prelude::List
+    visibility: private
+  use option-eq  prelude
+    path: std::prelude::option-eq
+    visibility: private
+  use option-ord  prelude
+    path: std::prelude::option-ord
+    visibility: private
+  use option-show  prelude
+    path: std::prelude::option-show
+    visibility: private
+  use result-eq  prelude
+    path: std::prelude::result-eq
+    visibility: private
+  use result-ord  prelude
+    path: std::prelude::result-ord
+    visibility: private
+  use result-show  prelude
+    path: std::prelude::result-show
+    visibility: private
+  use list-eq  prelude
+    path: std::prelude::list-eq
+    visibility: private
+  use list-ord  prelude
+    path: std::prelude::list-ord
+    visibility: private
+  use list-show  prelude
+    path: std::prelude::list-show
+    visibility: private
+  use string-append  prelude
+    path: std::prelude::string-append
+    visibility: private
+  use int-to-string  prelude
+    path: std::prelude::int-to-string
+    visibility: private
+  use platform-name  prelude
+    path: std::prelude::platform-name
+    visibility: private
+  use is-browser  prelude
+    path: std::prelude::is-browser
     visibility: private
   use print-int  prelude
     path: std::prelude::print-int
@@ -908,7 +1559,7 @@ ITEM TREE
 `fun same`
 
 ```
-BODY fun same in module #8
+BODY fun same in module #12
 
 root expr#3
 params
@@ -931,7 +1582,7 @@ paths
 `fun both`
 
 ```
-BODY fun both in module #8
+BODY fun both in module #12
 
 root expr#3
 params

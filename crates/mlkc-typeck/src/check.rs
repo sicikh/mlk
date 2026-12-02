@@ -3970,9 +3970,9 @@ impl Checker<'_> {
 
     /// Reports equality over a type the language has no equality for yet.
     ///
-    /// Equality is over `Int` and `Bool` for now, and becomes a method of a type class when the
-    /// language has `impl`s ([ADR-0019]). A mistake absorbs the report: the mistake was reported
-    /// where it was made, and one expression is one mistake.
+    /// Equality is over `Int`, `Bool`, and `String` for now, and the standard library's `Eq`
+    /// impls use the operator. A mistake absorbs the report: the mistake was reported where it
+    /// was made, and one expression is one mistake.
     ///
     /// [ADR-0019]: ../../docs/adr/0019-mir.md
     fn equality(&mut self, expr: ExprId, rhs: ExprId, ty: &InferTy) {
@@ -3989,7 +3989,8 @@ impl Checker<'_> {
             InferTy::Adt { adt, args } => {
                 args.is_empty()
                     && (adt.is(self.deps.builtins().int())
-                        || adt.is(self.deps.builtins().boolean()))
+                        || adt.is(self.deps.builtins().boolean())
+                        || adt.is(self.deps.builtins().string()))
             },
             InferTy::Fn { .. }
             | InferTy::Param(_)
@@ -7105,7 +7106,7 @@ mod tests {
     }
 
     #[test]
-    fn equality_is_over_int_and_bool_for_now() {
+    fn equality_is_over_int_bool_and_string_for_now() {
         let (id, ..) = ids();
         let source = format!(
             "{BUILTINS}\n\
@@ -7126,17 +7127,11 @@ mod tests {
             check_body(owner.clone(), &tree, body, &resolution, &deps)
         };
 
-        // Equality is over `Int` and `Bool`: the primitive of MIR exists for the two.
+        // Equality is over `Int`, `Bool`, and `String`: the primitive of MIR exists for the
+        // three.
         assert!(check(0).1.is_empty(), "{:?}", check(0).1);
         assert!(check(1).1.is_empty(), "{:?}", check(1).1);
-
-        // A `String` has no equality yet, and the check is what says so.
-        let (_, diagnostics) = check(2);
-        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
-        assert!(matches!(
-            diagnostics[0].error(),
-            TypeError::NoEquality { ty } if *ty == Ty::adt(adt(&tree, "String"))
-        ));
+        assert!(check(2).1.is_empty(), "{:?}", check(2).1);
 
         // Two operands that do not check against each other are one mismatch, and not a mismatch
         // and a missing equality: a mistake is reported once.

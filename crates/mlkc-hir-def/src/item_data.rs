@@ -64,6 +64,17 @@ pub struct Attributes {
     ///
     /// [ADR-0021]: ../../docs/adr/0021-translation-units.md
     pub entry: bool,
+    /// `#[expect]`: the function declares a name a platform program implements.
+    ///
+    /// The declaration is an ordinary signature of its module: a caller checks against it and
+    /// never needs to know which implementation a program selected.
+    pub expect: bool,
+    /// `#[actual]`: the function implements an `#[expect]` declaration of its project.
+    ///
+    /// The body is compiled like any other body, and a call of the expected function is lowered
+    /// to a call of this one. The pairing is a value of the project, not of the text, so a
+    /// platform is chosen by which modules a host records rather than by configuring a parse.
+    pub actual: bool,
 }
 
 impl Attributes {
@@ -76,6 +87,8 @@ impl Attributes {
             "builtin" => self.builtin = true,
             "extern" => self.external = true,
             "entry" => self.entry = true,
+            "expect" => self.expect = true,
+            "actual" => self.actual = true,
             _ => return false,
         }
 
@@ -92,13 +105,15 @@ impl Attributes {
             "builtin" => self.builtin,
             "extern" => self.external,
             "entry" => self.entry,
+            "expect" => self.expect,
+            "actual" => self.actual,
             _ => false,
         }
     }
 
     /// Whether the declaration carries no attribute at all.
     pub fn is_none(&self) -> bool {
-        !self.builtin && !self.external && !self.entry
+        !self.builtin && !self.external && !self.entry && !self.expect && !self.actual
     }
 }
 

@@ -1,0 +1,13 @@
+// What a browser gives a program and a native process does not.
+//
+// The module is a module of the browser library only: a project compiled for a native process
+// does not hold it, and a path that names it there is a name nothing declares.
+
+#[no-prelude]
+module project::browser
+
+use project::core::{Int, Unit}
+
+// Writes one number to the console of the page.
+#[extern]
+pub fun console-log-int(value: Int): Unit

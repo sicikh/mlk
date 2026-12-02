@@ -3,9 +3,8 @@ source: crates/mlkc-codegen-wasm/tests/run.rs
 expression: snapshot
 ---
 Modules, in the order they are linked:
-- `std::core`
-- `std::prelude`
-- `std::runtime`
+- `std::string`
+- `std::ops`
 - `app::main`
 
 Entry: `app::main::main`

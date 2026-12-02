@@ -9,57 +9,57 @@ expression: snapshot
 ```
 SCOPE
   Shape
-    ty: data Shape in module #3 (public)
+    ty: data Shape in module #7 (public)
   area
-    value: fun area in module #3 (public)
+    value: fun area in module #7 (public)
   Animal
-    ty: data Animal in module #3 (public)
+    ty: data Animal in module #7 (public)
   named
-    value: fun named in module #3 (public)
+    value: fun named in module #7 (public)
   years
-    value: fun years in module #3 (public)
+    value: fun years in module #7 (public)
   Flag
-    ty: data Flag in module #3 (public)
+    ty: data Flag in module #7 (public)
   toggle
-    value: fun toggle in module #3 (public)
+    value: fun toggle in module #7 (public)
   Point
-    ty: data Point in module #3 (public)
+    ty: data Point in module #7 (public)
   sum
-    value: fun sum in module #3 (public)
+    value: fun sum in module #7 (public)
   diagonal
-    value: fun diagonal in module #3 (public)
+    value: fun diagonal in module #7 (public)
   Wrapper
-    ty: data Wrapper in module #3 (public)
+    ty: data Wrapper in module #7 (public)
   wrap
-    value: fun wrap in module #3 (public)
+    value: fun wrap in module #7 (public)
   unwrap
-    value: fun unwrap in module #3 (public)
+    value: fun unwrap in module #7 (public)
   Marker
-    ty: data Marker in module #3 (public)
+    ty: data Marker in module #7 (public)
   mark
-    value: fun mark in module #3 (public)
+    value: fun mark in module #7 (public)
   Signal
-    ty: data Signal in module #3 (public)
+    ty: data Signal in module #7 (public)
   high
-    value: fun high in module #3 (public)
+    value: fun high in module #7 (public)
   secret
-    value: fun secret in module #3 (public)
+    value: fun secret in module #7 (public)
   level
-    value: fun level in module #3 (public)
+    value: fun level in module #7 (public)
   Email
-    ty: data Email in module #3 (public)
+    ty: data Email in module #7 (public)
   make
-    value: fun make in module #3 (public)
+    value: fun make in module #7 (public)
   address
-    value: fun address in module #3 (public)
+    value: fun address in module #7 (public)
   unwrap_email
-    value: fun unwrap_email in module #3 (public)
+    value: fun unwrap_email in module #7 (public)
   boxed-sum
-    value: fun boxed-sum in module #3 (public)
+    value: fun boxed-sum in module #7 (public)
   count-down
-    value: fun count-down in module #3 (public)
+    value: fun count-down in module #7 (public)
   local-show
-    value: fun local-show in module #3 (public)
+    value: fun local-show in module #7 (public)
   Int
     ty: data Int in module #0 (private)
   Unit
@@ -68,13 +68,52 @@ SCOPE
     ty: data String in module #0 (private)
   Bool
     ty: data Bool in module #0 (private)
+  Eq
+  Ord
+  Ordering
+    ty: data Ordering in module #1 (private)
   Show
+  eq-int
+  eq-bool
+  eq-string
+  eq-unit
+  eq-ordering
+  ord-int
+  ord-bool
+  ord-unit
+  ord-ordering
   show-int
+  show-bool
   show-string
+  show-unit
+  show-ordering
+  Option
+    ty: data Option in module #2 (private)
+  Result
+    ty: data Result in module #2 (private)
+  List
+    ty: data List in module #2 (private)
+  option-eq
+  option-ord
+  option-show
+  result-eq
+  result-ord
+  result-show
+  list-eq
+  list-ord
+  list-show
+  string-append
+    value: fun string-append in module #0 (private)
+  int-to-string
+    value: fun int-to-string in module #3 (private)
+  platform-name
+    value: fun platform-name in module #4 (private)
+  is-browser
+    value: fun is-browser in module #4 (private)
   print-int
-    value: fun print-int in module #2 (private)
+    value: fun print-int in module #4 (private)
   print-bool
-    value: fun print-bool in module #2 (private)
+    value: fun print-bool in module #4 (private)
   print-string
-    value: fun print-string in module #2 (private)
+    value: fun print-string in module #4 (private)
 ```

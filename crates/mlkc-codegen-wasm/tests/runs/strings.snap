@@ -3,9 +3,7 @@ source: crates/mlkc-codegen-wasm/tests/run.rs
 expression: snapshot
 ---
 Modules, in the order they are linked:
-- `std::core`
-- `std::prelude`
-- `std::runtime`
+- `std::string`
 - `app::main`
 
 Entry: `app::main::main`
@@ -16,6 +14,6 @@ What the program printed:
 - -123
 - "a\"b\nc\\d"
 - true
-- false
+- true
 - true
 - true

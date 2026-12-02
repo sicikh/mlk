@@ -104,6 +104,8 @@ impl Driver {
         // The operations the compiler implements over strings are functions the library
         // declares `#[builtin]` ([ADR-0018]). They are resolved the way the data types are:
         // by the name the library declares, and only where the declaration carries the marker.
+        // Equality is not one of them: `==` over strings is a primitive of its own, and the
+        // library's `Eq` uses the operator.
         //
         // [ADR-0018]: ../../docs/adr/0018-values-as-words.md
         let function = |name: &str| -> Option<EntityLoc<FunctionLoc>> {
@@ -127,12 +129,7 @@ impl Driver {
 
         Some(
             Builtins::new(adt("Int")?, adt("Unit")?, adt("String")?, adt("Bool")?).with_functions(
-                BuiltinFunctions::new(
-                    function("string-eq")?,
-                    function("string-append")?,
-                    function("int-to-string")?,
-                    function("string-quoted")?,
-                ),
+                BuiltinFunctions::new(function("string-append")?, function("string-quoted")?),
             ),
         )
     }
@@ -184,18 +181,12 @@ impl Driver {
     /// The type surface of `module`, resolved with the surfaces its types may expand.
     fn signatures_in(&mut self, module: ModuleId) -> Option<Signatures> {
         let lowered = self.lower(module.0)?;
-        let resolved = self.resolution(module)?;
+        // The surface closure is the one the resolution walked: walking it again here would walk
+        // the signatures of every module the surface reaches a second time, and a surface that
+        // did not move is a closure the driver already holds.
+        let (resolved, closure) = self.resolution_with_closure(module)?;
         let builtins = self.builtins()?;
         let graph = Arc::clone(&self.projects);
-        let indexes = self.indexes_of(module);
-
-        let closure = closure::of(
-            module,
-            lowered.item_tree(),
-            &graph,
-            &indexes,
-            &mut |module| self.interface(module),
-        );
 
         let mut types: BTreeMap<ModuleId, Arc<ModuleTypes>> = BTreeMap::new();
 
@@ -386,9 +377,13 @@ impl Driver {
             modules.extend(projects.modules_of(project));
         }
 
-        let mut surfaces = BTreeMap::new();
+        let mut surfaces = seed.clone();
 
         for named in modules {
+            if surfaces.contains_key(&named) {
+                continue;
+            }
+
             if let Some(signatures) = self.signatures(named) {
                 surfaces.insert(named, signatures.value);
             }

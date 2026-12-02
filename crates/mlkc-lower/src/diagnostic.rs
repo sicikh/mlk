@@ -295,6 +295,46 @@ pub enum LoweringError {
         /// The function.
         function: FunctionLoc,
     },
+    /// `#[expect]` is on a function that declares a body.
+    ///
+    /// An expected function is the declaration of a name an actual function implements: the
+    /// body of one would be a second implementation, and the language has one.
+    ExpectFunctionHasBody {
+        /// The function.
+        function: FunctionLoc,
+    },
+    /// `#[actual]` is on a function that declares no body.
+    ///
+    /// An actual function is the implementation of an expected declaration, and a declaration
+    /// without a body implements nothing.
+    ActualFunctionWithoutBody {
+        /// The function.
+        function: FunctionLoc,
+    },
+    /// A function carries both `#[expect]` and `#[actual]`.
+    ///
+    /// An expected declaration says what a platform provides, and an actual function says what
+    /// this platform provides: one declaration cannot be both.
+    ExpectActualConflict {
+        /// The function.
+        function: FunctionLoc,
+    },
+    /// `#[expect]` is on a function that is not public.
+    ///
+    /// An expected declaration is a name of the interface of its module: a caller that reads it
+    /// is another module, and a function the module keeps to itself is not one.
+    ExpectFunctionNotPublic {
+        /// The function.
+        function: FunctionLoc,
+    },
+    /// `#[actual]` is on a function that is not public.
+    ///
+    /// The implementation stands in for a name of another module, so a module that calls the
+    /// expected function has to reach it: an actual function is public.
+    ActualFunctionNotPublic {
+        /// The function.
+        function: FunctionLoc,
+    },
     /// `#[extern]` is on a data type, and the language has no external data types yet.
     ExternAdt {
         /// The data type.
@@ -718,6 +758,36 @@ impl LoweringError {
                  outside the project: it has no body here",
                 )
             },
+            Self::ExpectFunctionHasBody { function } => {
+                format!(
+                    "`{function:?}` is declared `#[expect]`, and an expected function is the \
+                 declaration of a name an actual function implements: it has no body here",
+                )
+            },
+            Self::ActualFunctionWithoutBody { function } => {
+                format!(
+                    "`{function:?}` is declared `#[actual]` and declares no body, and the \
+                 implementation of an expected function is what it is",
+                )
+            },
+            Self::ExpectActualConflict { function } => {
+                format!(
+                    "`{function:?}` is declared both `#[expect]` and `#[actual]`: a declaration \
+                 is either the name a platform provides or the implementation of one",
+                )
+            },
+            Self::ExpectFunctionNotPublic { function } => {
+                format!(
+                    "`{function:?}` is declared `#[expect]` and is not public: an expected \
+                 function is a name another module implements",
+                )
+            },
+            Self::ActualFunctionNotPublic { function } => {
+                format!(
+                    "`{function:?}` is declared `#[actual]` and is not public: the implementation \
+                 of an expected function is the one a caller reaches",
+                )
+            },
             Self::BuiltinFunctionHasBody { function } => {
                 format!(
                     "`{function:?}` is declared `#[builtin]`, and what a builtin does is the \
@@ -897,6 +967,11 @@ impl DiagKind for LoweringError {
             Self::PathIsNotPlain { .. } => "04",
             Self::ExternFunctionHasBody { .. } => "05",
             Self::ExternAdt { .. } => "06",
+            Self::ExpectFunctionHasBody { .. } => "54",
+            Self::ActualFunctionWithoutBody { .. } => "55",
+            Self::ExpectActualConflict { .. } => "56",
+            Self::ExpectFunctionNotPublic { .. } => "57",
+            Self::ActualFunctionNotPublic { .. } => "58",
             Self::PublicFunctionWithoutResult { .. } => "07",
             Self::PublicParameterWithoutType { .. } => "08",
             Self::BuiltinFunctionHasBody { .. } => "09",

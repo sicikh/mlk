@@ -1144,6 +1144,14 @@ fn attributes_line(attributes: Option<&Attributes>) -> Option<Node> {
         words.push("#[entry]");
     }
 
+    if attributes.expect {
+        words.push("#[expect]");
+    }
+
+    if attributes.actual {
+        words.push("#[actual]");
+    }
+
     Some(field_node(format!("attributes: {}", words.join(" "))))
 }
 
@@ -1660,6 +1668,7 @@ ITEM TREE
                     builtin: true,
                     external: false,
                     entry: false,
+                    ..Attributes::default()
                 },
                 visibility: Visibility::Public,
                 ..AdtData::default()
@@ -1673,6 +1682,7 @@ ITEM TREE
                     builtin: false,
                     external: true,
                     entry: false,
+                    ..Attributes::default()
                 },
                 visibility: Visibility::Private,
                 signature: Signature {

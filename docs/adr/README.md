@@ -51,17 +51,18 @@ Then read the cluster of the area you are about to touch.
 
 ### Modules, identity, and incrementality
 
-| #                                                  | Decision                                          | Status                                               |
-| -------------------------------------------------- | ------------------------------------------------- | ---------------------------------------------------- |
-| [0003](0003-id-based-ir.md)                        | ID-based IR in per-owner arenas                   | superseded by [0010](0010-stable-entity-identity.md) |
-| [0004](0004-module-system.md)                      | Module-based granular incrementality              | accepted                                             |
-| [0007](0007-vfs-file-state.md)                     | The VFS owns file state and versions              | accepted                                             |
-| [0010](0010-stable-entity-identity.md)             | Stable entity identity                            | accepted; supersedes [0003](0003-id-based-ir.md)     |
-| [0011](0011-module-prelude.md)                     | Module prelude                                    | accepted                                             |
-| [0015](0015-standard-library.md)                   | Standard library in-repo, built into the compiler | accepted                                             |
-| [0016](0016-inter-module-resolution.md)            | Inter-module resolution against interfaces        | accepted                                             |
-| [0033](0033-import-cycles.md)                      | Find a cycle of module names in the resolution    | accepted                                             |
-| [0038](0038-identity-interfaces-incrementality.md) | Stable identity and project-wide canonical types  | proposed                                             |
+| #                                                  | Decision                                                    | Status                                               |
+| -------------------------------------------------- | ----------------------------------------------------------- | ---------------------------------------------------- |
+| [0003](0003-id-based-ir.md)                        | ID-based IR in per-owner arenas                             | superseded by [0010](0010-stable-entity-identity.md) |
+| [0004](0004-module-system.md)                      | Module-based granular incrementality                        | accepted                                             |
+| [0007](0007-vfs-file-state.md)                     | The VFS owns file state and versions                        | accepted                                             |
+| [0010](0010-stable-entity-identity.md)             | Stable entity identity                                      | accepted; supersedes [0003](0003-id-based-ir.md)     |
+| [0011](0011-module-prelude.md)                     | Module prelude                                              | accepted                                             |
+| [0015](0015-standard-library.md)                   | Standard library in-repo, built into the compiler           | accepted                                             |
+| [0016](0016-inter-module-resolution.md)            | Inter-module resolution against interfaces                  | accepted                                             |
+| [0033](0033-import-cycles.md)                      | Find a cycle of module names in the resolution              | accepted                                             |
+| [0038](0038-identity-interfaces-incrementality.md) | Stable identity and project-wide canonical types            | proposed                                             |
+| [0043](0043-expected-and-actual-declarations.md)   | Conditional compilation by expected and actual declarations | proposed                                             |
 
 ### Types
 
@@ -86,6 +87,7 @@ Then read the cluster of the area you are about to touch.
 | [0026](0026-closure-representation.md)                  | Closure representation                                  | accepted |
 | [0040](0040-representation-of-data-and-dictionaries.md) | Stable tags and uniform words for data and dictionaries | proposed |
 | [0042](0042-optimization-pipeline.md)                   | Named optimization passes and levels                    | proposed |
+| [0044](0044-builtins-are-irreducible.md)                | Keep only the builtins the library cannot express       | proposed |
 
 ### Debug information
 

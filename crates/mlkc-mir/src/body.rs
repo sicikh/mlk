@@ -639,14 +639,12 @@ pub enum PrimOp {
     ///
     /// [adr-0018]: ../../docs/adr/0018-values-as-words.md
     StringEq,
+    /// Whether two strings have different bytes.
+    StringNe,
     /// The text of `left` followed by the text of `right` ([ADR-0018]).
     ///
     /// [adr-0018]: ../../docs/adr/0018-values-as-words.md
     StringAppend,
-    /// The decimal text of an immediate ([ADR-0018]).
-    ///
-    /// [adr-0018]: ../../docs/adr/0018-values-as-words.md
-    IntToString,
     /// The spelling of a string: quoted, with the escapes of the language ([ADR-0039]).
     ///
     /// [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
@@ -675,8 +673,8 @@ impl PrimOp {
             Self::BoolNe => "bool-ne",
             Self::RefEq => "ref-eq",
             Self::StringEq => "string-eq",
+            Self::StringNe => "string-ne",
             Self::StringAppend => "string-append",
-            Self::IntToString => "int-to-string",
             Self::StringQuoted => "string-quoted",
         }
     }

@@ -460,7 +460,7 @@ impl<'a> Interpreter<'a> {
     fn prim(&self, op: PrimOp, args: &[Value], span: Span) -> Result<Value, Trap> {
         use PrimOp::{
             BoolAnd, BoolEq, BoolNe, BoolNot, BoolOr, IntAdd, IntDiv, IntEq, IntGe, IntGt, IntLe,
-            IntLt, IntMul, IntNe, IntNeg, IntSub, IntToString, RefEq, StringAppend, StringEq,
+            IntLt, IntMul, IntNe, IntNeg, IntSub, RefEq, StringAppend, StringEq, StringNe,
             StringQuoted,
         };
 
@@ -526,15 +526,16 @@ impl<'a> Interpreter<'a> {
                     _ => unreachable!("the arm above fixes the operators"),
                 }
             },
-            StringEq => {
+            StringEq | StringNe => {
                 let [left, right] = args else {
                     return Err(Trap::Unsupported {
                         what: "a binary operator with not two operands",
                         span,
                     });
                 };
+                let equal = string(left, span)? == string(right, span)?;
 
-                Ok(Value::Bool(string(left, span)? == string(right, span)?))
+                Ok(Value::Bool(if op == StringEq { equal } else { !equal }))
             },
             StringAppend => {
                 let [left, right] = args else {
@@ -548,17 +549,7 @@ impl<'a> Interpreter<'a> {
 
                 Ok(Value::String(Arc::from(format!("{left}{right}"))))
             },
-            IntToString => {
-                let [operand] = args else {
-                    return Err(Trap::Unsupported {
-                        what: "a unary operator with not one operand",
-                        span,
-                    });
-                };
-                let operand = immediate(operand, span)?;
 
-                Ok(Value::String(Arc::from(operand.to_string())))
-            },
             StringQuoted => {
                 let [operand] = args else {
                     return Err(Trap::Unsupported {

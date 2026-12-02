@@ -122,6 +122,7 @@ impl Driver {
     /// [adr-0042]: ../../docs/adr/0042-optimization-pipeline.md
     pub(crate) fn thin_lto(&mut self, module: mlkc_hir_def::ModuleId) -> Option<Arc<ThinLto>> {
         let mir = self.mir_module(module)?;
+
         let lowered = self.lower(module.0)?;
         let options = self.options;
         let set = options.thin_lto_optimizations();
@@ -131,10 +132,11 @@ impl Driver {
             .iter()
             .map(|body| body.owner().clone())
             .collect();
+        let inputs = self.check_inputs(module)?;
         let mut ssas = Vec::with_capacity(owners.len());
 
         for owner in &owners {
-            ssas.push(self.mir_ssa(owner)?);
+            ssas.push(self.mir_ssa_with(owner, &inputs)?);
         }
 
         let unit = Unit::Module(module);

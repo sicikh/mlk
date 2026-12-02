@@ -74,8 +74,8 @@
 //! let tree = &lowered.item_tree;
 //! assert_eq!(
 //!     tree.scope().len(),
-//!     11,
-//!     "`main`, and the ten names of the prelude"
+//!     1 + Prelude::standard().imports().len(),
+//!     "`main`, and the names of the prelude"
 //! );
 //!
 //! // The names of the prelude are names of the module like any other: `Int` is what the

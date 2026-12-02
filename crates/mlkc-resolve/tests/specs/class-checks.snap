@@ -9,17 +9,17 @@ expression: snapshot
 ```
 SCOPE
   Result
-    ty: data Result in module #6 (public)
+    ty: data Result in module #10 (public)
   fmap-over
-    value: fun fmap-over in module #6 (public)
+    value: fun fmap-over in module #10 (public)
   fmap-ambiguous
-    value: fun fmap-ambiguous in module #6 (public)
+    value: fun fmap-ambiguous in module #10 (public)
   fmap-mismatch
-    value: fun fmap-mismatch in module #6 (public)
+    value: fun fmap-mismatch in module #10 (public)
   fold-over
-    value: fun fold-over in module #6 (public)
+    value: fun fold-over in module #10 (public)
   fold-unsatisfied
-    value: fun fold-unsatisfied in module #6 (public)
+    value: fun fold-unsatisfied in module #10 (public)
   Int
     ty: data Int in module #0 (private)
   Unit
@@ -28,15 +28,52 @@ SCOPE
     ty: data String in module #0 (private)
   Bool
     ty: data Bool in module #0 (private)
+  Eq
+  Ord
+  Ordering
+    ty: data Ordering in module #1 (private)
   Show
+  eq-int
+  eq-bool
+  eq-string
+  eq-unit
+  eq-ordering
+  ord-int
+  ord-bool
+  ord-unit
+  ord-ordering
   show-int
+  show-bool
   show-string
+  show-unit
+  show-ordering
+  Option
+    ty: data Option in module #2 (private)
+  List
+    ty: data List in module #2 (private)
+  option-eq
+  option-ord
+  option-show
+  result-eq
+  result-ord
+  result-show
+  list-eq
+  list-ord
+  list-show
+  string-append
+    value: fun string-append in module #0 (private)
+  int-to-string
+    value: fun int-to-string in module #3 (private)
+  platform-name
+    value: fun platform-name in module #4 (private)
+  is-browser
+    value: fun is-browser in module #4 (private)
   print-int
-    value: fun print-int in module #2 (private)
+    value: fun print-int in module #4 (private)
   print-bool
-    value: fun print-bool in module #2 (private)
+    value: fun print-bool in module #4 (private)
   print-string
-    value: fun print-string in module #2 (private)
+    value: fun print-string in module #4 (private)
 ```
 
 ## `project::instantiation`
@@ -47,13 +84,13 @@ SCOPE
 SCOPE
   Functor
   Result
-    ty: data Result in module #6 (private)
+    ty: data Result in module #10 (private)
   fmap-over
-    value: fun fmap-over in module #6 (private)
+    value: fun fmap-over in module #10 (private)
   fmap-surplus
-    value: fun fmap-surplus in module #9 (public)
+    value: fun fmap-surplus in module #13 (public)
   fmap-wrong-kind
-    value: fun fmap-wrong-kind in module #9 (public)
+    value: fun fmap-wrong-kind in module #13 (public)
   Int
     ty: data Int in module #0 (private)
   Unit
@@ -62,15 +99,52 @@ SCOPE
     ty: data String in module #0 (private)
   Bool
     ty: data Bool in module #0 (private)
+  Eq
+  Ord
+  Ordering
+    ty: data Ordering in module #1 (private)
   Show
+  eq-int
+  eq-bool
+  eq-string
+  eq-unit
+  eq-ordering
+  ord-int
+  ord-bool
+  ord-unit
+  ord-ordering
   show-int
+  show-bool
   show-string
+  show-unit
+  show-ordering
+  Option
+    ty: data Option in module #2 (private)
+  List
+    ty: data List in module #2 (private)
+  option-eq
+  option-ord
+  option-show
+  result-eq
+  result-ord
+  result-show
+  list-eq
+  list-ord
+  list-show
+  string-append
+    value: fun string-append in module #0 (private)
+  int-to-string
+    value: fun int-to-string in module #3 (private)
+  platform-name
+    value: fun platform-name in module #4 (private)
+  is-browser
+    value: fun is-browser in module #4 (private)
   print-int
-    value: fun print-int in module #2 (private)
+    value: fun print-int in module #4 (private)
   print-bool
-    value: fun print-bool in module #2 (private)
+    value: fun print-bool in module #4 (private)
   print-string
-    value: fun print-string in module #2 (private)
+    value: fun print-string in module #4 (private)
 ```
 
 ## `project::main`
@@ -81,13 +155,13 @@ SCOPE
 SCOPE
   Show
   Person
-    ty: data Person in module #3 (public)
+    ty: data Person in module #7 (public)
   List
-    ty: data List in module #3 (public)
+    ty: data List in module #7 (public)
   Secret
-    ty: data Secret in module #3 (private)
+    ty: data Secret in module #7 (private)
   unsealed-local
-    value: fun unsealed-local in module #3 (public)
+    value: fun unsealed-local in module #7 (public)
   Int
     ty: data Int in module #0 (private)
   Unit
@@ -96,14 +170,51 @@ SCOPE
     ty: data String in module #0 (private)
   Bool
     ty: data Bool in module #0 (private)
+  Eq
+  Ord
+  Ordering
+    ty: data Ordering in module #1 (private)
+  eq-int
+  eq-bool
+  eq-string
+  eq-unit
+  eq-ordering
+  ord-int
+  ord-bool
+  ord-unit
+  ord-ordering
   show-int
+  show-bool
   show-string
+  show-unit
+  show-ordering
+  Option
+    ty: data Option in module #2 (private)
+  Result
+    ty: data Result in module #2 (private)
+  option-eq
+  option-ord
+  option-show
+  result-eq
+  result-ord
+  result-show
+  list-eq
+  list-ord
+  list-show
+  string-append
+    value: fun string-append in module #0 (private)
+  int-to-string
+    value: fun int-to-string in module #3 (private)
+  platform-name
+    value: fun platform-name in module #4 (private)
+  is-browser
+    value: fun is-browser in module #4 (private)
   print-int
-    value: fun print-int in module #2 (private)
+    value: fun print-int in module #4 (private)
   print-bool
-    value: fun print-bool in module #2 (private)
+    value: fun print-bool in module #4 (private)
   print-string
-    value: fun print-string in module #2 (private)
+    value: fun print-string in module #4 (private)
 ```
 
 ## `project::rogue`
@@ -114,7 +225,7 @@ SCOPE
 SCOPE
   Show
   Shape
-    ty: data Shape in module #4 (private)
+    ty: data Shape in module #8 (private)
   Int
     ty: data Int in module #0 (private)
   Unit
@@ -123,14 +234,53 @@ SCOPE
     ty: data String in module #0 (private)
   Bool
     ty: data Bool in module #0 (private)
+  Eq
+  Ord
+  Ordering
+    ty: data Ordering in module #1 (private)
+  eq-int
+  eq-bool
+  eq-string
+  eq-unit
+  eq-ordering
+  ord-int
+  ord-bool
+  ord-unit
+  ord-ordering
   show-int
+  show-bool
   show-string
+  show-unit
+  show-ordering
+  Option
+    ty: data Option in module #2 (private)
+  Result
+    ty: data Result in module #2 (private)
+  List
+    ty: data List in module #2 (private)
+  option-eq
+  option-ord
+  option-show
+  result-eq
+  result-ord
+  result-show
+  list-eq
+  list-ord
+  list-show
+  string-append
+    value: fun string-append in module #0 (private)
+  int-to-string
+    value: fun int-to-string in module #3 (private)
+  platform-name
+    value: fun platform-name in module #4 (private)
+  is-browser
+    value: fun is-browser in module #4 (private)
   print-int
-    value: fun print-int in module #2 (private)
+    value: fun print-int in module #4 (private)
   print-bool
-    value: fun print-bool in module #2 (private)
+    value: fun print-bool in module #4 (private)
   print-string
-    value: fun print-string in module #2 (private)
+    value: fun print-string in module #4 (private)
 ```
 
 ## `project::shapes`
@@ -141,7 +291,7 @@ SCOPE
 SCOPE
   Show
   Shape
-    ty: data Shape in module #4 (public)
+    ty: data Shape in module #8 (public)
   Int
     ty: data Int in module #0 (private)
   Unit
@@ -150,14 +300,53 @@ SCOPE
     ty: data String in module #0 (private)
   Bool
     ty: data Bool in module #0 (private)
+  Eq
+  Ord
+  Ordering
+    ty: data Ordering in module #1 (private)
+  eq-int
+  eq-bool
+  eq-string
+  eq-unit
+  eq-ordering
+  ord-int
+  ord-bool
+  ord-unit
+  ord-ordering
   show-int
+  show-bool
   show-string
+  show-unit
+  show-ordering
+  Option
+    ty: data Option in module #2 (private)
+  Result
+    ty: data Result in module #2 (private)
+  List
+    ty: data List in module #2 (private)
+  option-eq
+  option-ord
+  option-show
+  result-eq
+  result-ord
+  result-show
+  list-eq
+  list-ord
+  list-show
+  string-append
+    value: fun string-append in module #0 (private)
+  int-to-string
+    value: fun int-to-string in module #3 (private)
+  platform-name
+    value: fun platform-name in module #4 (private)
+  is-browser
+    value: fun is-browser in module #4 (private)
   print-int
-    value: fun print-int in module #2 (private)
+    value: fun print-int in module #4 (private)
   print-bool
-    value: fun print-bool in module #2 (private)
+    value: fun print-bool in module #4 (private)
   print-string
-    value: fun print-string in module #2 (private)
+    value: fun print-string in module #4 (private)
 ```
 
 ## `project::strict`
@@ -167,11 +356,11 @@ SCOPE
 ```
 SCOPE
   Result
-    ty: data Result in module #7 (public)
+    ty: data Result in module #11 (public)
   first-over
-    value: fun first-over in module #7 (public)
+    value: fun first-over in module #11 (public)
   first-result
-    value: fun first-result in module #7 (public)
+    value: fun first-result in module #11 (public)
   Int
     ty: data Int in module #0 (private)
   Unit
@@ -180,15 +369,52 @@ SCOPE
     ty: data String in module #0 (private)
   Bool
     ty: data Bool in module #0 (private)
+  Eq
+  Ord
+  Ordering
+    ty: data Ordering in module #1 (private)
   Show
+  eq-int
+  eq-bool
+  eq-string
+  eq-unit
+  eq-ordering
+  ord-int
+  ord-bool
+  ord-unit
+  ord-ordering
   show-int
+  show-bool
   show-string
+  show-unit
+  show-ordering
+  Option
+    ty: data Option in module #2 (private)
+  List
+    ty: data List in module #2 (private)
+  option-eq
+  option-ord
+  option-show
+  result-eq
+  result-ord
+  result-show
+  list-eq
+  list-ord
+  list-show
+  string-append
+    value: fun string-append in module #0 (private)
+  int-to-string
+    value: fun int-to-string in module #3 (private)
+  platform-name
+    value: fun platform-name in module #4 (private)
+  is-browser
+    value: fun is-browser in module #4 (private)
   print-int
-    value: fun print-int in module #2 (private)
+    value: fun print-int in module #4 (private)
   print-bool
-    value: fun print-bool in module #2 (private)
+    value: fun print-bool in module #4 (private)
   print-string
-    value: fun print-string in module #2 (private)
+    value: fun print-string in module #4 (private)
 ```
 
 ## `project::superclasses`
@@ -198,9 +424,9 @@ SCOPE
 ```
 SCOPE
   same
-    value: fun same in module #8 (public)
+    value: fun same in module #12 (public)
   both
-    value: fun both in module #8 (public)
+    value: fun both in module #12 (public)
   Int
     ty: data Int in module #0 (private)
   Unit
@@ -209,13 +435,52 @@ SCOPE
     ty: data String in module #0 (private)
   Bool
     ty: data Bool in module #0 (private)
+  Eq
+  Ord
+  Ordering
+    ty: data Ordering in module #1 (private)
   Show
+  eq-int
+  eq-bool
+  eq-string
+  eq-unit
+  eq-ordering
+  ord-int
+  ord-bool
+  ord-unit
+  ord-ordering
   show-int
+  show-bool
   show-string
+  show-unit
+  show-ordering
+  Option
+    ty: data Option in module #2 (private)
+  Result
+    ty: data Result in module #2 (private)
+  List
+    ty: data List in module #2 (private)
+  option-eq
+  option-ord
+  option-show
+  result-eq
+  result-ord
+  result-show
+  list-eq
+  list-ord
+  list-show
+  string-append
+    value: fun string-append in module #0 (private)
+  int-to-string
+    value: fun int-to-string in module #3 (private)
+  platform-name
+    value: fun platform-name in module #4 (private)
+  is-browser
+    value: fun is-browser in module #4 (private)
   print-int
-    value: fun print-int in module #2 (private)
+    value: fun print-int in module #4 (private)
   print-bool
-    value: fun print-bool in module #2 (private)
+    value: fun print-bool in module #4 (private)
   print-string
-    value: fun print-string in module #2 (private)
+    value: fun print-string in module #4 (private)
 ```

@@ -8,7 +8,7 @@ use mlkc_hir_ty::CheckDeps;
 use mlkc_mir::Bodies;
 use mlkc_mir_build::{construct_ssa, lower_body as lower_mir};
 
-use super::{Driver, MirSlot, Pass, SsaSlot, Unit, entries_are_the_same};
+use super::{CheckInputs, Driver, MirSlot, Pass, SsaSlot, Unit, entries_are_the_same};
 
 impl Driver {
     /// The MIR of `owner` in the CFG form: the checked body lowered, before SSA ([ADR-0019]).
@@ -34,7 +34,22 @@ impl Driver {
     ///
     /// [ADR-0019]: ../../docs/adr/0019-mir.md
     pub fn mir_ssa(&mut self, owner: &BodyEntityLoc) -> Option<Arc<Bodies>> {
-        let cfg = self.mir(owner)?;
+        let inputs = self.check_inputs(owner.module())?;
+
+        self.mir_ssa_with(owner, &inputs)
+    }
+
+    /// The SSA form of a body, against the inputs of its check already gathered ([`CheckInputs`]).
+    ///
+    /// A loop that lowers every body of a module gathers the inputs once and hands them to
+    /// each pull: gathering them again for every body walks the closure of the module's check
+    /// a number of times the module's size multiplies.
+    pub(super) fn mir_ssa_with(
+        &mut self,
+        owner: &BodyEntityLoc,
+        inputs: &CheckInputs,
+    ) -> Option<Arc<Bodies>> {
+        let cfg = self.checked_mir_with(owner, inputs)?;
         let unit = Unit::Body(owner.clone());
         let held = self.ssas.get(owner);
 
@@ -81,6 +96,17 @@ impl Driver {
 
     /// The MIR of one body in the CFG form, computed against the inputs of its check.
     fn checked_mir(&mut self, owner: &BodyEntityLoc) -> Option<Arc<Bodies>> {
+        let inputs = self.check_inputs(owner.module())?;
+
+        self.checked_mir_with(owner, &inputs)
+    }
+
+    /// The MIR of one body in the CFG form, against the inputs of its check already gathered.
+    fn checked_mir_with(
+        &mut self,
+        owner: &BodyEntityLoc,
+        inputs: &CheckInputs,
+    ) -> Option<Arc<Bodies>> {
         let module = owner.module();
 
         // A file the parser reported a mistake about is not compiled: a body of it may hold an
@@ -89,8 +115,8 @@ impl Driver {
             return None;
         }
 
-        let inputs = self.check_inputs(module)?;
-        let checked = self.checked_with(owner, &inputs)?;
+        let actuals = self.actuals()?;
+        let checked = self.checked_with(owner, inputs)?;
 
         // A body whose check reported a mistake is not lowered ([ADR-0019]): there is no meaning
         // to lower, and codegen never meets an expression whose meaning is a mistake. A warning
@@ -116,6 +142,7 @@ impl Driver {
                     && Arc::ptr_eq(&slot.resolution, &inputs.resolution)
                     && slot.closure.reads_the_same_as(&inputs.closure)
                     && slot.builtins == inputs.builtins
+                    && Arc::ptr_eq(&slot.actuals, &actuals)
                     && entries_are_the_same(&slot.types, &inputs.types)
                     && slot.checked.reads_the_same_as(&checked)
             })
@@ -151,7 +178,8 @@ impl Driver {
         let mut deps = CheckDeps::new(inputs.builtins.clone())
             .with_graph(Arc::clone(&self.projects))
             .with_closure(inputs.closure.clone())
-            .with_canonical(Arc::clone(&inputs.canonical));
+            .with_canonical(Arc::clone(&inputs.canonical))
+            .with_actuals(actuals.clone());
 
         for (named, types) in &inputs.types {
             deps = deps.with_types(*named, Arc::clone(types));
@@ -194,6 +222,7 @@ impl Driver {
             resolution: Arc::clone(&inputs.resolution),
             closure: inputs.closure.clone(),
             builtins: inputs.builtins.clone(),
+            actuals,
             types: inputs.types.clone(),
             checked,
             value: value.clone(),

@@ -1765,14 +1765,22 @@ impl Lowerer<'_, '_> {
                 match entity {
                     Some(entity) => {
                         match BodyLoc::try_from(entity.item.clone()) {
-                            Ok(item @ BodyLoc::Function(_)) => {
-                                (
-                                    Callee::Direct(FunctionLoc::Entity(EntityLoc {
-                                        module: entity.module,
-                                        item,
-                                    })),
-                                    dictionaries,
-                                )
+                            Ok(BodyLoc::Function(loc)) => {
+                                // A call of an expected declaration runs the body the project
+                                // pairs with it. The pairing is a value of the project, and the
+                                // call the lowering writes names the function that runs.
+                                let expected = BodyEntityLoc {
+                                    module: entity.module,
+                                    item: BodyLoc::Function(loc),
+                                };
+                                let function = self
+                                    .deps
+                                    .actuals()
+                                    .actual_of(&expected)
+                                    .cloned()
+                                    .unwrap_or(expected);
+
+                                (Callee::Direct(FunctionLoc::Entity(function)), dictionaries)
                             },
                             _ => {
                                 ice!(
@@ -2408,9 +2416,10 @@ impl Lowerer<'_, '_> {
         };
 
         match self.deps.builtins().functions().get(&function)? {
-            BuiltinFunction::StringEq => Some(PrimOp::StringEq),
+            // The equality is not a declared builtin: `==` over strings is a primitive of its
+            // own, and the library's `Eq` uses the operator.
+            BuiltinFunction::StringEq | BuiltinFunction::StringNe => None,
             BuiltinFunction::StringAppend => Some(PrimOp::StringAppend),
-            BuiltinFunction::IntToString => Some(PrimOp::IntToString),
             BuiltinFunction::StringQuoted => Some(PrimOp::StringQuoted),
         }
     }
@@ -2719,8 +2728,10 @@ impl Lowerer<'_, '_> {
     fn binary_prim(&mut self, op: BinaryOp, lhs: &Ty, rhs: &Ty) -> PrimOp {
         let int = self.deps.builtins().int().clone();
         let boolean = self.deps.builtins().boolean().clone();
+        let string = self.deps.builtins().string().clone();
         let ints = is_adt(lhs, &int) && is_adt(rhs, &int);
         let booleans = is_adt(lhs, &boolean) && is_adt(rhs, &boolean);
+        let strings = is_adt(lhs, &string) && is_adt(rhs, &string);
 
         match op {
             BinaryOp::Add if ints => PrimOp::IntAdd,
@@ -2735,6 +2746,8 @@ impl Lowerer<'_, '_> {
             BinaryOp::Ne if ints => PrimOp::IntNe,
             BinaryOp::Eq if booleans => PrimOp::BoolEq,
             BinaryOp::Ne if booleans => PrimOp::BoolNe,
+            BinaryOp::Eq if strings => PrimOp::StringEq,
+            BinaryOp::Ne if strings => PrimOp::StringNe,
             BinaryOp::And if booleans => PrimOp::BoolAnd,
             BinaryOp::Or if booleans => PrimOp::BoolOr,
             op => {

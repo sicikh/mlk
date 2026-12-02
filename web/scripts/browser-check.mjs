@@ -2655,7 +2655,7 @@ const CHECKS = [
             blob: page.built.files[0]?.blob ?? false,
             entries: [...page.built.entries].sort().join(" "),
             said: page.built.lines.some((it) =>
-                it.includes("the build is 6 files in app.zip"),
+                it.includes("the build is 3 files in app.zip"),
             ),
         }),
         {
@@ -2665,7 +2665,7 @@ const CHECKS = [
             files: "app.zip",
             blob: true,
             entries:
-                "app/main.wasm host.wasm manifest.json std/core.wasm std/prelude.wasm std/runtime.wasm",
+                "app/main.wasm host.wasm manifest.json",
             said: true,
         },
     ],
@@ -2698,7 +2698,7 @@ const CHECKS = [
             module: "app::main",
             name: "main",
             modules:
-                "app/main.wasm std/core.wasm std/prelude.wasm std/runtime.wasm",
+                "app/main.wasm",
             print: true,
         },
     ],
@@ -2716,7 +2716,7 @@ const CHECKS = [
             entries: [...page.sources.entries].sort().join(" "),
             main: page.sources.main.includes("fun fib"),
             said: page.sources.lines.some((it) =>
-                it.includes("the sources are 4 files in app.sources.zip"),
+                it.includes("the sources are 9 files in app.sources.zip"),
             ),
         }),
         {
@@ -2724,7 +2724,8 @@ const CHECKS = [
             name: "app.sources.zip",
             blob: true,
             saved: 2,
-            entries: "main.mlk std/core.mlk std/prelude.mlk std/runtime.mlk",
+            entries:
+                "main.mlk std/browser.mlk std/containers.mlk std/core.mlk std/ops.mlk std/prelude.mlk std/runtime.mlk std/runtime/browser.mlk std/string.mlk",
             main: true,
             said: true,
         },
@@ -2830,7 +2831,7 @@ const CHECKS = [
             files: page.phoneFiles.files,
             overflows: page.phoneFiles.overflows,
         }),
-        { shown: "files", files: 4, overflows: false },
+        { shown: "files", files: 9, overflows: false },
     ],
     [
         "picking a buffer shows the editor, with the buffer in front",

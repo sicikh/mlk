@@ -4,7 +4,7 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use mlkc_diagnostics::Diagnostic;
 use mlkc_hir_def::{
-    Interface, ModuleId, ModuleIndex, ProjectDefMap, ProjectId, Resolution, ResolveError,
+    Closure, Interface, ModuleId, ModuleIndex, ProjectDefMap, ProjectId, Resolution, ResolveError,
 };
 use mlkc_resolve::{
     ImportCycles, ResolveDeps, ResolveDiag, ResolvedModule, closure, hidden_name, resolve_module,
@@ -158,6 +158,19 @@ impl Driver {
     /// [ADR-0009]: ../../docs/adr/0009-pass-contract.md
     /// [ADR-0016]: ../../docs/adr/0016-inter-module-resolution.md
     pub fn resolution(&mut self, module: ModuleId) -> Option<Arc<ResolvedModule>> {
+        self.resolution_with_closure(module)
+            .map(|(resolved, _)| resolved)
+    }
+
+    /// The resolution of `module` and the closure of its surface.
+    ///
+    /// The closure is what the resolution was resolved against: a reader that resolves types
+    /// against the same surface --- [`Driver::module_types`] --- reads the closure the resolution
+    /// gathered instead of walking the surface a second time.
+    pub(super) fn resolution_with_closure(
+        &mut self,
+        module: ModuleId,
+    ) -> Option<(Arc<ResolvedModule>, Closure)> {
         let lowered = self.lower(module.0)?;
         let graph = Arc::clone(&self.projects);
         let indexes = self.indexes_of(module);
@@ -179,7 +192,7 @@ impl Driver {
         {
             self.stats.consulted(Pass::Resolution, &unit, true, true);
 
-            return Some(slot.value.clone());
+            return Some((slot.value.clone(), slot.closure.clone()));
         }
 
         self.stats
@@ -208,11 +221,11 @@ impl Driver {
 
         self.resolutions.insert(module, ResolutionSlot {
             lowered,
-            closure,
+            closure: closure.clone(),
             value: value.clone(),
         });
 
-        Some(value)
+        Some((value, closure))
     }
 
     /// The def map of `project`: the scopes of its modules.

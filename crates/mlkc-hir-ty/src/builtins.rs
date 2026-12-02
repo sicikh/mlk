@@ -27,34 +27,38 @@ pub struct Builtins {
     functions: BuiltinFunctions,
 }
 
-/// The operations over strings the compiler implements, named the way the library declares them
-/// ([ADR-0018], [ADR-0039]).
+/// The string functions the compiler implements, named the way the library declares them
+/// ([ADR-0018]).
 ///
 /// A declaration is what puts the name of one in the scope of a module; the entity is what the
 /// compiler reads a call by, so no stage matches on a name ([ADR-0010]).
 ///
+/// Only two operations are the compiler's: one text after another, and the quoted spelling of a
+/// text. Everything else a standard library says about strings --- equality included --- is an
+/// ordinary function of the library, and a caller reads it as it reads any function.
+///
 /// [ADR-0010]: ../../docs/adr/0010-stable-entity-identity.md
 /// [ADR-0018]: ../../docs/adr/0018-values-as-words.md
-/// [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct BuiltinFunctions {
-    string_eq: Option<EntityLoc<FunctionLoc>>,
     string_append: Option<EntityLoc<FunctionLoc>>,
-    int_to_string: Option<EntityLoc<FunctionLoc>>,
     string_quoted: Option<EntityLoc<FunctionLoc>>,
 }
 
-/// One operation the compiler implements for a builtin function ([ADR-0018]).
+/// One string operation the code generator writes for the module ([ADR-0018]).
+///
+/// `StringEq` is the equality the language's `==` and its string literal patterns use; it is
+/// not a declaration of the library, and no name of a module denotes it.
 ///
 /// [ADR-0018]: ../../docs/adr/0018-values-as-words.md
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum BuiltinFunction {
-    /// `string-eq`: whether two strings have the same bytes.
+    /// `==` over two strings: whether they have the same bytes.
     StringEq,
+    /// `!=` over two strings: whether their bytes differ.
+    StringNe,
     /// `string-append`: one string followed by another.
     StringAppend,
-    /// `int-to-string`: the decimal text of an immediate.
-    IntToString,
     /// `string-quoted`: the spelling of a string, quoted and escaped.
     StringQuoted,
 }
@@ -62,27 +66,19 @@ pub enum BuiltinFunction {
 impl BuiltinFunctions {
     /// The functions the library declares, in the order it declares them.
     pub fn new(
-        string_eq: EntityLoc<FunctionLoc>,
         string_append: EntityLoc<FunctionLoc>,
-        int_to_string: EntityLoc<FunctionLoc>,
         string_quoted: EntityLoc<FunctionLoc>,
     ) -> Self {
         Self {
-            string_eq: Some(string_eq),
             string_append: Some(string_append),
-            int_to_string: Some(int_to_string),
             string_quoted: Some(string_quoted),
         }
     }
 
     /// What the entity is an operation of, if it is one of the builtins.
     pub fn get(&self, entity: &EntityLoc<FunctionLoc>) -> Option<BuiltinFunction> {
-        if self.string_eq.as_ref() == Some(entity) {
-            Some(BuiltinFunction::StringEq)
-        } else if self.string_append.as_ref() == Some(entity) {
+        if self.string_append.as_ref() == Some(entity) {
             Some(BuiltinFunction::StringAppend)
-        } else if self.int_to_string.as_ref() == Some(entity) {
-            Some(BuiltinFunction::IntToString)
         } else if self.string_quoted.as_ref() == Some(entity) {
             Some(BuiltinFunction::StringQuoted)
         } else {

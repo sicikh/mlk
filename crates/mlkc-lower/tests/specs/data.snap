@@ -7,7 +7,7 @@ expression: snapshot
 ### Item Tree
 
 ```
-MODULE #3 project::main
+MODULE #7 project::main
 
 ITEM TREE
   data Shape  @2.0
@@ -132,14 +132,107 @@ ITEM TREE
   use Bool  prelude
     path: std::prelude::Bool
     visibility: private
+  use Eq  prelude
+    path: std::prelude::Eq
+    visibility: private
+  use Ord  prelude
+    path: std::prelude::Ord
+    visibility: private
+  use Ordering  prelude
+    path: std::prelude::Ordering
+    visibility: private
   use Show  prelude
     path: std::prelude::Show
+    visibility: private
+  use eq-int  prelude
+    path: std::prelude::eq-int
+    visibility: private
+  use eq-bool  prelude
+    path: std::prelude::eq-bool
+    visibility: private
+  use eq-string  prelude
+    path: std::prelude::eq-string
+    visibility: private
+  use eq-unit  prelude
+    path: std::prelude::eq-unit
+    visibility: private
+  use eq-ordering  prelude
+    path: std::prelude::eq-ordering
+    visibility: private
+  use ord-int  prelude
+    path: std::prelude::ord-int
+    visibility: private
+  use ord-bool  prelude
+    path: std::prelude::ord-bool
+    visibility: private
+  use ord-unit  prelude
+    path: std::prelude::ord-unit
+    visibility: private
+  use ord-ordering  prelude
+    path: std::prelude::ord-ordering
     visibility: private
   use show-int  prelude
     path: std::prelude::show-int
     visibility: private
+  use show-bool  prelude
+    path: std::prelude::show-bool
+    visibility: private
   use show-string  prelude
     path: std::prelude::show-string
+    visibility: private
+  use show-unit  prelude
+    path: std::prelude::show-unit
+    visibility: private
+  use show-ordering  prelude
+    path: std::prelude::show-ordering
+    visibility: private
+  use Option  prelude
+    path: std::prelude::Option
+    visibility: private
+  use Result  prelude
+    path: std::prelude::Result
+    visibility: private
+  use List  prelude
+    path: std::prelude::List
+    visibility: private
+  use option-eq  prelude
+    path: std::prelude::option-eq
+    visibility: private
+  use option-ord  prelude
+    path: std::prelude::option-ord
+    visibility: private
+  use option-show  prelude
+    path: std::prelude::option-show
+    visibility: private
+  use result-eq  prelude
+    path: std::prelude::result-eq
+    visibility: private
+  use result-ord  prelude
+    path: std::prelude::result-ord
+    visibility: private
+  use result-show  prelude
+    path: std::prelude::result-show
+    visibility: private
+  use list-eq  prelude
+    path: std::prelude::list-eq
+    visibility: private
+  use list-ord  prelude
+    path: std::prelude::list-ord
+    visibility: private
+  use list-show  prelude
+    path: std::prelude::list-show
+    visibility: private
+  use string-append  prelude
+    path: std::prelude::string-append
+    visibility: private
+  use int-to-string  prelude
+    path: std::prelude::int-to-string
+    visibility: private
+  use platform-name  prelude
+    path: std::prelude::platform-name
+    visibility: private
+  use is-browser  prelude
+    path: std::prelude::is-browser
     visibility: private
   use print-int  prelude
     path: std::prelude::print-int
@@ -157,7 +250,7 @@ ITEM TREE
 `fun area`
 
 ```
-BODY fun area in module #3
+BODY fun area in module #7
 
 root expr#9
 params
@@ -182,9 +275,9 @@ pats
   pat#5  constructor path#3 (pat#3, pat#4)
 paths
   path#0  shape -> binding pat#0
-  path#1  Shape::Circle -> unresolved
+  path#1  Shape::Circle -> data Shape
   path#2  radius -> binding pat#1
-  path#3  Shape::Rect -> unresolved
+  path#3  Shape::Rect -> data Shape
   path#4  width -> binding pat#3
   path#5  height -> binding pat#4
 ```
@@ -192,7 +285,7 @@ paths
 `fun named`
 
 ```
-BODY fun named in module #3
+BODY fun named in module #7
 
 root expr#1
 params
@@ -209,7 +302,7 @@ paths
 `fun years`
 
 ```
-BODY fun years in module #3
+BODY fun years in module #7
 
 root expr#3
 params
@@ -229,16 +322,16 @@ pats
   pat#6  constructor path#3 (pat#4, pat#5)
 paths
   path#0  animal -> binding pat#0
-  path#1  Animal::Dog -> unresolved
+  path#1  Animal::Dog -> data Animal
   path#2  age -> binding pat#2
-  path#3  Animal::Cat -> unresolved
+  path#3  Animal::Cat -> data Animal
   path#4  lives -> binding pat#5
 ```
 
 `fun toggle`
 
 ```
-BODY fun toggle in module #3
+BODY fun toggle in module #7
 
 root expr#3
 params
@@ -254,14 +347,14 @@ pats
   pat#2  path path#2
 paths
   path#0  flag -> binding pat#0
-  path#1  Flag::On -> unresolved
-  path#2  Flag::Off -> unresolved
+  path#1  Flag::On -> data Flag
+  path#2  Flag::Off -> data Flag
 ```
 
 `fun sum`
 
 ```
-BODY fun sum in module #3
+BODY fun sum in module #7
 
 root expr#4
 params
@@ -281,7 +374,7 @@ paths
 `fun diagonal`
 
 ```
-BODY fun diagonal in module #3
+BODY fun diagonal in module #7
 
 root expr#7
 exprs
@@ -304,7 +397,7 @@ paths
 `fun wrap`
 
 ```
-BODY fun wrap in module #3
+BODY fun wrap in module #7
 
 root expr#2
 params
@@ -323,7 +416,7 @@ paths
 `fun unwrap`
 
 ```
-BODY fun unwrap in module #3
+BODY fun unwrap in module #7
 
 root expr#1
 params
@@ -340,7 +433,7 @@ paths
 `fun mark`
 
 ```
-BODY fun mark in module #3
+BODY fun mark in module #7
 
 root expr#0
 exprs
@@ -352,19 +445,19 @@ paths
 `fun high`
 
 ```
-BODY fun high in module #3
+BODY fun high in module #7
 
 root expr#0
 exprs
   expr#0  path path#0
 paths
-  path#0  Signal::High -> unresolved
+  path#0  Signal::High -> data Signal
 ```
 
 `fun secret`
 
 ```
-BODY fun secret in module #3
+BODY fun secret in module #7
 
 root expr#2
 params
@@ -376,14 +469,14 @@ exprs
 pats
   pat#0  bind level
 paths
-  path#0  Signal::Secret -> unresolved
+  path#0  Signal::Secret -> data Signal
   path#1  level -> binding pat#0
 ```
 
 `fun level`
 
 ```
-BODY fun level in module #3
+BODY fun level in module #7
 
 root expr#4
 params
@@ -402,16 +495,16 @@ pats
   pat#4  constructor path#3 (pat#3)
 paths
   path#0  signal -> binding pat#0
-  path#1  Signal::High -> unresolved
-  path#2  Signal::Low -> unresolved
-  path#3  Signal::Secret -> unresolved
+  path#1  Signal::High -> data Signal
+  path#2  Signal::Low -> data Signal
+  path#3  Signal::Secret -> data Signal
   path#4  level -> binding pat#3
 ```
 
 `fun make`
 
 ```
-BODY fun make in module #3
+BODY fun make in module #7
 
 root expr#2
 params
@@ -430,7 +523,7 @@ paths
 `fun address`
 
 ```
-BODY fun address in module #3
+BODY fun address in module #7
 
 root expr#1
 params
@@ -447,7 +540,7 @@ paths
 `fun unwrap_email`
 
 ```
-BODY fun unwrap_email in module #3
+BODY fun unwrap_email in module #7
 
 root expr#2
 params
@@ -469,7 +562,7 @@ paths
 `fun boxed-sum`
 
 ```
-BODY fun boxed-sum in module #3
+BODY fun boxed-sum in module #7
 
 root expr#7
 params
@@ -501,7 +594,7 @@ functions
 `fun count-down`
 
 ```
-BODY fun count-down in module #3
+BODY fun count-down in module #7
 
 root expr#15
 params
@@ -547,7 +640,7 @@ functions
 `fun local-show`
 
 ```
-BODY fun local-show in module #3
+BODY fun local-show in module #7
 
 root expr#7
 exprs

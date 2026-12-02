@@ -7,7 +7,7 @@ expression: snapshot
 ### Item Tree
 
 ```
-MODULE #3 project::main
+MODULE #7 project::main
 
 ITEM TREE
   data Ordering  @2.0
@@ -102,14 +102,107 @@ ITEM TREE
   use Bool  prelude
     path: std::prelude::Bool
     visibility: private
+  use Eq  prelude
+    path: std::prelude::Eq
+    visibility: private
+  use Ord  prelude
+    path: std::prelude::Ord
+    visibility: private
+  use Ordering  prelude
+    path: std::prelude::Ordering
+    visibility: private
   use Show  prelude
     path: std::prelude::Show
+    visibility: private
+  use eq-int  prelude
+    path: std::prelude::eq-int
+    visibility: private
+  use eq-bool  prelude
+    path: std::prelude::eq-bool
+    visibility: private
+  use eq-string  prelude
+    path: std::prelude::eq-string
+    visibility: private
+  use eq-unit  prelude
+    path: std::prelude::eq-unit
+    visibility: private
+  use eq-ordering  prelude
+    path: std::prelude::eq-ordering
+    visibility: private
+  use ord-int  prelude
+    path: std::prelude::ord-int
+    visibility: private
+  use ord-bool  prelude
+    path: std::prelude::ord-bool
+    visibility: private
+  use ord-unit  prelude
+    path: std::prelude::ord-unit
+    visibility: private
+  use ord-ordering  prelude
+    path: std::prelude::ord-ordering
     visibility: private
   use show-int  prelude
     path: std::prelude::show-int
     visibility: private
+  use show-bool  prelude
+    path: std::prelude::show-bool
+    visibility: private
   use show-string  prelude
     path: std::prelude::show-string
+    visibility: private
+  use show-unit  prelude
+    path: std::prelude::show-unit
+    visibility: private
+  use show-ordering  prelude
+    path: std::prelude::show-ordering
+    visibility: private
+  use Option  prelude
+    path: std::prelude::Option
+    visibility: private
+  use Result  prelude
+    path: std::prelude::Result
+    visibility: private
+  use List  prelude
+    path: std::prelude::List
+    visibility: private
+  use option-eq  prelude
+    path: std::prelude::option-eq
+    visibility: private
+  use option-ord  prelude
+    path: std::prelude::option-ord
+    visibility: private
+  use option-show  prelude
+    path: std::prelude::option-show
+    visibility: private
+  use result-eq  prelude
+    path: std::prelude::result-eq
+    visibility: private
+  use result-ord  prelude
+    path: std::prelude::result-ord
+    visibility: private
+  use result-show  prelude
+    path: std::prelude::result-show
+    visibility: private
+  use list-eq  prelude
+    path: std::prelude::list-eq
+    visibility: private
+  use list-ord  prelude
+    path: std::prelude::list-ord
+    visibility: private
+  use list-show  prelude
+    path: std::prelude::list-show
+    visibility: private
+  use string-append  prelude
+    path: std::prelude::string-append
+    visibility: private
+  use int-to-string  prelude
+    path: std::prelude::int-to-string
+    visibility: private
+  use platform-name  prelude
+    path: std::prelude::platform-name
+    visibility: private
+  use is-browser  prelude
+    path: std::prelude::is-browser
     visibility: private
   use print-int  prelude
     path: std::prelude::print-int
@@ -127,7 +220,7 @@ ITEM TREE
 `member class Eq::eq`
 
 ```
-BODY member class Eq::eq in module #3
+BODY member class Eq::eq in module #7
 
 root expr#5
 params
@@ -152,7 +245,7 @@ paths
 `member class Eq::neq`
 
 ```
-BODY member class Eq::neq in module #3
+BODY member class Eq::neq in module #7
 
 root expr#5
 params
@@ -177,7 +270,7 @@ paths
 `fun same`
 
 ```
-BODY fun same in module #3
+BODY fun same in module #7
 
 root expr#3
 params
@@ -200,7 +293,7 @@ paths
 `fun compare`
 
 ```
-BODY fun compare in module #3
+BODY fun compare in module #7
 
 root expr#3
 params
@@ -223,7 +316,7 @@ paths
 `fun is-less`
 
 ```
-BODY fun is-less in module #3
+BODY fun is-less in module #7
 
 root expr#3
 params
@@ -239,13 +332,13 @@ pats
   pat#2  _
 paths
   path#0  ordering -> binding pat#0
-  path#1  Ordering::Less -> unresolved
+  path#1  Ordering::Less -> data Ordering
 ```
 
 `fun main`
 
 ```
-BODY fun main in module #3
+BODY fun main in module #7
 
 root expr#67
 exprs
@@ -327,10 +420,10 @@ pats
 paths
   path#0  print-bool -> use print-bool
   path#1  same -> fun same
-  path#2  Level::Low -> unresolved
-  path#3  Level::High -> unresolved
-  path#4  Nat::Succ -> unresolved
-  path#5  Nat::Zero -> unresolved
+  path#2  Level::Low -> data Level
+  path#3  Level::High -> data Level
+  path#4  Nat::Succ -> data Nat
+  path#5  Nat::Zero -> data Nat
   path#6  is-less -> fun is-less
   path#7  compare -> fun compare
 ```
@@ -338,7 +431,7 @@ paths
 `member impl level-eq::eq`
 
 ```
-BODY member impl level-eq::eq in module #3
+BODY member impl level-eq::eq in module #7
 
 root expr#9
 params
@@ -366,15 +459,15 @@ pats
   pat#7  path path#3
 paths
   path#0  x -> binding pat#0
-  path#1  Level::Low -> unresolved
+  path#1  Level::Low -> data Level
   path#2  y -> binding pat#1
-  path#3  Level::High -> unresolved
+  path#3  Level::High -> data Level
 ```
 
 `member impl level-ord::compare`
 
 ```
-BODY member impl level-ord::compare in module #3
+BODY member impl level-ord::compare in module #7
 
 root expr#9
 params
@@ -402,18 +495,18 @@ pats
   pat#7  path path#4
 paths
   path#0  x -> binding pat#0
-  path#1  Level::Low -> unresolved
+  path#1  Level::Low -> data Level
   path#2  y -> binding pat#1
-  path#3  Ordering::Equal -> unresolved
-  path#4  Level::High -> unresolved
-  path#5  Ordering::Less -> unresolved
-  path#6  Ordering::Greater -> unresolved
+  path#3  Ordering::Equal -> data Ordering
+  path#4  Level::High -> data Level
+  path#5  Ordering::Less -> data Ordering
+  path#6  Ordering::Greater -> data Ordering
 ```
 
 `member impl nat-eq::eq`
 
 ```
-BODY member impl nat-eq::eq in module #3
+BODY member impl nat-eq::eq in module #7
 
 root expr#13
 params
@@ -448,9 +541,9 @@ pats
   pat#10  constructor path#3 (pat#9)
 paths
   path#0  x -> binding pat#0
-  path#1  Nat::Zero -> unresolved
+  path#1  Nat::Zero -> data Nat
   path#2  y -> binding pat#1
-  path#3  Nat::Succ -> unresolved
+  path#3  Nat::Succ -> data Nat
   path#4  y1-0 -> binding pat#4
   path#5  x1-0 -> binding pat#6
   path#6  y1-0 -> binding pat#9
@@ -460,7 +553,7 @@ paths
 `member impl nat-ord::compare`
 
 ```
-BODY member impl nat-ord::compare in module #3
+BODY member impl nat-ord::compare in module #7
 
 root expr#17
 params
@@ -502,14 +595,14 @@ pats
   pat#13  path path#3
 paths
   path#0  x -> binding pat#0
-  path#1  Nat::Zero -> unresolved
+  path#1  Nat::Zero -> data Nat
   path#2  y -> binding pat#1
-  path#3  Ordering::Equal -> unresolved
-  path#4  Nat::Succ -> unresolved
+  path#3  Ordering::Equal -> data Ordering
+  path#4  Nat::Succ -> data Nat
   path#5  y1-0 -> binding pat#4
-  path#6  Ordering::Less -> unresolved
+  path#6  Ordering::Less -> data Ordering
   path#7  x1-0 -> binding pat#6
-  path#8  Ordering::Greater -> unresolved
+  path#8  Ordering::Greater -> data Ordering
   path#9  y1-0 -> binding pat#9
   path#10  compare -> unresolved
 ```

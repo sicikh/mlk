@@ -1,0 +1,136 @@
+// The classes the standard library is built on, and the implementations over the types of the
+// language.
+//
+// `Eq`, `Ord`, and `Show` are the three classes a data declaration can derive, so they are the
+// classes a data type needs to take part in the common operations of the library.
+
+#[no-prelude]
+module project::ops
+
+use project::core::{Bool, Int, String, Unit, string-quoted}
+use project::string::int-to-string
+
+// The result of an ordering comparison. The constructors are the order they are written in:
+// `Less` is before `Equal`, and `Equal` is before `Greater`.
+pub data Ordering = Less | Equal | Greater
+
+// Equality. The two members are each other's default, and an impl provides one of them.
+pub class Eq[a] =
+    required (eq | neq)
+    fun eq(x: a, y: a): Bool = neq(x, y) == false
+    fun neq(x: a, y: a): Bool = eq(x, y) == false
+end
+
+// Ordering requires equality, and the comparison gives back the order of the two values.
+pub class Ord[a] : Eq[a] =
+    fun compare(x: a, y: a): Ordering
+end
+
+// The canonical text of a value: what a person reads when a value is shown.
+pub class Show[a] =
+    fun show(x: a): String
+end
+
+pub impl eq-int : Eq[Int] =
+    fun eq(x: Int, y: Int): Bool = x == y
+end
+
+pub impl eq-bool : Eq[Bool] =
+    fun eq(x: Bool, y: Bool): Bool = x == y
+end
+
+pub impl eq-string : Eq[String] =
+    fun eq(x: String, y: String): Bool = x == y
+end
+
+pub impl eq-unit : Eq[Unit] =
+    fun eq(x: Unit, y: Unit): Bool = true
+end
+
+pub impl eq-ordering : Eq[Ordering] =
+    fun eq(x: Ordering, y: Ordering): Bool =
+        match x with
+        | Ordering::Less =>
+            match y with
+            | Ordering::Less => true
+            | _ => false
+            end
+        | Ordering::Equal =>
+            match y with
+            | Ordering::Equal => true
+            | _ => false
+            end
+        | Ordering::Greater =>
+            match y with
+            | Ordering::Greater => true
+            | _ => false
+            end
+        end
+end
+
+pub impl ord-int : Ord[Int] =
+    fun compare(x: Int, y: Int): Ordering =
+        if x < y then Ordering::Less
+        elif x > y then Ordering::Greater
+        else Ordering::Equal
+end
+
+pub impl ord-bool : Ord[Bool] =
+    fun compare(x: Bool, y: Bool): Ordering =
+        if x == y then Ordering::Equal
+        elif x then Ordering::Greater
+        else Ordering::Less
+end
+
+pub impl ord-unit : Ord[Unit] =
+    fun compare(x: Unit, y: Unit): Ordering =
+        Ordering::Equal
+end
+
+pub impl ord-ordering : Ord[Ordering] =
+    fun compare(x: Ordering, y: Ordering): Ordering =
+        match x with
+        | Ordering::Less =>
+            match y with
+            | Ordering::Less => Ordering::Equal
+            | _ => Ordering::Less
+            end
+        | Ordering::Equal =>
+            match y with
+            | Ordering::Less => Ordering::Greater
+            | Ordering::Equal => Ordering::Equal
+            | Ordering::Greater => Ordering::Less
+            end
+        | Ordering::Greater =>
+            match y with
+            | Ordering::Greater => Ordering::Equal
+            | _ => Ordering::Greater
+            end
+        end
+end
+
+pub impl show-int : Show[Int] =
+    fun show(x: Int): String = int-to-string(x)
+end
+
+pub impl show-bool : Show[Bool] =
+    fun show(x: Bool): String =
+        if x then "true" else "false"
+end
+
+pub impl show-string : Show[String] =
+    fun show(x: String): String = string-quoted(x)
+end
+
+pub impl show-unit : Show[Unit] =
+    fun show(x: Unit): String = "()"
+end
+
+pub impl show-ordering : Show[Ordering] =
+    fun show(x: Ordering): String =
+        match x with
+        | Ordering::Less => "Less"
+        | Ordering::Equal => "Equal"
+        | Ordering::Greater => "Greater"
+        end
+end

@@ -304,12 +304,8 @@ fn depends_on(dependencies: &[&str]) -> ProjectData {
 fn standard_library(world: WorldBuilder) -> WorldBuilder {
     let mut world = world.project(mlkc_stdlib::PROJECT, mlkc_stdlib::project());
 
-    for module in mlkc_stdlib::modules() {
-        world = world.module(
-            mlkc_stdlib::PROJECT,
-            &format!("{}.mlk", module.name),
-            module.source,
-        );
+    for module in mlkc_stdlib::modules(mlkc_stdlib::Platform::Native) {
+        world = world.module(mlkc_stdlib::PROJECT, &module.file(), module.source);
     }
 
     world

@@ -40,8 +40,8 @@ use crate::{
 fn string_function(op: PrimOp) -> Option<BuiltinFunction> {
     match op {
         PrimOp::StringEq => Some(BuiltinFunction::StringEq),
+        PrimOp::StringNe => Some(BuiltinFunction::StringNe),
         PrimOp::StringAppend => Some(BuiltinFunction::StringAppend),
-        PrimOp::IntToString => Some(BuiltinFunction::IntToString),
         PrimOp::StringQuoted => Some(BuiltinFunction::StringQuoted),
         _ => None,
     }
@@ -831,12 +831,10 @@ impl<'a> Selector<'a> {
         let mut arguments = Vec::with_capacity(args.len());
 
         for arg in args {
-            let value = self.operand_value(arg, span);
-
             arguments.push(match function {
                 // The text is a word, and the integer is the immediate inside its box.
-                BuiltinFunction::IntToString => self.immediate(value, span),
                 BuiltinFunction::StringEq
+                | BuiltinFunction::StringNe
                 | BuiltinFunction::StringAppend
                 | BuiltinFunction::StringQuoted => self.operand_word(arg, span),
             });
@@ -849,10 +847,8 @@ impl<'a> Selector<'a> {
             },
             match function {
                 // An equality gives back the boxed boolean, which is a word.
-                BuiltinFunction::StringEq => Ty::I31,
-                BuiltinFunction::StringAppend
-                | BuiltinFunction::IntToString
-                | BuiltinFunction::StringQuoted => Ty::EQREF,
+                BuiltinFunction::StringEq | BuiltinFunction::StringNe => Ty::I31,
+                BuiltinFunction::StringAppend | BuiltinFunction::StringQuoted => Ty::EQREF,
             },
             span,
         )
@@ -904,10 +900,7 @@ impl<'a> Selector<'a> {
 
                 self.inst(Op::RefEq(lhs, rhs), Ty::I32, span)
             },
-            PrimOp::StringEq
-            | PrimOp::StringAppend
-            | PrimOp::IntToString
-            | PrimOp::StringQuoted => {
+            PrimOp::StringEq | PrimOp::StringNe | PrimOp::StringAppend | PrimOp::StringQuoted => {
                 unreachable!("a string operation is selected as a call of its helper")
             },
         };

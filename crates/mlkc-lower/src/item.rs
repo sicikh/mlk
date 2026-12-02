@@ -523,6 +523,60 @@ impl ItemLowering<'_> {
             self.diagnostics.push(diagnostic);
         }
 
+        // An expected function is the declaration of a name an actual function implements, and
+        // a body of it would be a second implementation of the same name.
+        if attributes.expect
+            && let Some(body) = decl.body()
+        {
+            let error = LoweringError::ExpectFunctionHasBody {
+                function: function.clone(),
+            };
+            let diagnostic = LoweringDiag::new(error, syntax::span(self.file, body.syntax()));
+
+            self.diagnostics.push(diagnostic);
+        }
+
+        // An actual function is the implementation of an expected declaration, and a declaration
+        // without a body implements nothing.
+        if attributes.actual && decl.body().is_none() {
+            let error = LoweringError::ActualFunctionWithoutBody {
+                function: function.clone(),
+            };
+            let diagnostic = LoweringDiag::new(error, syntax::span(self.file, decl.syntax()));
+
+            self.diagnostics.push(diagnostic);
+        }
+
+        // One declaration cannot be both the name a platform provides and its implementation.
+        if attributes.expect && attributes.actual {
+            let error = LoweringError::ExpectActualConflict {
+                function: function.clone(),
+            };
+            let diagnostic = LoweringDiag::new(error, syntax::span(self.file, decl.syntax()));
+
+            self.diagnostics.push(diagnostic);
+        }
+
+        // The pairing of an expected and an actual declaration is a value of the project, and a
+        // caller of the expected name is a module of it: both declarations are interface names.
+        if attributes.expect && !visibility.is_public() {
+            let error = LoweringError::ExpectFunctionNotPublic {
+                function: function.clone(),
+            };
+            let diagnostic = LoweringDiag::new(error, syntax::span(self.file, decl.syntax()));
+
+            self.diagnostics.push(diagnostic);
+        }
+
+        if attributes.actual && !visibility.is_public() {
+            let error = LoweringError::ActualFunctionNotPublic {
+                function: function.clone(),
+            };
+            let diagnostic = LoweringDiag::new(error, syntax::span(self.file, decl.syntax()));
+
+            self.diagnostics.push(diagnostic);
+        }
+
         // An entry point is where a program begins: the host calls it from outside the module,
         // and a function the module keeps to itself is one nothing outside it can call.
         if attributes.entry && !visibility.is_public() {
@@ -537,7 +591,9 @@ impl ItemLowering<'_> {
         // An entry point is a function the program writes: `#[extern]` implements a function
         // outside the project, and `#[builtin]` in the compiler, so neither is where a person's
         // program begins.
-        if attributes.entry && (attributes.external || attributes.builtin) {
+        if attributes.entry
+            && (attributes.external || attributes.builtin || attributes.expect || attributes.actual)
+        {
             let error = LoweringError::EntryFunctionNotWritten {
                 function: function.clone(),
             };

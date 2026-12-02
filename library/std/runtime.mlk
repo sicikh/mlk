@@ -1,12 +1,24 @@
+// What a program says to the world outside it, and what the platform it runs on says about
+// itself.
+//
+// A function declared `#[extern]` is implemented by the host that runs the program: the
+// compiler emits an import of it, and the name a host implements is the name the linker uses.
+// A function declared `#[expect]` is a name of this module whose implementation the platform
+// module supplies; the pairing is made when the project is assembled, and a caller never
+// writes which platform it is on.
+
 #[no-prelude]
 module project::runtime
 
-// What a program of the language says to the world outside it. Every function here is
-// `#[extern]`: the compiler emits an import of it, and the host that runs the module --- a
-// process, a browser, a test --- says what it does. The name a host implements is the one the
-// linker uses: `std::runtime::print-int` is `print-int` of this module.
-
 use project::core::{Bool, Int, String, Unit}
+
+// The name of the platform the program was built for: `native` or `browser`.
+#[expect]
+pub fun platform-name(): String
+
+// Whether the program was built for the browser.
+#[expect]
+pub fun is-browser(): Bool
 
 #[extern]
 pub fun print-int(value: Int): Unit

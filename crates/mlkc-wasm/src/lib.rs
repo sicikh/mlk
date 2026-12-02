@@ -451,7 +451,7 @@ impl WasmDriver {
     /// Records the standard library, and hands over the files it is made of.
     fn register_library(&mut self) -> Vec<StdFile> {
         self.driver
-            .use_std()
+            .use_std_for(mlkc_stdlib::Platform::Browser)
             .into_iter()
             .map(|file| {
                 StdFile {
@@ -919,7 +919,7 @@ const HOST_FILE: &str = "host.wasm";
 /// failing at instantiation.
 ///
 /// [adr-0015]: ../../docs/adr/0015-standard-library.md
-const HOST_FUNCTIONS: &[&str] = &["print-int", "print-bool"];
+const HOST_FUNCTIONS: &[&str] = &["print-int", "print-bool", "console-log-int"];
 
 /// The module a host instantiates beside the program: the externs of the language, carried over
 /// the boundary as the plain numbers a host outside wasm has ([ADR-0018]).
@@ -2336,8 +2336,13 @@ mod tests {
 
         assert_eq!(paths, [
             "/std/core.mlk",
+            "/std/ops.mlk",
+            "/std/containers.mlk",
+            "/std/string.mlk",
+            "/std/runtime.mlk",
             "/std/prelude.mlk",
-            "/std/runtime.mlk"
+            "/std/runtime/browser.mlk",
+            "/std/browser.mlk"
         ]);
         assert!(
             files[0].text.contains("module project::core"),
@@ -3768,17 +3773,15 @@ mod tests {
             "{}",
             serde_json::to_string(&run.diagnostics).unwrap_or_default(),
         );
-        assert_eq!(
-            run.modules.last().map(|module| module.name.as_str()),
-            Some("app::main"),
-            "a provider comes before the modules that import it",
-        );
-        assert!(
-            run.modules
-                .iter()
-                .any(|module| module.name == "std::runtime"),
-            "the library is part of the program",
-        );
+        // The program calls the functions the host implements and no function of the library:
+        // the only module of the program is the one that declares the entry.
+        let names: Vec<&str> = run
+            .modules
+            .iter()
+            .map(|module| module.name.as_str())
+            .collect();
+
+        assert_eq!(names, ["app::main"]);
 
         // The debug information of a browser is the source map, and the editor runs under the
         // map alone ([`DebugInfo::SourceMap`]): the program carries it, and no table of DWARF
@@ -3834,6 +3837,17 @@ mod tests {
                 "print-bool",
                 |mut caller: wasmtime::Caller<'_, Vec<String>>, value: i32| -> i32 {
                     caller.data_mut().push((value != 0).to_string());
+
+                    0
+                },
+            )
+            .expect("the host function to be defined");
+        linker
+            .func_wrap(
+                "host",
+                "console-log-int",
+                |mut caller: wasmtime::Caller<'_, Vec<String>>, value: i32| -> i32 {
+                    caller.data_mut().push(format!("console: {value}"));
 
                     0
                 },
@@ -3901,6 +3915,37 @@ mod tests {
             .expect("the entry point to run");
 
         assert_eq!(store.into_data(), ["true", "42"]);
+    }
+
+    #[test]
+    fn the_browser_library_offers_the_module_of_the_browser() {
+        let mut driver = WasmDriver::new();
+        driver.register_library();
+        driver.set_text(
+            "/main.mlk",
+            Some(
+                "use std::browser::console-log-int\n\n#[entry]\npub fun main(): Unit =\n    console-log-int(1)\n"
+                    .to_owned(),
+            ),
+        );
+
+        let run = driver.program_of().expect("the program to describe");
+        let main = run
+            .manifest
+            .modules
+            .iter()
+            .find(|module| module.name == "app::main")
+            .expect("the module of the entry");
+
+        assert!(run.problems.is_empty(), "{:?}", run.problems);
+        assert!(
+            main.imports.iter().any(|import| {
+                import.external
+                    && import.module == "std::browser"
+                    && import.name == "console-log-int"
+            }),
+            "the browser module to provide the function the program calls",
+        );
     }
 
     #[test]

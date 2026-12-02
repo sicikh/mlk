@@ -7,7 +7,7 @@ expression: snapshot
 ### Item Tree
 
 ```
-MODULE #3 project::main
+MODULE #7 project::main
 
 ITEM TREE
   fun direct  @2.0
@@ -42,14 +42,107 @@ ITEM TREE
   use Bool  prelude
     path: std::prelude::Bool
     visibility: private
+  use Eq  prelude
+    path: std::prelude::Eq
+    visibility: private
+  use Ord  prelude
+    path: std::prelude::Ord
+    visibility: private
+  use Ordering  prelude
+    path: std::prelude::Ordering
+    visibility: private
   use Show  prelude
     path: std::prelude::Show
+    visibility: private
+  use eq-int  prelude
+    path: std::prelude::eq-int
+    visibility: private
+  use eq-bool  prelude
+    path: std::prelude::eq-bool
+    visibility: private
+  use eq-string  prelude
+    path: std::prelude::eq-string
+    visibility: private
+  use eq-unit  prelude
+    path: std::prelude::eq-unit
+    visibility: private
+  use eq-ordering  prelude
+    path: std::prelude::eq-ordering
+    visibility: private
+  use ord-int  prelude
+    path: std::prelude::ord-int
+    visibility: private
+  use ord-bool  prelude
+    path: std::prelude::ord-bool
+    visibility: private
+  use ord-unit  prelude
+    path: std::prelude::ord-unit
+    visibility: private
+  use ord-ordering  prelude
+    path: std::prelude::ord-ordering
     visibility: private
   use show-int  prelude
     path: std::prelude::show-int
     visibility: private
+  use show-bool  prelude
+    path: std::prelude::show-bool
+    visibility: private
   use show-string  prelude
     path: std::prelude::show-string
+    visibility: private
+  use show-unit  prelude
+    path: std::prelude::show-unit
+    visibility: private
+  use show-ordering  prelude
+    path: std::prelude::show-ordering
+    visibility: private
+  use Option  prelude
+    path: std::prelude::Option
+    visibility: private
+  use Result  prelude
+    path: std::prelude::Result
+    visibility: private
+  use List  prelude
+    path: std::prelude::List
+    visibility: private
+  use option-eq  prelude
+    path: std::prelude::option-eq
+    visibility: private
+  use option-ord  prelude
+    path: std::prelude::option-ord
+    visibility: private
+  use option-show  prelude
+    path: std::prelude::option-show
+    visibility: private
+  use result-eq  prelude
+    path: std::prelude::result-eq
+    visibility: private
+  use result-ord  prelude
+    path: std::prelude::result-ord
+    visibility: private
+  use result-show  prelude
+    path: std::prelude::result-show
+    visibility: private
+  use list-eq  prelude
+    path: std::prelude::list-eq
+    visibility: private
+  use list-ord  prelude
+    path: std::prelude::list-ord
+    visibility: private
+  use list-show  prelude
+    path: std::prelude::list-show
+    visibility: private
+  use string-append  prelude
+    path: std::prelude::string-append
+    visibility: private
+  use int-to-string  prelude
+    path: std::prelude::int-to-string
+    visibility: private
+  use platform-name  prelude
+    path: std::prelude::platform-name
+    visibility: private
+  use is-browser  prelude
+    path: std::prelude::is-browser
     visibility: private
   use print-int  prelude
     path: std::prelude::print-int
@@ -67,7 +160,7 @@ ITEM TREE
 `fun direct`
 
 ```
-BODY fun direct in module #3
+BODY fun direct in module #7
 
 root expr#6
 params
@@ -97,7 +190,7 @@ functions
 `fun mutual`
 
 ```
-BODY fun mutual in module #3
+BODY fun mutual in module #7
 
 root expr#23
 params
@@ -151,7 +244,7 @@ functions
 `fun with_a_lambda`
 
 ```
-BODY fun with_a_lambda in module #3
+BODY fun with_a_lambda in module #7
 
 root expr#9
 params
@@ -186,7 +279,7 @@ functions
 `fun from_a_lambda`
 
 ```
-BODY fun from_a_lambda in module #3
+BODY fun from_a_lambda in module #7
 
 root expr#11
 params
@@ -225,7 +318,7 @@ functions
 `fun nested_local`
 
 ```
-BODY fun nested_local in module #3
+BODY fun nested_local in module #7
 
 root expr#10
 params

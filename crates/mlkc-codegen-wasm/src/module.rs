@@ -928,11 +928,11 @@ fn string_helpers_of(module: &ModuleMir) -> BTreeSet<BuiltinFunction> {
                     mlkc_mir::PrimOp::StringEq => {
                         helpers.insert(BuiltinFunction::StringEq);
                     },
+                    mlkc_mir::PrimOp::StringNe => {
+                        helpers.insert(BuiltinFunction::StringNe);
+                    },
                     mlkc_mir::PrimOp::StringAppend => {
                         helpers.insert(BuiltinFunction::StringAppend);
-                    },
-                    mlkc_mir::PrimOp::IntToString => {
-                        helpers.insert(BuiltinFunction::IntToString);
                     },
                     mlkc_mir::PrimOp::StringQuoted => {
                         helpers.insert(BuiltinFunction::StringQuoted);

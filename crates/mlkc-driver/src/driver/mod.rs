@@ -1,6 +1,7 @@
 //! The driver's state: the table of slots, the counters of what the passes did, the clock the
 //! host gave it, the guards around a pass, and the report a bug leaves.
 
+mod actuals;
 mod check;
 mod diagnostics;
 mod graph;
@@ -32,7 +33,7 @@ use mlkc_hir_def::{
     BodyEntityLoc, Closure, Interface, ItemLocLike, ModuleId, ModuleIndex, PlainPathId,
     ProjectDefMap, ProjectGraph, ProjectId, Resolution,
 };
-use mlkc_hir_ty::{Builtins, CanonicalTypes, CheckedBody, ModuleTypes};
+use mlkc_hir_ty::{Actuals, Builtins, CanonicalTypes, CheckedBody, ModuleTypes};
 use mlkc_line_index::LineIndex;
 use mlkc_mir::{Bodies, Body as MirBody};
 use mlkc_mir_opt::InlineBudget;
@@ -105,6 +106,8 @@ pub struct Driver {
     /// [ADR-0033]: ../../docs/adr/0033-import-cycles.md
     /// [ADR-0041]: ../../docs/adr/0041-alias-expansion-in-the-surface.md
     signatures_stack: Vec<ModuleId>,
+    /// The actual function of every expected declaration of the projects of the graph.
+    actuals: Option<ActualsSlot>,
     /// The check of every body that has been checked.
     checks: FxHashMap<BodyEntityLoc, CheckSlot>,
     /// The MIR of every body that checks clean, in the CFG form.
@@ -322,6 +325,18 @@ struct CoherenceSlot {
     value: Arc<[CoherenceDiag]>,
 }
 
+/// The actual function of every expected declaration, and what pairing read.
+struct ActualsSlot {
+    /// The modules whose declarations the pairing read.
+    modules: Vec<ModuleId>,
+    /// The HIR of every module, as the pairing read it.
+    lowered: Vec<Arc<Lowered>>,
+    /// The value, retained so that the driver can hand it out and compare it later.
+    value: Arc<Actuals>,
+    /// What pairing the declarations reported.
+    diagnostics: Arc<[Diagnostic]>,
+}
+
 /// The type surface of a module, and what resolving its written types reported.
 #[derive(Debug, Clone)]
 struct Signatures {
@@ -423,6 +438,8 @@ struct MirSlot {
     closure: Closure,
     /// The data types of the language the lowering was given.
     builtins: Builtins,
+    /// The actual function of every expected declaration.
+    actuals: Arc<Actuals>,
     /// The type surfaces the lowering read, the shapes of the data types among them.
     types: BTreeMap<ModuleId, Arc<ModuleTypes>>,
     /// The check the lowering read.

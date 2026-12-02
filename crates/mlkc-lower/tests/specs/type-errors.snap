@@ -7,7 +7,7 @@ expression: snapshot
 ### Item Tree
 
 ```
-MODULE #3 project::main
+MODULE #7 project::main
 
 ITEM TREE
   fun one  @2.0
@@ -173,14 +173,107 @@ ITEM TREE
   use Bool  prelude
     path: std::prelude::Bool
     visibility: private
+  use Eq  prelude
+    path: std::prelude::Eq
+    visibility: private
+  use Ord  prelude
+    path: std::prelude::Ord
+    visibility: private
+  use Ordering  prelude
+    path: std::prelude::Ordering
+    visibility: private
   use Show  prelude
     path: std::prelude::Show
+    visibility: private
+  use eq-int  prelude
+    path: std::prelude::eq-int
+    visibility: private
+  use eq-bool  prelude
+    path: std::prelude::eq-bool
+    visibility: private
+  use eq-string  prelude
+    path: std::prelude::eq-string
+    visibility: private
+  use eq-unit  prelude
+    path: std::prelude::eq-unit
+    visibility: private
+  use eq-ordering  prelude
+    path: std::prelude::eq-ordering
+    visibility: private
+  use ord-int  prelude
+    path: std::prelude::ord-int
+    visibility: private
+  use ord-bool  prelude
+    path: std::prelude::ord-bool
+    visibility: private
+  use ord-unit  prelude
+    path: std::prelude::ord-unit
+    visibility: private
+  use ord-ordering  prelude
+    path: std::prelude::ord-ordering
     visibility: private
   use show-int  prelude
     path: std::prelude::show-int
     visibility: private
+  use show-bool  prelude
+    path: std::prelude::show-bool
+    visibility: private
   use show-string  prelude
     path: std::prelude::show-string
+    visibility: private
+  use show-unit  prelude
+    path: std::prelude::show-unit
+    visibility: private
+  use show-ordering  prelude
+    path: std::prelude::show-ordering
+    visibility: private
+  use Option  prelude
+    path: std::prelude::Option
+    visibility: private
+  use Result  prelude
+    path: std::prelude::Result
+    visibility: private
+  use List  prelude
+    path: std::prelude::List
+    visibility: private
+  use option-eq  prelude
+    path: std::prelude::option-eq
+    visibility: private
+  use option-ord  prelude
+    path: std::prelude::option-ord
+    visibility: private
+  use option-show  prelude
+    path: std::prelude::option-show
+    visibility: private
+  use result-eq  prelude
+    path: std::prelude::result-eq
+    visibility: private
+  use result-ord  prelude
+    path: std::prelude::result-ord
+    visibility: private
+  use result-show  prelude
+    path: std::prelude::result-show
+    visibility: private
+  use list-eq  prelude
+    path: std::prelude::list-eq
+    visibility: private
+  use list-ord  prelude
+    path: std::prelude::list-ord
+    visibility: private
+  use list-show  prelude
+    path: std::prelude::list-show
+    visibility: private
+  use string-append  prelude
+    path: std::prelude::string-append
+    visibility: private
+  use int-to-string  prelude
+    path: std::prelude::int-to-string
+    visibility: private
+  use platform-name  prelude
+    path: std::prelude::platform-name
+    visibility: private
+  use is-browser  prelude
+    path: std::prelude::is-browser
     visibility: private
   use print-int  prelude
     path: std::prelude::print-int
@@ -198,7 +291,7 @@ ITEM TREE
 `fun one`
 
 ```
-BODY fun one in module #3
+BODY fun one in module #7
 
 root expr#0
 exprs
@@ -208,7 +301,7 @@ exprs
 `fun takes`
 
 ```
-BODY fun takes in module #3
+BODY fun takes in module #7
 
 root expr#0
 params
@@ -224,7 +317,7 @@ paths
 `fun wrong-argument`
 
 ```
-BODY fun wrong-argument in module #3
+BODY fun wrong-argument in module #7
 
 root expr#2
 exprs
@@ -238,7 +331,7 @@ paths
 `fun wrong-arity`
 
 ```
-BODY fun wrong-arity in module #3
+BODY fun wrong-arity in module #7
 
 root expr#1
 exprs
@@ -251,7 +344,7 @@ paths
 `fun extra-argument`
 
 ```
-BODY fun extra-argument in module #3
+BODY fun extra-argument in module #7
 
 root expr#3
 exprs
@@ -266,7 +359,7 @@ paths
 `fun not-callable`
 
 ```
-BODY fun not-callable in module #3
+BODY fun not-callable in module #7
 
 root expr#3
 exprs
@@ -283,7 +376,7 @@ paths
 `fun applied`
 
 ```
-BODY fun applied in module #3
+BODY fun applied in module #7
 
 root expr#0
 params
@@ -299,7 +392,7 @@ paths
 `fun no-equality`
 
 ```
-BODY fun no-equality in module #3
+BODY fun no-equality in module #7
 
 root expr#2
 params
@@ -320,7 +413,7 @@ paths
 `fun condition-not-a-bool`
 
 ```
-BODY fun condition-not-a-bool in module #3
+BODY fun condition-not-a-bool in module #7
 
 root expr#3
 params
@@ -339,7 +432,7 @@ paths
 `fun branch-of-another-type`
 
 ```
-BODY fun branch-of-another-type in module #3
+BODY fun branch-of-another-type in module #7
 
 root expr#5
 exprs
@@ -354,7 +447,7 @@ exprs
 `fun arm-of-another-type`
 
 ```
-BODY fun arm-of-another-type in module #3
+BODY fun arm-of-another-type in module #7
 
 root expr#2
 params
@@ -372,7 +465,7 @@ paths
 `fun non_exhaustive`
 
 ```
-BODY fun non_exhaustive in module #3
+BODY fun non_exhaustive in module #7
 
 root expr#2
 params
@@ -391,7 +484,7 @@ paths
 `fun match_arm_of_another_type`
 
 ```
-BODY fun match_arm_of_another_type in module #3
+BODY fun match_arm_of_another_type in module #7
 
 root expr#3
 params
@@ -412,7 +505,7 @@ paths
 `member impl show-int-box::show`
 
 ```
-BODY member impl show-int-box::show in module #3
+BODY member impl show-int-box::show in module #7
 
 root expr#0
 params
@@ -426,7 +519,7 @@ pats
 `member impl show-int-box-again::show`
 
 ```
-BODY member impl show-int-box-again::show in module #3
+BODY member impl show-int-box-again::show in module #7
 
 root expr#0
 params
@@ -440,7 +533,7 @@ pats
 `member impl show-other::show`
 
 ```
-BODY member impl show-other::show in module #3
+BODY member impl show-other::show in module #7
 
 root expr#0
 params
@@ -454,7 +547,7 @@ pats
 `member impl show-box::show`
 
 ```
-BODY member impl show-box::show in module #3
+BODY member impl show-box::show in module #7
 
 root expr#3
 params
@@ -474,7 +567,7 @@ paths
 `fun show`
 
 ```
-BODY fun show in module #3
+BODY fun show in module #7
 
 root expr#2
 params
@@ -493,7 +586,7 @@ paths
 `fun unknown-entry`
 
 ```
-BODY fun unknown-entry in module #3
+BODY fun unknown-entry in module #7
 
 root expr#2
 exprs
@@ -508,7 +601,7 @@ paths
 `fun duplicate-entry`
 
 ```
-BODY fun duplicate-entry in module #3
+BODY fun duplicate-entry in module #7
 
 root expr#2
 exprs
@@ -523,7 +616,7 @@ paths
 `fun unused-entry`
 
 ```
-BODY fun unused-entry in module #3
+BODY fun unused-entry in module #7
 
 root expr#2
 exprs
@@ -538,7 +631,7 @@ paths
 `fun mismatched-entry`
 
 ```
-BODY fun mismatched-entry in module #3
+BODY fun mismatched-entry in module #7
 
 root expr#2
 exprs
@@ -553,7 +646,7 @@ paths
 `fun ambiguous-entry`
 
 ```
-BODY fun ambiguous-entry in module #3
+BODY fun ambiguous-entry in module #7
 
 root expr#4
 exprs
@@ -571,7 +664,7 @@ paths
 `member impl index-counter2::get`
 
 ```
-BODY member impl index-counter2::get in module #3
+BODY member impl index-counter2::get in module #7
 
 root expr#0
 params
@@ -587,7 +680,7 @@ pats
 `fun need-int`
 
 ```
-BODY fun need-int in module #3
+BODY fun need-int in module #7
 
 root expr#3
 params
@@ -607,7 +700,7 @@ paths
 `fun calls-wrong`
 
 ```
-BODY fun calls-wrong in module #3
+BODY fun calls-wrong in module #7
 
 root expr#2
 params
@@ -626,7 +719,7 @@ paths
 `fun escapes-result`
 
 ```
-BODY fun escapes-result in module #3
+BODY fun escapes-result in module #7
 
 root expr#5
 exprs
@@ -645,7 +738,7 @@ paths
 `fun escapes-closure-parameter`
 
 ```
-BODY fun escapes-closure-parameter in module #3
+BODY fun escapes-closure-parameter in module #7
 
 root expr#5
 exprs
@@ -665,7 +758,7 @@ paths
 `fun escapes-closure-result`
 
 ```
-BODY fun escapes-closure-result in module #3
+BODY fun escapes-closure-result in module #7
 
 root expr#6
 exprs

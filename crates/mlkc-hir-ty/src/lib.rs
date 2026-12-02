@@ -22,6 +22,7 @@
 //! # Modules
 //!
 //! - [`ty`] --- a type, and how it reads.
+//! - [`actuals`] --- what an expected declaration is implemented by.
 //! - [`builtins`] --- the data types the language itself declares.
 //! - [`module_types`] --- the type surface of a module.
 //! - [`canonical`] --- the normal form of every type of a project ([ADR-0038]).
@@ -31,6 +32,7 @@
 //! - [`deps`] --- what a check reads of the rest of the project.
 //! - [`dump`] --- a reading of the values, for a person and for a diff.
 
+pub mod actuals;
 pub mod alias_types;
 pub mod builtins;
 pub mod canonical;
@@ -44,6 +46,7 @@ pub mod module_types;
 pub mod ty;
 
 pub use crate::{
+    actuals::Actuals,
     alias_types::AliasType,
     builtins::{BuiltinFunction, BuiltinFunctions, Builtins},
     canonical::{CanonicalTypes, canonical_types, match_arguments, match_impl_arguments},

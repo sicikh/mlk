@@ -9,9 +9,9 @@ expression: snapshot
 ```
 SCOPE
   main
-    value: fun main in module #3 (private)
+    value: fun main in module #7 (private)
   make
-    value: fun make in module #3 (private)
+    value: fun make in module #7 (private)
   Int
     ty: data Int in module #0 (private)
   Unit
@@ -20,13 +20,52 @@ SCOPE
     ty: data String in module #0 (private)
   Bool
     ty: data Bool in module #0 (private)
+  Eq
+  Ord
+  Ordering
+    ty: data Ordering in module #1 (private)
   Show
+  eq-int
+  eq-bool
+  eq-string
+  eq-unit
+  eq-ordering
+  ord-int
+  ord-bool
+  ord-unit
+  ord-ordering
   show-int
+  show-bool
   show-string
+  show-unit
+  show-ordering
+  Option
+    ty: data Option in module #2 (private)
+  Result
+    ty: data Result in module #2 (private)
+  List
+    ty: data List in module #2 (private)
+  option-eq
+  option-ord
+  option-show
+  result-eq
+  result-ord
+  result-show
+  list-eq
+  list-ord
+  list-show
+  string-append
+    value: fun string-append in module #0 (private)
+  int-to-string
+    value: fun int-to-string in module #3 (private)
+  platform-name
+    value: fun platform-name in module #4 (private)
+  is-browser
+    value: fun is-browser in module #4 (private)
   print-int
-    value: fun print-int in module #2 (private)
+    value: fun print-int in module #4 (private)
   print-bool
-    value: fun print-bool in module #2 (private)
+    value: fun print-bool in module #4 (private)
   print-string
-    value: fun print-string in module #2 (private)
+    value: fun print-string in module #4 (private)
 ```

@@ -1,10 +1,11 @@
 //! The functions the compiler writes for its string operations ([ADR-0018], [ADR-0039]).
 //!
 //! A string is a GC array of bytes, and its length is the array's length ([ADR-0018]).
-//! The operations the library declares `#[builtin]` are small functions of the module the
-//! compiler emits: an equality, a concatenation, the decimal text of an integer, and the
-//! quoted spelling of a string. They are written in the target's own instructions rather than
-//! in the language, because the language has no operation over a byte.
+//! The operations are small functions of the module the compiler emits: the equality the
+//! language's `==` and its string literal patterns use, the concatenation the library declares
+//! `#[builtin]`, and the quoted spelling it declares as well. They are written in the target's
+//! own instructions rather than in the language, because the language has no operation over a
+//! byte.
 //!
 //! The functions are planned only when a body of the module uses one, so a module that never
 //! touches a string carries neither the type nor the code ([ADR-0008]).
@@ -32,9 +33,8 @@ pub(crate) fn array_type() -> wasm_encoder::ArrayType {
 /// The parameters and result of one string function, as the type section declares them.
 pub(crate) fn signature(function: BuiltinFunction) -> (Vec<ValType>, ValType) {
     match function {
-        BuiltinFunction::StringEq => (vec![eqref(), eqref()], i31()),
+        BuiltinFunction::StringEq | BuiltinFunction::StringNe => (vec![eqref(), eqref()], i31()),
         BuiltinFunction::StringAppend => (vec![eqref(), eqref()], eqref()),
-        BuiltinFunction::IntToString => (vec![i31()], eqref()),
         BuiltinFunction::StringQuoted => (vec![eqref()], eqref()),
     }
 }
@@ -42,9 +42,9 @@ pub(crate) fn signature(function: BuiltinFunction) -> (Vec<ValType>, ValType) {
 /// The body of one string function, over the array type `bytes`.
 pub(crate) fn body(function: BuiltinFunction, bytes: u32) -> Function {
     match function {
-        BuiltinFunction::StringEq => equality(bytes),
+        BuiltinFunction::StringEq => equality(bytes, true),
+        BuiltinFunction::StringNe => equality(bytes, false),
         BuiltinFunction::StringAppend => concatenation(bytes),
-        BuiltinFunction::IntToString => decimal(bytes),
         BuiltinFunction::StringQuoted => quoted(bytes),
     }
 }
@@ -102,7 +102,7 @@ fn length(bytes: u32, local: u32) -> [Instruction<'static>; 3] {
 /// the boxed boolean, which is how a word crosses the ABI ([ADR-0018]).
 ///
 /// [ADR-0018]: ../../docs/adr/0018-values-as-words.md
-fn equality(bytes: u32) -> Function {
+fn equality(bytes: u32, equal: bool) -> Function {
     // Locals: a's length, b's length, and the index.
     let mut function = Function::new([(3, ValType::I32)]);
     let (len_a, len_b, index) = (2, 3, 4);
@@ -123,7 +123,7 @@ fn equality(bytes: u32) -> Function {
     function.instruction(&Instruction::LocalGet(len_b));
     function.instruction(&Instruction::I32Ne);
     function.instruction(&Instruction::If(BlockType::Empty));
-    function.instruction(&Instruction::I32Const(0));
+    function.instruction(&Instruction::I32Const(if equal { 0 } else { 1 }));
     function.instruction(&Instruction::RefI31);
     function.instruction(&Instruction::Return);
     function.instruction(&Instruction::End);
@@ -150,7 +150,7 @@ fn equality(bytes: u32) -> Function {
     function.instruction(&get(bytes));
     function.instruction(&Instruction::I32Ne);
     function.instruction(&Instruction::If(BlockType::Empty));
-    function.instruction(&Instruction::I32Const(0));
+    function.instruction(&Instruction::I32Const(if equal { 0 } else { 1 }));
     function.instruction(&Instruction::RefI31);
     function.instruction(&Instruction::Return);
     function.instruction(&Instruction::End);
@@ -161,7 +161,7 @@ fn equality(bytes: u32) -> Function {
     function.instruction(&Instruction::Br(0));
     function.instruction(&Instruction::End);
     function.instruction(&Instruction::End);
-    function.instruction(&Instruction::I32Const(1));
+    function.instruction(&Instruction::I32Const(if equal { 1 } else { 0 }));
     function.instruction(&Instruction::RefI31);
     function.instruction(&Instruction::End);
 
@@ -215,118 +215,6 @@ fn concatenation(bytes: u32) -> Function {
         array_type_index_dst: bytes,
         array_type_index_src: bytes,
     });
-    function.instruction(&Instruction::LocalGet(result));
-    function.instruction(&Instruction::End);
-
-    function
-}
-
-/// The decimal text of an integer: `(i31) -> eqref`.
-///
-/// The number is read out of its box, the sign is written separately, and the digits are
-/// written from the end: the last digit of the number is the last byte of the text.
-fn decimal(bytes: u32) -> Function {
-    // Locals: the value, the sign, the number of digits, the value being counted down, the
-    // total length, the digits left to write, the index being written, and the result.
-    let mut function = Function::new([(7, ValType::I32), (1, bytes_val(bytes))]);
-    let (value, sign, digits, rest, total, left, index, result) = (1, 2, 3, 4, 5, 6, 7, 8);
-
-    function.instruction(&Instruction::LocalGet(0));
-    function.instruction(&Instruction::I31GetS);
-    function.instruction(&Instruction::LocalSet(value));
-    function.instruction(&Instruction::I32Const(0));
-    function.instruction(&Instruction::LocalSet(sign));
-    // A negative number is written with a minus, and its magnitude is the digits.
-    function.instruction(&Instruction::LocalGet(value));
-    function.instruction(&Instruction::I32Const(0));
-    function.instruction(&Instruction::I32LtS);
-    function.instruction(&Instruction::If(BlockType::Empty));
-    function.instruction(&Instruction::I32Const(1));
-    function.instruction(&Instruction::LocalSet(sign));
-    function.instruction(&Instruction::I32Const(0));
-    function.instruction(&Instruction::LocalGet(value));
-    function.instruction(&Instruction::I32Sub);
-    function.instruction(&Instruction::LocalSet(value));
-    function.instruction(&Instruction::End);
-    // The count of the digits: one, and one more per division by ten that changes the number.
-    function.instruction(&Instruction::I32Const(1));
-    function.instruction(&Instruction::LocalSet(digits));
-    function.instruction(&Instruction::LocalGet(value));
-    function.instruction(&Instruction::LocalSet(rest));
-    function.instruction(&Instruction::Block(BlockType::Empty));
-
-    let done = 1;
-
-    function.instruction(&Instruction::Loop(BlockType::Empty));
-    function.instruction(&Instruction::LocalGet(rest));
-    function.instruction(&Instruction::I32Const(10));
-    function.instruction(&Instruction::I32LtS);
-    function.instruction(&Instruction::BrIf(done));
-    function.instruction(&Instruction::LocalGet(rest));
-    function.instruction(&Instruction::I32Const(10));
-    function.instruction(&Instruction::I32DivS);
-    function.instruction(&Instruction::LocalSet(rest));
-    function.instruction(&Instruction::LocalGet(digits));
-    function.instruction(&Instruction::I32Const(1));
-    function.instruction(&Instruction::I32Add);
-    function.instruction(&Instruction::LocalSet(digits));
-    function.instruction(&Instruction::Br(0));
-    function.instruction(&Instruction::End);
-    function.instruction(&Instruction::End);
-    // The text is the digits and, where the number is negative, the sign.
-    function.instruction(&Instruction::LocalGet(digits));
-    function.instruction(&Instruction::LocalGet(sign));
-    function.instruction(&Instruction::I32Add);
-    function.instruction(&Instruction::LocalSet(total));
-    function.instruction(&Instruction::LocalGet(total));
-    function.instruction(&Instruction::ArrayNewDefault(bytes));
-    function.instruction(&Instruction::LocalSet(result));
-    function.instruction(&Instruction::LocalGet(digits));
-    function.instruction(&Instruction::LocalSet(left));
-    function.instruction(&Instruction::Block(BlockType::Empty));
-
-    let done = 1;
-
-    function.instruction(&Instruction::Loop(BlockType::Empty));
-    function.instruction(&Instruction::LocalGet(left));
-    function.instruction(&Instruction::I32Eqz);
-    function.instruction(&Instruction::BrIf(done));
-    // index = left - 1 + sign
-    function.instruction(&Instruction::LocalGet(left));
-    function.instruction(&Instruction::I32Const(1));
-    function.instruction(&Instruction::I32Sub);
-    function.instruction(&Instruction::LocalGet(sign));
-    function.instruction(&Instruction::I32Add);
-    function.instruction(&Instruction::LocalSet(index));
-    // result[index] = '0' + value % 10
-    function.instruction(&Instruction::LocalGet(result));
-    function.instruction(&Instruction::LocalGet(index));
-    function.instruction(&Instruction::LocalGet(value));
-    function.instruction(&Instruction::I32Const(10));
-    function.instruction(&Instruction::I32RemS);
-    function.instruction(&Instruction::I32Const(48));
-    function.instruction(&Instruction::I32Add);
-    function.instruction(&set(bytes));
-    // value /= 10; left -= 1
-    function.instruction(&Instruction::LocalGet(value));
-    function.instruction(&Instruction::I32Const(10));
-    function.instruction(&Instruction::I32DivS);
-    function.instruction(&Instruction::LocalSet(value));
-    function.instruction(&Instruction::LocalGet(left));
-    function.instruction(&Instruction::I32Const(1));
-    function.instruction(&Instruction::I32Sub);
-    function.instruction(&Instruction::LocalSet(left));
-    function.instruction(&Instruction::Br(0));
-    function.instruction(&Instruction::End);
-    function.instruction(&Instruction::End);
-    // The sign, where the number is negative.
-    function.instruction(&Instruction::LocalGet(sign));
-    function.instruction(&Instruction::If(BlockType::Empty));
-    function.instruction(&Instruction::LocalGet(result));
-    function.instruction(&Instruction::I32Const(0));
-    function.instruction(&Instruction::I32Const(45));
-    function.instruction(&set(bytes));
-    function.instruction(&Instruction::End);
     function.instruction(&Instruction::LocalGet(result));
     function.instruction(&Instruction::End);
 
@@ -576,8 +464,8 @@ mod tests {
     #[test]
     fn every_string_helper_validates() {
         validates(BuiltinFunction::StringEq);
+        validates(BuiltinFunction::StringNe);
         validates(BuiltinFunction::StringAppend);
-        validates(BuiltinFunction::IntToString);
         validates(BuiltinFunction::StringQuoted);
     }
 }

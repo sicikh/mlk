@@ -7,7 +7,7 @@ expression: snapshot
 ### Item Tree
 
 ```
-MODULE #3 project::main
+MODULE #7 project::main
 
 ITEM TREE
   class Eq  @2.0
@@ -322,14 +322,107 @@ ITEM TREE
   use Bool  prelude
     path: std::prelude::Bool
     visibility: private
+  use Eq  prelude
+    path: std::prelude::Eq
+    visibility: private
+  use Ord  prelude
+    path: std::prelude::Ord
+    visibility: private
+  use Ordering  prelude
+    path: std::prelude::Ordering
+    visibility: private
   use Show  prelude
     path: std::prelude::Show
+    visibility: private
+  use eq-int  prelude
+    path: std::prelude::eq-int
+    visibility: private
+  use eq-bool  prelude
+    path: std::prelude::eq-bool
+    visibility: private
+  use eq-string  prelude
+    path: std::prelude::eq-string
+    visibility: private
+  use eq-unit  prelude
+    path: std::prelude::eq-unit
+    visibility: private
+  use eq-ordering  prelude
+    path: std::prelude::eq-ordering
+    visibility: private
+  use ord-int  prelude
+    path: std::prelude::ord-int
+    visibility: private
+  use ord-bool  prelude
+    path: std::prelude::ord-bool
+    visibility: private
+  use ord-unit  prelude
+    path: std::prelude::ord-unit
+    visibility: private
+  use ord-ordering  prelude
+    path: std::prelude::ord-ordering
     visibility: private
   use show-int  prelude
     path: std::prelude::show-int
     visibility: private
+  use show-bool  prelude
+    path: std::prelude::show-bool
+    visibility: private
   use show-string  prelude
     path: std::prelude::show-string
+    visibility: private
+  use show-unit  prelude
+    path: std::prelude::show-unit
+    visibility: private
+  use show-ordering  prelude
+    path: std::prelude::show-ordering
+    visibility: private
+  use Option  prelude
+    path: std::prelude::Option
+    visibility: private
+  use Result  prelude
+    path: std::prelude::Result
+    visibility: private
+  use List  prelude
+    path: std::prelude::List
+    visibility: private
+  use option-eq  prelude
+    path: std::prelude::option-eq
+    visibility: private
+  use option-ord  prelude
+    path: std::prelude::option-ord
+    visibility: private
+  use option-show  prelude
+    path: std::prelude::option-show
+    visibility: private
+  use result-eq  prelude
+    path: std::prelude::result-eq
+    visibility: private
+  use result-ord  prelude
+    path: std::prelude::result-ord
+    visibility: private
+  use result-show  prelude
+    path: std::prelude::result-show
+    visibility: private
+  use list-eq  prelude
+    path: std::prelude::list-eq
+    visibility: private
+  use list-ord  prelude
+    path: std::prelude::list-ord
+    visibility: private
+  use list-show  prelude
+    path: std::prelude::list-show
+    visibility: private
+  use string-append  prelude
+    path: std::prelude::string-append
+    visibility: private
+  use int-to-string  prelude
+    path: std::prelude::int-to-string
+    visibility: private
+  use platform-name  prelude
+    path: std::prelude::platform-name
+    visibility: private
+  use is-browser  prelude
+    path: std::prelude::is-browser
     visibility: private
   use print-int  prelude
     path: std::prelude::print-int
@@ -347,7 +440,7 @@ ITEM TREE
 `member class Eq::eq`
 
 ```
-BODY member class Eq::eq in module #3
+BODY member class Eq::eq in module #7
 
 root expr#5
 params
@@ -372,7 +465,7 @@ paths
 `member class Eq::neq`
 
 ```
-BODY member class Eq::neq in module #3
+BODY member class Eq::neq in module #7
 
 root expr#5
 params
@@ -397,7 +490,7 @@ paths
 `member impl index-counter::get`
 
 ```
-BODY member impl index-counter::get in module #3
+BODY member impl index-counter::get in module #7
 
 root expr#0
 params
@@ -415,7 +508,7 @@ paths
 `fun get-counter`
 
 ```
-BODY fun get-counter in module #3
+BODY fun get-counter in module #7
 
 root expr#3
 params
@@ -435,7 +528,7 @@ paths
 `fun get-counter-impl`
 
 ```
-BODY fun get-counter-impl in module #3
+BODY fun get-counter-impl in module #7
 
 root expr#2
 params
@@ -454,7 +547,7 @@ paths
 `member impl index-list::get`
 
 ```
-BODY member impl index-list::get in module #3
+BODY member impl index-list::get in module #7
 
 root expr#0
 params
@@ -472,7 +565,7 @@ paths
 `fun list-through`
 
 ```
-BODY fun list-through in module #3
+BODY fun list-through in module #7
 
 root expr#3
 params
@@ -492,7 +585,7 @@ paths
 `fun list-through-impl`
 
 ```
-BODY fun list-through-impl in module #3
+BODY fun list-through-impl in module #7
 
 root expr#2
 params
@@ -511,7 +604,7 @@ paths
 `fun output-through`
 
 ```
-BODY fun output-through in module #3
+BODY fun output-through in module #7
 
 root expr#3
 params
@@ -531,7 +624,7 @@ paths
 `fun output-through-impl`
 
 ```
-BODY fun output-through-impl in module #3
+BODY fun output-through-impl in module #7
 
 root expr#2
 params
@@ -550,7 +643,7 @@ paths
 `member impl eq-color::eq`
 
 ```
-BODY member impl eq-color::eq in module #3
+BODY member impl eq-color::eq in module #7
 
 root expr#3
 params
@@ -568,13 +661,13 @@ pats
   pat#3  _
 paths
   path#0  x -> binding pat#0
-  path#1  Color::Red -> unresolved
+  path#1  Color::Red -> data Color
 ```
 
 `member impl show-color::show`
 
 ```
-BODY member impl show-color::show in module #3
+BODY member impl show-color::show in module #7
 
 root expr#3
 params
@@ -590,13 +683,13 @@ pats
   pat#2  _
 paths
   path#0  x -> binding pat#0
-  path#1  Color::Red -> unresolved
+  path#1  Color::Red -> data Color
 ```
 
 `fun describe`
 
 ```
-BODY fun describe in module #3
+BODY fun describe in module #7
 
 root expr#2
 params
@@ -615,7 +708,7 @@ paths
 `fun describe-red`
 
 ```
-BODY fun describe-red in module #3
+BODY fun describe-red in module #7
 
 root expr#2
 exprs
@@ -624,13 +717,13 @@ exprs
   expr#2  call expr#0 (expr#1)
 paths
   path#0  describe -> fun describe
-  path#1  Color::Red -> unresolved
+  path#1  Color::Red -> data Color
 ```
 
 `fun describe-red-explicit`
 
 ```
-BODY fun describe-red-explicit in module #3
+BODY fun describe-red-explicit in module #7
 
 root expr#2
 exprs
@@ -639,13 +732,13 @@ exprs
   expr#2  call expr#0{show-color} (expr#1)
 paths
   path#0  describe -> fun describe
-  path#1  Color::Red -> unresolved
+  path#1  Color::Red -> data Color
 ```
 
 `fun describe-red-named`
 
 ```
-BODY fun describe-red-named in module #3
+BODY fun describe-red-named in module #7
 
 root expr#2
 exprs
@@ -654,13 +747,13 @@ exprs
   expr#2  call expr#0{show-a = show-color} (expr#1)
 paths
   path#0  describe -> fun describe
-  path#1  Color::Red -> unresolved
+  path#1  Color::Red -> data Color
 ```
 
 `fun describe-through`
 
 ```
-BODY fun describe-through in module #3
+BODY fun describe-through in module #7
 
 root expr#2
 params
@@ -679,7 +772,7 @@ paths
 `member impl show-any::show`
 
 ```
-BODY member impl show-any::show in module #3
+BODY member impl show-any::show in module #7
 
 root expr#2
 params
@@ -698,7 +791,7 @@ paths
 `fun describe-anything`
 
 ```
-BODY fun describe-anything in module #3
+BODY fun describe-anything in module #7
 
 root expr#2
 params
@@ -717,7 +810,7 @@ paths
 `fun describe-anything-red`
 
 ```
-BODY fun describe-anything-red in module #3
+BODY fun describe-anything-red in module #7
 
 root expr#2
 exprs
@@ -726,13 +819,13 @@ exprs
   expr#2  call expr#0 (expr#1)
 paths
   path#0  describe-anything -> fun describe-anything
-  path#1  Color::Red -> unresolved
+  path#1  Color::Red -> data Color
 ```
 
 `member impl show-list::show`
 
 ```
-BODY member impl show-list::show in module #3
+BODY member impl show-list::show in module #7
 
 root expr#0
 params
@@ -746,7 +839,7 @@ pats
 `fun describe-color-alias`
 
 ```
-BODY fun describe-color-alias in module #3
+BODY fun describe-color-alias in module #7
 
 root expr#2
 params
@@ -765,7 +858,7 @@ paths
 `fun describe-list`
 
 ```
-BODY fun describe-list in module #3
+BODY fun describe-list in module #7
 
 root expr#2
 params
@@ -784,7 +877,7 @@ paths
 `fun describe-impl`
 
 ```
-BODY fun describe-impl in module #3
+BODY fun describe-impl in module #7
 
 root expr#2
 params
@@ -803,7 +896,7 @@ paths
 `fun describe-impl-red`
 
 ```
-BODY fun describe-impl-red in module #3
+BODY fun describe-impl-red in module #7
 
 root expr#2
 exprs
@@ -812,13 +905,13 @@ exprs
   expr#2  call expr#0 (expr#1)
 paths
   path#0  describe-impl -> fun describe-impl
-  path#1  Color::Red -> unresolved
+  path#1  Color::Red -> data Color
 ```
 
 `member impl less-color::less`
 
 ```
-BODY member impl less-color::less in module #3
+BODY member impl less-color::less in module #7
 
 root expr#0
 params
@@ -834,7 +927,7 @@ pats
 `fun below`
 
 ```
-BODY fun below in module #3
+BODY fun below in module #7
 
 root expr#3
 params
@@ -857,7 +950,7 @@ paths
 `fun below-red`
 
 ```
-BODY fun below-red in module #3
+BODY fun below-red in module #7
 
 root expr#3
 exprs
@@ -867,14 +960,14 @@ exprs
   expr#3  call expr#0 (expr#1, expr#2)
 paths
   path#0  below -> fun below
-  path#1  Color::Red -> unresolved
-  path#2  Color::Green -> unresolved
+  path#1  Color::Red -> data Color
+  path#2  Color::Green -> data Color
 ```
 
 `fun same-red`
 
 ```
-BODY fun same-red in module #3
+BODY fun same-red in module #7
 
 root expr#3
 params
@@ -897,7 +990,7 @@ paths
 `fun equal`
 
 ```
-BODY fun equal in module #3
+BODY fun equal in module #7
 
 root expr#3
 params
@@ -920,7 +1013,7 @@ paths
 `fun equal-through`
 
 ```
-BODY fun equal-through in module #3
+BODY fun equal-through in module #7
 
 root expr#3
 params
@@ -943,7 +1036,7 @@ paths
 `fun equal-through-impl`
 
 ```
-BODY fun equal-through-impl in module #3
+BODY fun equal-through-impl in module #7
 
 root expr#3
 params
@@ -966,7 +1059,7 @@ paths
 `fun describe-local-red`
 
 ```
-BODY fun describe-local-red in module #3
+BODY fun describe-local-red in module #7
 
 root expr#4
 exprs
@@ -979,13 +1072,13 @@ pats
   pat#0  bind x
 paths
   path#0  describe -> fun describe
-  path#1  Color::Red -> unresolved
+  path#1  Color::Red -> data Color
 ```
 
 `fun describe-local-red-entry`
 
 ```
-BODY fun describe-local-red-entry in module #3
+BODY fun describe-local-red-entry in module #7
 
 root expr#4
 exprs
@@ -998,13 +1091,13 @@ pats
   pat#0  bind x
 paths
   path#0  Show::show -> use Show
-  path#1  Color::Red -> unresolved
+  path#1  Color::Red -> data Color
 ```
 
 `fun below-local-red`
 
 ```
-BODY fun below-local-red in module #3
+BODY fun below-local-red in module #7
 
 root expr#5
 exprs
@@ -1019,14 +1112,14 @@ pats
   pat#1  bind y
 paths
   path#0  Less::eq -> unresolved
-  path#1  Color::Red -> unresolved
-  path#2  Color::Green -> unresolved
+  path#1  Color::Red -> data Color
+  path#2  Color::Green -> data Color
 ```
 
 `fun read-index`
 
 ```
-BODY fun read-index in module #3
+BODY fun read-index in module #7
 
 root expr#3
 params
@@ -1046,7 +1139,7 @@ paths
 `fun boxed-index`
 
 ```
-BODY fun boxed-index in module #3
+BODY fun boxed-index in module #7
 
 root expr#7
 params
@@ -1074,7 +1167,7 @@ paths
 `member impl functor-result-ok::fmap`
 
 ```
-BODY member impl functor-result-ok::fmap in module #3
+BODY member impl functor-result-ok::fmap in module #7
 
 root expr#9
 params
@@ -1100,17 +1193,17 @@ pats
   pat#5  constructor path#4 (pat#4)
 paths
   path#0  values -> binding pat#0
-  path#1  Result::Ok -> unresolved
+  path#1  Result::Ok -> data Result
   path#2  f -> binding pat#1
   path#3  ok -> binding pat#2
-  path#4  Result::Err -> unresolved
+  path#4  Result::Err -> data Result
   path#5  err -> binding pat#4
 ```
 
 `fun fmap-over`
 
 ```
-BODY fun fmap-over in module #3
+BODY fun fmap-over in module #7
 
 root expr#3
 params
@@ -1133,7 +1226,7 @@ paths
 `fun fmap-result`
 
 ```
-BODY fun fmap-result in module #3
+BODY fun fmap-result in module #7
 
 root expr#6
 params
@@ -1158,7 +1251,7 @@ paths
 `fun fmap-result-identity`
 
 ```
-BODY fun fmap-result-identity in module #3
+BODY fun fmap-result-identity in module #7
 
 root expr#4
 params
@@ -1181,7 +1274,7 @@ paths
 `fun fmap-result-written`
 
 ```
-BODY fun fmap-result-written in module #3
+BODY fun fmap-result-written in module #7
 
 root expr#6
 params
@@ -1206,7 +1299,7 @@ paths
 `fun fmap-result-hole`
 
 ```
-BODY fun fmap-result-hole in module #3
+BODY fun fmap-result-hole in module #7
 
 root expr#6
 params
@@ -1231,7 +1324,7 @@ paths
 `fun fmap-result-holed-prefix`
 
 ```
-BODY fun fmap-result-holed-prefix in module #3
+BODY fun fmap-result-holed-prefix in module #7
 
 root expr#6
 params
@@ -1256,7 +1349,7 @@ paths
 `fun fmap-through-member`
 
 ```
-BODY fun fmap-through-member in module #3
+BODY fun fmap-through-member in module #7
 
 root expr#3
 params
@@ -1279,7 +1372,7 @@ paths
 `fun fmap-through-member-impl`
 
 ```
-BODY fun fmap-through-member-impl in module #3
+BODY fun fmap-through-member-impl in module #7
 
 root expr#6
 params
@@ -1304,7 +1397,7 @@ paths
 `fun fmap-through-class`
 
 ```
-BODY fun fmap-through-class in module #3
+BODY fun fmap-through-class in module #7
 
 root expr#6
 params
@@ -1329,7 +1422,7 @@ paths
 `member impl level-eq::eq`
 
 ```
-BODY member impl level-eq::eq in module #3
+BODY member impl level-eq::eq in module #7
 
 root expr#9
 params
@@ -1357,7 +1450,7 @@ pats
   pat#7  path path#3
 paths
   path#0  x -> binding pat#0
-  path#1  Level::Low -> unresolved
+  path#1  Level::Low -> data Level
   path#2  y -> binding pat#1
-  path#3  Level::High -> unresolved
+  path#3  Level::High -> data Level
 ```

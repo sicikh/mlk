@@ -8,91 +8,92 @@ expression: snapshot
 
 ```
 SCOPE
+  Eq
   Counter
-    ty: data Counter in module #3 (public)
+    ty: data Counter in module #7 (public)
   get-counter
-    value: fun get-counter in module #3 (public)
+    value: fun get-counter in module #7 (public)
   get-counter-impl
-    value: fun get-counter-impl in module #3 (public)
+    value: fun get-counter-impl in module #7 (public)
   List
-    ty: data List in module #3 (public)
+    ty: data List in module #7 (public)
   list-through
-    value: fun list-through in module #3 (public)
+    value: fun list-through in module #7 (public)
   list-through-impl
-    value: fun list-through-impl in module #3 (public)
+    value: fun list-through-impl in module #7 (public)
   output-through
-    value: fun output-through in module #3 (public)
+    value: fun output-through in module #7 (public)
   output-through-impl
-    value: fun output-through-impl in module #3 (public)
+    value: fun output-through-impl in module #7 (public)
   Show
   Color
-    ty: data Color in module #3 (public)
+    ty: data Color in module #7 (public)
   Level
-    ty: data Level in module #3 (public)
+    ty: data Level in module #7 (public)
   describe
-    value: fun describe in module #3 (public)
+    value: fun describe in module #7 (public)
   describe-red
-    value: fun describe-red in module #3 (public)
+    value: fun describe-red in module #7 (public)
   describe-red-explicit
-    value: fun describe-red-explicit in module #3 (public)
+    value: fun describe-red-explicit in module #7 (public)
   describe-red-named
-    value: fun describe-red-named in module #3 (public)
+    value: fun describe-red-named in module #7 (public)
   describe-through
-    value: fun describe-through in module #3 (public)
+    value: fun describe-through in module #7 (public)
   describe-anything
-    value: fun describe-anything in module #3 (public)
+    value: fun describe-anything in module #7 (public)
   describe-anything-red
-    value: fun describe-anything-red in module #3 (public)
+    value: fun describe-anything-red in module #7 (public)
   describe-color-alias
-    value: fun describe-color-alias in module #3 (public)
+    value: fun describe-color-alias in module #7 (public)
   describe-list
-    value: fun describe-list in module #3 (public)
+    value: fun describe-list in module #7 (public)
   describe-impl
-    value: fun describe-impl in module #3 (public)
+    value: fun describe-impl in module #7 (public)
   describe-impl-red
-    value: fun describe-impl-red in module #3 (public)
+    value: fun describe-impl-red in module #7 (public)
   below
-    value: fun below in module #3 (public)
+    value: fun below in module #7 (public)
   below-red
-    value: fun below-red in module #3 (public)
+    value: fun below-red in module #7 (public)
   same-red
-    value: fun same-red in module #3 (public)
+    value: fun same-red in module #7 (public)
   equal
-    value: fun equal in module #3 (public)
+    value: fun equal in module #7 (public)
   equal-through
-    value: fun equal-through in module #3 (public)
+    value: fun equal-through in module #7 (public)
   equal-through-impl
-    value: fun equal-through-impl in module #3 (public)
+    value: fun equal-through-impl in module #7 (public)
   describe-local-red
-    value: fun describe-local-red in module #3 (public)
+    value: fun describe-local-red in module #7 (public)
   describe-local-red-entry
-    value: fun describe-local-red-entry in module #3 (public)
+    value: fun describe-local-red-entry in module #7 (public)
   below-local-red
-    value: fun below-local-red in module #3 (public)
+    value: fun below-local-red in module #7 (public)
   read-index
-    value: fun read-index in module #3 (public)
+    value: fun read-index in module #7 (public)
   boxed-index
-    value: fun boxed-index in module #3 (public)
+    value: fun boxed-index in module #7 (public)
   Result
-    ty: data Result in module #3 (public)
+    ty: data Result in module #7 (public)
   fmap-over
-    value: fun fmap-over in module #3 (public)
+    value: fun fmap-over in module #7 (public)
   fmap-result
-    value: fun fmap-result in module #3 (public)
+    value: fun fmap-result in module #7 (public)
   fmap-result-identity
-    value: fun fmap-result-identity in module #3 (public)
+    value: fun fmap-result-identity in module #7 (public)
   fmap-result-written
-    value: fun fmap-result-written in module #3 (public)
+    value: fun fmap-result-written in module #7 (public)
   fmap-result-hole
-    value: fun fmap-result-hole in module #3 (public)
+    value: fun fmap-result-hole in module #7 (public)
   fmap-result-holed-prefix
-    value: fun fmap-result-holed-prefix in module #3 (public)
+    value: fun fmap-result-holed-prefix in module #7 (public)
   fmap-through-member
-    value: fun fmap-through-member in module #3 (public)
+    value: fun fmap-through-member in module #7 (public)
   fmap-through-member-impl
-    value: fun fmap-through-member-impl in module #3 (public)
+    value: fun fmap-through-member-impl in module #7 (public)
   fmap-through-class
-    value: fun fmap-through-class in module #3 (public)
+    value: fun fmap-through-class in module #7 (public)
   Int
     ty: data Int in module #0 (private)
   Unit
@@ -101,12 +102,46 @@ SCOPE
     ty: data String in module #0 (private)
   Bool
     ty: data Bool in module #0 (private)
+  Ord
+  Ordering
+    ty: data Ordering in module #1 (private)
+  eq-int
+  eq-bool
+  eq-string
+  eq-unit
+  eq-ordering
+  ord-int
+  ord-bool
+  ord-unit
+  ord-ordering
   show-int
+  show-bool
   show-string
+  show-unit
+  show-ordering
+  Option
+    ty: data Option in module #2 (private)
+  option-eq
+  option-ord
+  option-show
+  result-eq
+  result-ord
+  result-show
+  list-eq
+  list-ord
+  list-show
+  string-append
+    value: fun string-append in module #0 (private)
+  int-to-string
+    value: fun int-to-string in module #3 (private)
+  platform-name
+    value: fun platform-name in module #4 (private)
+  is-browser
+    value: fun is-browser in module #4 (private)
   print-int
-    value: fun print-int in module #2 (private)
+    value: fun print-int in module #4 (private)
   print-bool
-    value: fun print-bool in module #2 (private)
+    value: fun print-bool in module #4 (private)
   print-string
-    value: fun print-string in module #2 (private)
+    value: fun print-string in module #4 (private)
 ```

@@ -91,6 +91,8 @@ pub enum Pass {
     /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
     /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
     Coherence,
+    /// The actual function of every expected declaration of the projects of the graph.
+    Actuals,
     /// The checks of the bodies of a module, rendered as diagnostics.
     TypeDiagnostics,
     /// What the parser reported about a file, rendered.
@@ -123,7 +125,7 @@ pub enum Pass {
 
 impl Pass {
     /// Every pass, in the order a module is read in.
-    pub const ALL: [Pass; 23] = [
+    pub const ALL: [Pass; 24] = [
         Pass::Parse,
         Pass::Lower,
         Pass::LineIndex,
@@ -137,6 +139,7 @@ impl Pass {
         Pass::Signatures,
         Pass::CanonicalTypes,
         Pass::Coherence,
+        Pass::Actuals,
         Pass::TypeDiagnostics,
         Pass::ParseDiagnostics,
         Pass::Check,
@@ -165,6 +168,7 @@ impl Pass {
             Pass::Signatures => "signatures",
             Pass::CanonicalTypes => "canonical_types",
             Pass::Coherence => "coherence",
+            Pass::Actuals => "actuals",
             Pass::TypeDiagnostics => "type_diagnostics",
             Pass::ParseDiagnostics => "parse_diagnostics",
             Pass::Check => "check",
@@ -397,6 +401,7 @@ mod tests {
                 | Pass::Signatures
                 | Pass::CanonicalTypes
                 | Pass::Coherence
+                | Pass::Actuals
                 | Pass::TypeDiagnostics
                 | Pass::ParseDiagnostics
                 | Pass::Check
@@ -410,7 +415,7 @@ mod tests {
             }
         }
 
-        assert_eq!(Pass::ALL.len(), 23);
+        assert_eq!(Pass::ALL.len(), 24);
     }
 
     /// A name is what a table and a log read a pass by, and two passes share none.

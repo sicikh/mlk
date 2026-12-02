@@ -15,6 +15,108 @@ fn program(source: &str) -> Compiled {
     harness::module(source)
 }
 
+/// A declaration and the implementation a project pairs with it.
+#[test]
+fn an_expected_declaration_runs_the_actual_of_its_project() {
+    let program = harness::project(
+        "\
+//- /expected.mlk
+#[expect]
+pub fun number(): Int
+
+//- /actual.mlk
+#[actual]
+pub fun number(): Int =
+    41
+
+//- /main.mlk
+use project::expected::number
+
+pub fun answer(): Int =
+    number() + 1
+",
+    );
+
+    assert_eq!(program.run("app::main::answer", &[]), Ok(Value::Int(42)));
+}
+
+/// The name of the platform the interpreter's library selected.
+#[test]
+fn an_expected_function_runs_the_actual_one() {
+    let program = program(
+        "\
+fun name(): String =
+    platform-name()
+
+fun in-browser(): Bool =
+    is-browser()
+",
+    );
+
+    assert_eq!(
+        program.run("app::main::name", &[]),
+        Ok(Value::String(Arc::from("native"))),
+    );
+    assert_eq!(
+        program.run("app::main::in-browser", &[]),
+        Ok(Value::Bool(false)),
+    );
+}
+
+/// The containers of the standard library are names of the prelude, and a constructor path is
+/// read through the type the prelude names.
+#[test]
+fn the_prelude_brings_the_containers_of_the_standard_library() {
+    let program = program(
+        "\
+fun unwrap(value: Option[Int]): Int =
+    match value with
+    | Option::Some(item) => item
+    | Option::None => 0
+    end
+
+fun head(xs: List[Int]): Int =
+    match xs with
+    | List::Cons(item, tail) => item
+    | List::Nil => 0
+    end
+
+fun first(): Int =
+    head(List::Cons(unwrap(Option::Some(41)), List::Nil)) + 1
+",
+    );
+
+    assert_eq!(program.run("app::main::first", &[]), Ok(Value::Int(42)));
+}
+
+/// The decimal text of an integer, written by the standard library rather than the compiler.
+#[test]
+fn the_standard_library_writes_the_decimal_text_of_an_integer() {
+    let program = program(
+        "\
+fun text(value: Int): String =
+    int-to-string(value)
+",
+    );
+
+    for (value, text) in [
+        (0, "0"),
+        (7, "7"),
+        (10, "10"),
+        (42, "42"),
+        (-9, "-9"),
+        (-123, "-123"),
+        (1_073_741_823, "1073741823"),
+        (-1_073_741_824, "-1073741824"),
+    ] {
+        assert_eq!(
+            program.run("app::main::text", &[Value::Int(value)]),
+            Ok(Value::String(Arc::from(text))),
+            "the text of {value}",
+        );
+    }
+}
+
 #[test]
 fn arithmetic_computes_over_immediates() {
     let program = program(

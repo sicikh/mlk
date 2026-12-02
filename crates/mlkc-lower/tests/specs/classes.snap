@@ -209,6 +209,11 @@ ITEM TREE
   fun below-red  @2.35
     visibility: public
     ret: Bool -> use Bool
+  fun same-red  @2.36
+    visibility: public
+    param: Color -> data Color
+    param: Color -> data Color
+    ret: Bool -> use Bool
   use Int  prelude
     path: std::prelude::Int
     visibility: private
@@ -695,7 +700,7 @@ exprs
 pats
   pat#0  bind x
 paths
-  path#0  describe -> fun describe
+  path#0  Show::show -> use Show
   path#1  x -> binding pat#0
 ```
 
@@ -768,6 +773,29 @@ paths
   path#0  below -> fun below
   path#1  Color::Red -> unresolved
   path#2  Color::Green -> unresolved
+```
+
+`fun same-red`
+
+```
+BODY fun same-red in module #3
+
+root expr#3
+params
+  pat#0
+  pat#1
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  path path#2
+  expr#3  call expr#0{less-color} (expr#1, expr#2)
+pats
+  pat#0  bind x
+  pat#1  bind y
+paths
+  path#0  Less::eq -> unresolved
+  path#1  x -> binding pat#0
+  path#2  y -> binding pat#1
 ```
 
 `member impl level-eq::eq`

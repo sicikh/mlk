@@ -47,7 +47,7 @@ pub use crate::{
     alias_types::AliasType,
     builtins::{BuiltinFunction, BuiltinFunctions, Builtins},
     canonical::{CanonicalTypes, canonical_types, match_impl_arguments},
-    checked::{CheckedBody, Evidence},
+    checked::{CheckedBody, DictionaryMethod, Evidence},
     class_types::{
         AssocType, ClassApplication, ClassMethodType, ClassType, ConstraintEquation, RequiredType,
     },

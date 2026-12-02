@@ -27,6 +27,7 @@ MODULE TYPES
   fun describe-impl-red: () -> String
   fun below: ('0, '0) -> Bool
   fun below-red: () -> Bool
+  fun same-red: (Color, Color) -> Bool
   data Counter = Counter
   data List = Nil | Cons(head: '0, tail: List['0])
   data Color = Red | Green | Blue
@@ -355,6 +356,18 @@ CHECKED BODY
   expr #1: Color
   expr #2: Color
   expr #3: Bool
+```
+
+`fun same-red`
+
+```
+CHECKED BODY
+  expr #0: (Color, Color) -> Bool
+  expr #1: Color
+  expr #2: Color
+  expr #3: Bool
+  pat #0: Color
+  pat #1: Color
 ```
 
 `member impl level-eq::eq`

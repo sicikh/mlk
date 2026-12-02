@@ -447,6 +447,15 @@ pub enum TypeError {
         /// The class application the body left open, with the mistakes its variables read as.
         goal: ClassApplication,
     },
+    /// A call written through a class writes no dictionary for it ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    ClassCallWithoutDictionary {
+        /// The class the call names.
+        class: Name,
+        /// The method the call names.
+        member: Name,
+    },
     /// The entry of an alias leaves a parameter of its target free ([ADR-0036]).
     ///
     /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
@@ -607,6 +616,12 @@ impl TypeError {
             },
             Self::DeferredConstraint { goal } => {
                 format!("the goal `{goal}` is still open at the end of the body")
+            },
+            Self::ClassCallWithoutDictionary { class, member } => {
+                format!(
+                    "`{class:?}::{member:?}` is called with no dictionary for `{class:?}` in its \
+                     `{{}}` list"
+                )
             },
             Self::ImplMemberNotInClass {
                 implementation,
@@ -996,6 +1011,9 @@ impl TypeError {
             Self::AliasOfPrivateImpl { .. } => "this alias repeats a private impl".to_owned(),
             Self::ImplTypeHere => "this type stands in no parameter".to_owned(),
             Self::DeferredConstraint { .. } => "this constraint is not discharged".to_owned(),
+            Self::ClassCallWithoutDictionary { .. } => {
+                "the dictionary belongs first here".to_owned()
+            },
         }
     }
 
@@ -1172,6 +1190,13 @@ impl TypeError {
                         .to_owned(),
                 ]
             },
+            Self::ClassCallWithoutDictionary { .. } => {
+                vec![
+                    "a method written through its class is `C::m{d}(x)`: the first entry is the \
+                     dictionary of `C`, and the rest fill the method's own constraints"
+                        .to_owned(),
+                ]
+            },
             Self::UnsatisfiedRequired { .. } => {
                 vec![
                     "a `required` formula is lexical: `(eq | neq)` demands at least one of \
@@ -1273,6 +1298,7 @@ impl DiagKind for TypeError {
             Self::AliasOfPrivateImpl { .. } => "62",
             Self::ImplTypeHere => "63",
             Self::DeferredConstraint { .. } => "64",
+            Self::ClassCallWithoutDictionary { .. } => "65",
         }
     }
 }

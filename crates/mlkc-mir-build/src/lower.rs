@@ -40,8 +40,8 @@ use mlkc_hir_def::{
     SelectorLoc, UnaryOp, ValueMember, Walk,
 };
 use mlkc_hir_ty::{
-    BuiltinFunction, CheckDeps, CheckedBody, ClassApplication, DataTypes, Evidence, INT_MAX,
-    INT_MIN, Ty,
+    BuiltinFunction, CheckDeps, CheckedBody, ClassApplication, DataTypes, DictionaryMethod,
+    Evidence, INT_MAX, INT_MIN, Ty,
 };
 use mlkc_la_arena::ArenaMap;
 use mlkc_mir::{
@@ -1551,6 +1551,14 @@ impl Lowerer<'_, '_> {
                 )
             },
             _ => {
+                // A method called through its class is dispatched through the dictionary the
+                // call writes first ([ADR-0037] §10.1).
+                //
+                // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+                if let Some(method) = self.checked.dictionary_method(expr).cloned() {
+                    return self.dictionary_method_callee(method, expr);
+                }
+
                 match self.checked.value_member(expr).cloned() {
                     Some(ValueMember::Member(member)) => {
                         return self.member_callee(member, expr);
@@ -1756,6 +1764,150 @@ impl Lowerer<'_, '_> {
                 ty: Ty::function(all, ret.as_ref().clone()),
             },
             dictionaries,
+        )
+    }
+
+    /// Resolves a call of a class's method written through the class ([ADR-0037] §10.1).
+    ///
+    /// The dictionary the call writes first is the class's, and the method is one field of it;
+    /// the rest of the call's evidence fills the method's own constraints. A method of a direct
+    /// superclass is read through the superclass dictionary the class dictionary carries before
+    /// its own methods ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn dictionary_method_callee(
+        &mut self,
+        method: DictionaryMethod,
+        expr: ExprId,
+    ) -> (Callee, Vec<Operand>) {
+        let class = method.class().class().clone();
+        let class_args = method.class().args();
+        let class_shape = self
+            .deps
+            .types(class.module)
+            .and_then(|types| types.class(&class))
+            .cloned()
+            .unwrap_or_else(|| ice!("a class the check read to have a shape"));
+        let mut evidence = self.evidence(expr);
+        let Some(dictionary) = evidence.get(method.dictionary()).cloned() else {
+            ice!(
+                "the lowering met a call of the member `{}` through its class, which the check \
+                 recorded no dictionary for",
+                method.member().name,
+            )
+        };
+        evidence.remove(method.dictionary());
+        let (dictionary_args, dispatch_class, dispatch_shape, position, dictionary) = match method
+            .superclass()
+        {
+            None => {
+                let position = class_shape
+                    .methods()
+                    .iter()
+                    .position(|candidate| candidate.member() == method.member())
+                    .unwrap_or_else(|| {
+                        ice!(
+                            "the lowering met a call of the member `{}`, which the class does \
+                             not declare",
+                            method.member().name,
+                        )
+                    });
+
+                (
+                    class_args.to_vec(),
+                    class.clone(),
+                    class_shape,
+                    position,
+                    dictionary,
+                )
+            },
+            Some(super_index) => {
+                let Some(superclass) = class_shape.superclasses().get(super_index as usize) else {
+                    ice!(
+                        "the lowering met a call of a superclass #{super_index}, which the \
+                             class does not have"
+                    )
+                };
+                let args: Vec<Ty> = superclass
+                    .args()
+                    .iter()
+                    .map(|arg| arg.substitute(class_shape.parameters(), class_args))
+                    .collect();
+                let super_class = superclass.class().clone();
+                let super_shape = self
+                    .deps
+                    .types(super_class.module)
+                    .and_then(|types| types.class(&super_class))
+                    .cloned()
+                    .unwrap_or_else(|| ice!("a superclass to have a shape"));
+                let position = super_shape
+                    .methods()
+                    .iter()
+                    .position(|candidate| candidate.member() == method.member())
+                    .unwrap_or_else(|| {
+                        ice!(
+                            "the lowering met a call of the member `{}`, which the \
+                                 superclass does not declare",
+                            method.member().name,
+                        )
+                    });
+                let ty = Ty::Dict {
+                    class: super_class.clone(),
+                    args: args.clone(),
+                };
+                let span = Span::dummy();
+                let slot = self.slot(span, None, ty);
+
+                self.assign(
+                    Place::Local(slot),
+                    Rvalue::DictionaryField {
+                        class: class.clone(),
+                        dictionary,
+                        index: super_index,
+                    },
+                    span,
+                );
+
+                (
+                    args,
+                    super_class,
+                    super_shape,
+                    position,
+                    Operand::Local(slot),
+                )
+            },
+        };
+        let index = dispatch_shape.superclasses().len() as u32 + position as u32;
+        let Ty::Fn { params, ret } = dispatch_shape.methods()[position].ty() else {
+            ice!("a class method whose type is not a function type")
+        };
+        let receiver = Ty::Dict {
+            class: dispatch_class.clone(),
+            args: dictionary_args,
+        };
+        let mut all = Vec::with_capacity(1 + params.len());
+
+        all.push(receiver);
+        all.extend(params.iter().cloned());
+
+        // The dictionary is the first argument of the method, as it is for a call through a
+        // binder; the rest of the call's evidence follows it ([ADR-0037]).
+        //
+        // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+        let mut hidden = Vec::with_capacity(1 + evidence.len());
+
+        hidden.push(dictionary.clone());
+        hidden.extend(evidence);
+
+        (
+            Callee::Dictionary {
+                class: dispatch_class,
+                dictionary,
+                index,
+                ty: Ty::function(all, ret.as_ref().clone()),
+            },
+            hidden,
         )
     }
 

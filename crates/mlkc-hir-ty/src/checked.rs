@@ -1,7 +1,7 @@
 //! The types of one checked body.
 
 use mlkc_hir_def::{
-    ClassLoc, EntityLoc, ExprId, ImplLoc, LocalDefId, PatId, PatternMember, ValueMember,
+    ClassLoc, EntityLoc, ExprId, ImplLoc, LocalDefId, MemberLoc, PatId, PatternMember, ValueMember,
 };
 use rustc_hash::FxHashMap;
 
@@ -152,6 +152,65 @@ impl Evidence {
     }
 }
 
+/// A call of a class method written through the class, with the dictionary first in its `{}`
+/// list: `Show::show{show-int}(x)` ([ADR-0037]).
+///
+/// The dictionary is one of the call's evidence operands, and the rest are the method's own
+/// constraints, which is what the lowering reads the method through.
+///
+/// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DictionaryMethod {
+    /// The class application of the dictionary the call wrote first.
+    class: ClassApplication,
+    /// The method the class declares, or a direct superclass of it.
+    member: MemberLoc,
+    /// The superclass the method belongs to, by its place among the class's superclasses;
+    /// `None` for a method of the class itself ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    superclass: Option<u32>,
+    /// The place of the dictionary among the call's evidence operands.
+    dictionary: usize,
+}
+
+impl DictionaryMethod {
+    /// A method call written through the class.
+    pub fn new(
+        class: ClassApplication,
+        member: MemberLoc,
+        superclass: Option<u32>,
+        dictionary: usize,
+    ) -> Self {
+        Self {
+            class,
+            member,
+            superclass,
+            dictionary,
+        }
+    }
+
+    /// The class application of the dictionary the call wrote first.
+    pub fn class(&self) -> &ClassApplication {
+        &self.class
+    }
+
+    /// The method the class declares.
+    pub fn member(&self) -> &MemberLoc {
+        &self.member
+    }
+
+    /// The superclass the method belongs to, if it is not the class's own.
+    pub fn superclass(&self) -> Option<u32> {
+        self.superclass
+    }
+
+    /// The place of the dictionary among the call's evidence operands.
+    pub fn dictionary(&self) -> usize {
+        self.dictionary
+    }
+}
+
 /// What checking one body left behind: the type of every node of it.
 ///
 /// The keys are positions inside the body, which is the natural handle inside a value that is
@@ -173,6 +232,8 @@ pub struct CheckedBody {
     pattern_members: FxHashMap<PatId, PatternMember>,
     /// The dictionaries every call passes, in the order its constraints are declared.
     evidence: FxHashMap<ExprId, Vec<Evidence>>,
+    /// The calls written through a class, with the dictionary first in their `{}` list.
+    dictionary_methods: FxHashMap<ExprId, DictionaryMethod>,
 }
 
 impl CheckedBody {
@@ -214,6 +275,16 @@ impl CheckedBody {
     /// The dictionaries a call passes, if the check recorded them.
     pub fn evidence(&self, expr: ExprId) -> Option<&[Evidence]> {
         self.evidence.get(&expr).map(Vec::as_slice)
+    }
+
+    /// Records a call written through a class, with the dictionary first in its `{}` list.
+    pub fn set_dictionary_method(&mut self, expr: ExprId, method: DictionaryMethod) {
+        self.dictionary_methods.insert(expr, method);
+    }
+
+    /// The call written through a class, if the check recorded one at the callee.
+    pub fn dictionary_method(&self, expr: ExprId) -> Option<&DictionaryMethod> {
+        self.dictionary_methods.get(&expr)
     }
 
     /// Records what a pattern path denotes, where it names a constructor or a type pattern.

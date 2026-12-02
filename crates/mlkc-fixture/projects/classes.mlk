@@ -130,7 +130,7 @@ pub fun describe-list[a]{show-a : Show[a]}(xs: List[a]): String =
 // the hidden type parameter comes after the written ones ([ADR-0036]).
 //
 // [adr-0036]: ../../../../docs/adr/0036-classes-impls-associated-types.md
-pub fun describe-impl(x: impl Show): String = describe{x}(x)
+pub fun describe-impl(x: impl Show): String = Show::show{x}(x)
 
 pub fun describe-impl-red(): String = describe-impl(Color::Red)
 
@@ -145,3 +145,10 @@ end
 pub fun below[a]{less-a : Less[a]}(x: a, y: a): Bool = less-a::less(x, y)
 
 pub fun below-red(): Bool = below(Color::Red, Color::Green)
+
+// A method of a superclass is called through the subclass and read through the superclass
+// dictionary the subclass dictionary carries ([ADR-0036], [ADR-0037]).
+//
+// [adr-0036]: ../../../../docs/adr/0036-classes-impls-associated-types.md
+// [adr-0037]: ../../../../docs/adr/0037-goal-resolution-and-dictionaries.md
+pub fun same-red(x: Color, y: Color): Bool = Less::eq{less-color}(x, y)

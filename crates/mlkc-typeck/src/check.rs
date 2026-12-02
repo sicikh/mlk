@@ -24,8 +24,8 @@ use mlkc_hir_def::{
     UnaryOp, ValueMember,
 };
 use mlkc_hir_ty::{
-    CheckDeps, CheckedBody, ClassApplication, ConstraintEquation, DataTypes, Evidence, INT_MAX,
-    INT_MIN, Ty,
+    CheckDeps, CheckedBody, ClassApplication, ConstraintEquation, DataTypes, DictionaryMethod,
+    Evidence, INT_MAX, INT_MIN, Ty,
 };
 use mlkc_stdx::FxIndexMap;
 use rustc_hash::FxHashMap;
@@ -75,6 +75,7 @@ pub fn check_body(
         pattern_members: FxIndexMap::default(),
         instantiations: FxHashMap::default(),
         evidence: FxIndexMap::default(),
+        dictionary_methods: FxIndexMap::default(),
         class_members: class_members(deps, &info_owner, &givens),
         binder_names: binder_names(tree, &info_owner),
         givens,
@@ -310,6 +311,10 @@ struct Checker<'a> {
     instantiations: FxHashMap<ExprId, Instantiation>,
     /// The dictionaries every call passes, in the order its constraints are declared.
     evidence: FxIndexMap<ExprId, Vec<Evidence>>,
+    /// The calls written through a class, with the goals their `{}` lists fill ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    dictionary_methods: FxIndexMap<ExprId, PendingDictionaryMethod>,
     /// The methods the enclosing class or impl declares, which a member body names directly.
     class_members: FxHashMap<Name, (mlkc_hir_def::MemberLoc, Ty)>,
     /// The names of the constraint binders of the enclosing declaration, in declaration order,
@@ -327,6 +332,56 @@ struct Checker<'a> {
     deferred: Vec<DeferredGoal>,
     /// What the check found, in the order of the body.
     diagnostics: Vec<TypeDiag>,
+}
+
+/// A call written through a class, and the goals its `{}` list fills ([ADR-0037]).
+///
+/// The class dictionary is the first goal; the rest are the method's own constraints.
+///
+/// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+struct PendingDictionaryMethod {
+    /// The class the call names.
+    class: EntityLoc<ClassLoc>,
+    /// The method the class declares.
+    member: mlkc_hir_def::MemberLoc,
+    /// The superclass the method belongs to, by its place among the class's superclasses.
+    superclass: Option<u32>,
+    /// The class's arguments, as the call's types fixed them.
+    args: Vec<InferTy>,
+    /// The place of the class dictionary among the call's evidence operands.
+    dictionary: usize,
+    /// The goals the call discharges, the class dictionary first.
+    goals: Vec<Option<FlexibleGoal>>,
+    /// The binder names of the method's own constraints, which a named entry fills.
+    names: Vec<Name>,
+    /// The method's own constraints as written, whose equations the call honors.
+    constraints: Vec<ClassApplication>,
+    /// The equations the method ascribes.
+    equations: Vec<ConstraintEquation>,
+    /// The class parameters the method type was instantiated at, and the variables they became.
+    params: Vec<TypeVarId>,
+    fresh: Vec<InferTy>,
+}
+
+/// What a call discharges: the goals its `{}` list fills, and what its ascriptions mean
+/// ([ADR-0037]).
+///
+/// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+struct CallGoals {
+    /// One goal per slot, in declaration order; a slot with no goal is an error already.
+    goals: Vec<Option<FlexibleGoal>>,
+    /// The binder names of the callee's own constraints, which a named entry fills.
+    names: Vec<Name>,
+    /// The slot the first name of `names` fills: a class call writes its class dictionary
+    /// before the method's own constraints, and that slot has no binder name.
+    names_offset: usize,
+    /// The constraints as written, which the equations of the call are read against.
+    constraints: Vec<ClassApplication>,
+    /// The equations the callee ascribes.
+    equations: Vec<ConstraintEquation>,
+    /// The parameters the callee's signature was instantiated at, and the variables it became.
+    params: Vec<TypeVarId>,
+    fresh: Vec<InferTy>,
 }
 
 /// A goal a call left for the end of the body, and the evidence slot it fills ([ADR-0037]).
@@ -1079,6 +1134,19 @@ impl Checker<'_> {
                     return InferTy::of(&ty);
                 }
 
+                // A method of a class called through the class: `Show::show{show-int}(x)`
+                // ([ADR-0037] §10.1).
+                //
+                // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+                if matches!(path.anchor, PathAnchor::Unresolved | PathAnchor::Use(_))
+                    && path.root_args.is_empty()
+                    && path.segments.len() == 1
+                    && path.segments[0].args.is_empty()
+                    && let Some(ty) = self.class_call(expr, &path, position)
+                {
+                    return ty;
+                }
+
                 let (member, mut errors) = self.resolver.value_member(&path);
 
                 for error in errors.drain(..) {
@@ -1257,12 +1325,20 @@ impl Checker<'_> {
     /// Discharges the constraints of the callee the call read ([ADR-0037]).
     ///
     /// The constraints are instantiated with the variables the callee's signature was
-    /// instantiated with, so a goal is the types the arguments fixed. An entry the call writes
-    /// fills its binder first; the rest are searched. A goal that still holds an unresolved
-    /// variable is deferred, and a goal with no impl or too many is reported at the call.
+    /// instantiated with, so a goal is the types the arguments fixed.
     ///
     /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
     fn discharge(&mut self, expr: ExprId, callee: ExprId, dictionaries: &[DictionaryEntryData]) {
+        // A call of a class's method written through the class writes the class's dictionary
+        // first, and the method's own constraints after it ([ADR-0037] §10.1).
+        //
+        // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+        if self.dictionary_methods.contains_key(&callee) {
+            self.discharge_class_call(expr, callee, dictionaries);
+
+            return;
+        }
+
         let Some(instantiation) = self.instantiations.get(&callee).cloned() else {
             return;
         };
@@ -1282,9 +1358,54 @@ impl Checker<'_> {
             .and_then(|types| types.constraint_names(&instantiation.entity))
             .map(<[_]>::to_vec)
             .unwrap_or_default();
+        let equations = self
+            .deps
+            .types(instantiation.entity.module)
+            .and_then(|types| types.constraint_equations(&instantiation.entity))
+            .map(<[_]>::to_vec)
+            .unwrap_or_default();
+        let goals = constraints
+            .iter()
+            .map(|constraint| self.flexible_goal(constraint, &instantiation))
+            .collect();
+
+        self.discharge_goals(expr, callee, dictionaries, CallGoals {
+            goals,
+            names,
+            names_offset: 0,
+            constraints,
+            equations,
+            params: instantiation.params,
+            fresh: instantiation.fresh,
+        });
+    }
+
+    /// Discharges the goals a call writes, and records the evidence of its callee ([ADR-0037]).
+    ///
+    /// An entry the call writes fills its binder first; the rest are searched. A goal that
+    /// still holds an unresolved variable is deferred, and a goal with no impl or too many is
+    /// reported at the call.
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn discharge_goals(
+        &mut self,
+        expr: ExprId,
+        callee: ExprId,
+        dictionaries: &[DictionaryEntryData],
+        call: CallGoals,
+    ) {
+        let CallGoals {
+            goals,
+            names,
+            names_offset,
+            constraints,
+            equations,
+            params,
+            fresh,
+        } = call;
         let assumptions = self.assumptions();
         let (mut lists, root) = DictionaryLists::new(dictionaries);
-        let mut slots: Vec<Option<(usize, usize)>> = vec![None; constraints.len()];
+        let mut slots: Vec<Option<(usize, usize)>> = vec![None; goals.len()];
 
         // A named entry fills the binder it names, and a flat one fills the next binder in
         // declaration order that is still open ([ADR-0037]).
@@ -1300,7 +1421,9 @@ impl Checker<'_> {
             };
 
             match names.iter().position(|name| name == binder) {
-                Some(slot) if slot < slots.len() => {
+                Some(slot) if slot + names_offset < slots.len() => {
+                    let slot = slot + names_offset;
+
                     if slots[slot].is_some() {
                         self.report(
                             TypeError::DuplicateDictionaryEntry {
@@ -1323,11 +1446,7 @@ impl Checker<'_> {
             }
         }
 
-        let goals: Vec<Option<FlexibleGoal>> = constraints
-            .iter()
-            .map(|constraint| self.flexible_goal(constraint, &instantiation))
-            .collect();
-        let mut evidence = Vec::with_capacity(constraints.len());
+        let mut evidence = Vec::with_capacity(goals.len());
         let mut results = Vec::new();
 
         for (index, goal) in goals.iter().enumerate() {
@@ -1372,7 +1491,7 @@ impl Checker<'_> {
             }
         }
 
-        self.check_ascribed_equations(expr, &instantiation, &constraints, &evidence);
+        self.check_ascribed_equations(expr, &constraints, &equations, &params, &fresh, &evidence);
 
         if !evidence.is_empty() {
             self.evidence.insert(callee, evidence);
@@ -1422,6 +1541,75 @@ impl Checker<'_> {
         }
     }
 
+    /// Discharges the goals of a call written through a class ([ADR-0037] §10.1).
+    ///
+    /// The class dictionary is the first goal, and the call fills it first in its `{}` list; a
+    /// call that writes no list at all is reported, because the class dictionary is the
+    /// qualifier and not something search may guess ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn discharge_class_call(
+        &mut self,
+        expr: ExprId,
+        callee: ExprId,
+        dictionaries: &[DictionaryEntryData],
+    ) {
+        let Some(pending) = self.dictionary_methods.get(&callee) else {
+            return;
+        };
+        let call = CallGoals {
+            goals: pending.goals.clone(),
+            names: pending.names.clone(),
+            names_offset: 1,
+            constraints: pending.constraints.clone(),
+            equations: pending.equations.clone(),
+            params: pending.params.clone(),
+            fresh: pending.fresh.clone(),
+        };
+        let class = pending
+            .class
+            .item
+            .name()
+            .cloned()
+            .unwrap_or_else(Name::missing);
+        let member = pending.member.name.clone();
+
+        let call = if dictionaries.is_empty() {
+            self.report(
+                TypeError::ClassCallWithoutDictionary { class, member },
+                expr,
+            );
+
+            let CallGoals {
+                mut goals,
+                names,
+                names_offset,
+                constraints,
+                equations,
+                params,
+                fresh,
+            } = call;
+
+            if let Some(first) = goals.first_mut() {
+                *first = None;
+            }
+
+            CallGoals {
+                goals,
+                names,
+                names_offset,
+                constraints,
+                equations,
+                params,
+                fresh,
+            }
+        } else {
+            call
+        };
+
+        self.discharge_goals(expr, callee, dictionaries, call);
+    }
+
     /// Checks the associated-type equations a callee's context ascribes against the impls the
     /// call supplies ([ADR-0036]).
     ///
@@ -1432,19 +1620,12 @@ impl Checker<'_> {
     fn check_ascribed_equations(
         &mut self,
         expr: ExprId,
-        instantiation: &Instantiation,
         constraints: &[ClassApplication],
+        equations: &[ConstraintEquation],
+        params: &[TypeVarId],
+        fresh: &[InferTy],
         evidence: &[Evidence],
     ) {
-        let Some(equations) = self
-            .deps
-            .types(instantiation.entity.module)
-            .and_then(|types| types.constraint_equations(&instantiation.entity))
-            .map(<[_]>::to_vec)
-        else {
-            return;
-        };
-
         for (index, found) in evidence.iter().enumerate() {
             let Some(constraint) = constraints.get(index) else {
                 continue;
@@ -1473,7 +1654,7 @@ impl Checker<'_> {
                     continue;
                 };
                 let found = normalize_type(self.deps, &[], found);
-                let expected = self.expected_equation(equation, instantiation);
+                let expected = self.expected_equation(equation, params, fresh);
 
                 if expected != found {
                     self.report(
@@ -1493,13 +1674,12 @@ impl Checker<'_> {
     fn expected_equation(
         &self,
         equation: &ConstraintEquation,
-        instantiation: &Instantiation,
+        params: &[TypeVarId],
+        fresh: &[InferTy],
     ) -> Ty {
-        let ty = self.engine.substitute_params(
-            &InferTy::of(equation.ty()),
-            &instantiation.params,
-            &instantiation.fresh,
-        );
+        let ty = self
+            .engine
+            .substitute_params(&InferTy::of(equation.ty()), params, fresh);
         let ty = self.engine.zonk(&ty);
 
         normalize_type(self.deps, &[], ty)
@@ -1513,14 +1693,24 @@ impl Checker<'_> {
         constraint: &ClassApplication,
         instantiation: &Instantiation,
     ) -> Option<FlexibleGoal> {
+        self.flexible_goal_at(constraint, &instantiation.params, &instantiation.fresh)
+    }
+
+    /// A constraint at the types a signature was instantiated with ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn flexible_goal_at(
+        &self,
+        constraint: &ClassApplication,
+        params: &[TypeVarId],
+        fresh: &[InferTy],
+    ) -> Option<FlexibleGoal> {
         let mut args = Vec::with_capacity(constraint.args().len());
 
         for arg in constraint.args() {
-            let ty = self.engine.substitute_params(
-                &InferTy::of(arg),
-                &instantiation.params,
-                &instantiation.fresh,
-            );
+            let ty = self
+                .engine
+                .substitute_params(&InferTy::of(arg), params, fresh);
 
             if ty.is_error() {
                 return None;
@@ -2283,6 +2473,138 @@ impl Checker<'_> {
         }
 
         None
+    }
+
+    /// The type of a call of a class's method written through the class ([ADR-0037] §10.1).
+    ///
+    /// The root of the path is the class and the one segment is its method, or the method of a
+    /// direct superclass. The class is instantiated at fresh variables, which the call's
+    /// arguments and the dictionary it writes first fix; the rest of its `{}` list fills the
+    /// method's own constraints. A path that is not rooted at a class is not this form at all,
+    /// and is left to the resolver.
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn class_call(&mut self, expr: ExprId, path: &PathData, position: Position) -> Option<InferTy> {
+        let name = path.root.name()?;
+        let anchor = self.resolver.anchor(name, Namespace::Class);
+
+        if matches!(anchor, PathAnchor::Unresolved | PathAnchor::Project(_)) {
+            return None;
+        }
+
+        let root = PathData::ident(name.clone(), anchor);
+        let (entity, _) = self.resolver.entity_of(&root, Namespace::Class);
+        let entity = entity?;
+        let Ok(class_item) = ClassLoc::try_from(entity.item.clone()) else {
+            return None;
+        };
+        let class = EntityLoc {
+            module: entity.module,
+            item: class_item,
+        };
+        let shape = self.deps.types(class.module)?.class(&class)?.clone();
+        let name = &path.segments[0].name;
+        let mut found: Option<(mlkc_hir_def::MemberLoc, Option<u32>, Ty)> = None;
+
+        if let Some(method) = shape
+            .methods()
+            .iter()
+            .find(|method| &method.member().name == name)
+        {
+            found = Some((method.member().clone(), None, method.ty().clone()));
+        } else {
+            // A method of a direct superclass is written after the subclass and dispatched
+            // through the superclass dictionary the subclass dictionary carries ([ADR-0036]).
+            //
+            // [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+            for (index, superclass) in shape.superclasses().iter().enumerate() {
+                let args: Vec<Ty> = superclass.args().to_vec();
+                let super_class = superclass.class().clone();
+                let Some(super_shape) = self
+                    .deps
+                    .types(super_class.module)
+                    .and_then(|types| types.class(&super_class))
+                    .cloned()
+                else {
+                    continue;
+                };
+                let Some(method) = super_shape
+                    .methods()
+                    .iter()
+                    .find(|method| &method.member().name == name)
+                else {
+                    continue;
+                };
+                let ty = method.ty().substitute(super_shape.parameters(), &args);
+
+                found = Some((method.member().clone(), Some(index as u32), ty));
+
+                break;
+            }
+        }
+
+        let (member, superclass, declared) = found?;
+
+        // `C::m` is not a value: `fn(x) => C::m(x)` is how a value of the method is written
+        // ([ADR-0037] §10.1).
+        //
+        // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+        if position == Position::Value {
+            self.report(TypeError::NotAValue { name: name.clone() }, expr);
+
+            return Some(InferTy::Error);
+        }
+
+        let constraints = self
+            .deps
+            .types(class.module)
+            .and_then(|types| types.member_constraints(&member))
+            .map(<[_]>::to_vec)
+            .unwrap_or_default();
+        let names = self
+            .deps
+            .types(class.module)
+            .and_then(|types| types.member_constraint_names(&member))
+            .map(<[_]>::to_vec)
+            .unwrap_or_default();
+        let equations = self
+            .deps
+            .types(class.module)
+            .and_then(|types| types.member_constraint_equations(&member))
+            .map(<[_]>::to_vec)
+            .unwrap_or_default();
+        let (ty, params, fresh) = self.engine.instantiate_owned_with(
+            &InferTy::of(&declared),
+            &EntityLoc::from(class.clone()),
+            &constraints,
+        );
+        let goals = std::iter::once(Some(FlexibleGoal {
+            class: class.clone(),
+            args: fresh.clone(),
+        }))
+        .chain(
+            constraints
+                .iter()
+                .map(|constraint| self.flexible_goal_at(constraint, &params, &fresh)),
+        )
+        .collect();
+
+        self.dictionary_methods
+            .insert(expr, PendingDictionaryMethod {
+                class,
+                member,
+                superclass,
+                args: fresh.clone(),
+                dictionary: 0,
+                goals,
+                names,
+                constraints,
+                equations,
+                params,
+                fresh,
+            });
+
+        Some(ty)
     }
 
     /// The constraints the enclosing function or impl binds, which discharge a goal by name.
@@ -3052,6 +3374,24 @@ impl Checker<'_> {
             checked.set_evidence(expr, evidence);
         }
 
+        for (expr, method) in self.dictionary_methods {
+            let args = method
+                .args
+                .into_iter()
+                .map(|arg| self.engine.zonk(&arg))
+                .collect();
+
+            checked.set_dictionary_method(
+                expr,
+                DictionaryMethod::new(
+                    ClassApplication::new(method.class, args),
+                    method.member,
+                    method.superclass,
+                    method.dictionary,
+                ),
+            );
+        }
+
         (checked, self.diagnostics)
     }
 }
@@ -3492,6 +3832,74 @@ mod tests {
         assert_eq!(
             checked.expr_type(body.root()),
             Some(&Ty::adt(adt(&a_tree, "Bool"))),
+        );
+    }
+
+    #[test]
+    fn a_class_method_is_called_through_its_class_with_a_dictionary() {
+        let (_, a, _) = ids();
+        let source = format!(
+            "{BUILTINS}\n\
+             pub class Show[a] =\n    fun show(x: a): String\nend\n\n\
+             pub impl show-int : Show[Int] =\n    \
+             fun show(x: Int): String = \"int\"\nend\n\n\
+             pub fun main(): String = Show::show{{show-int}}(1)\n"
+        );
+        let (a_tree, a_bodies) = module(a, &source);
+        let a_resolution = resolution(&a_tree, &[]);
+        let base = deps(a, &a_tree, builtins(&a_tree));
+        let (a_types, diagnostics) = resolve_module_types(&a_tree, &a_resolution, &base);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let a_deps = base.with_types(a, Arc::new(a_types));
+
+        let (owner, body) = a_bodies
+            .iter()
+            .find(|(owner, _)| owner.item.name() == Some(&Name::new("main")))
+            .expect("the body of `main`");
+        let (checked, diagnostics) =
+            check_body(owner.clone(), &a_tree, body, &a_resolution, &a_deps);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(
+            checked.expr_type(body.root()),
+            Some(&Ty::adt(adt(&a_tree, "String"))),
+        );
+
+        let recorded = body
+            .exprs()
+            .iter()
+            .any(|(expr, _)| checked.dictionary_method(expr).is_some());
+
+        assert!(recorded, "the call through the class is recorded");
+    }
+
+    #[test]
+    fn a_class_method_called_with_no_dictionary_is_reported() {
+        let (_, a, _) = ids();
+        let source = format!(
+            "{BUILTINS}\n\
+             pub class Show[a] =\n    fun show(x: a): String\nend\n\n\
+             pub fun main(): String = Show::show(1)\n"
+        );
+        let (a_tree, a_bodies) = module(a, &source);
+        let a_resolution = resolution(&a_tree, &[]);
+        let base = deps(a, &a_tree, builtins(&a_tree));
+        let (a_types, diagnostics) = resolve_module_types(&a_tree, &a_resolution, &base);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let a_deps = base.with_types(a, Arc::new(a_types));
+
+        let (owner, body) = a_bodies
+            .iter()
+            .find(|(owner, _)| owner.item.name() == Some(&Name::new("main")))
+            .expect("the body of `main`");
+        let (_, diagnostics) = check_body(owner.clone(), &a_tree, body, &a_resolution, &a_deps);
+        assert!(
+            diagnostics.iter().any(|diagnostic| {
+                matches!(
+                    diagnostic.error(),
+                    TypeError::ClassCallWithoutDictionary { .. }
+                )
+            }),
+            "{diagnostics:?}",
         );
     }
 

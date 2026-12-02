@@ -471,7 +471,7 @@ pub enum TypeError {
         /// The class application the body left open, with the mistakes its variables read as.
         goal: ClassApplication,
     },
-    /// A call written through a class writes no dictionary for it ([ADR-0037]).
+    /// A call written through a class writes no dictionary for it, and search found none ([ADR-0037]).
     ///
     /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
     ClassCallWithoutDictionary {
@@ -479,6 +479,8 @@ pub enum TypeError {
         class: Name,
         /// The method the call names.
         member: Name,
+        /// The goal the class dictionary would discharge.
+        goal: ClassApplication,
     },
     /// An impl declared in a `local` block is for a class with associated types ([ADR-0036]).
     ///
@@ -760,11 +762,12 @@ impl TypeError {
             Self::DeferredConstraint { goal } => {
                 format!("the goal `{goal}` is still open at the end of the body")
             },
-            Self::ClassCallWithoutDictionary { class, member } => {
-                format!(
-                    "`{class:?}::{member:?}` is called with no dictionary for `{class:?}` in its \
-                     `{{}}` list"
-                )
+            Self::ClassCallWithoutDictionary {
+                class,
+                member,
+                goal,
+            } => {
+                format!("`{class:?}::{member:?}` has no dictionary for `{goal}`: search found none")
             },
             Self::LocalImplOfAssociatedClass { implementation } => {
                 format!(
@@ -1307,9 +1310,7 @@ impl TypeError {
             Self::AliasOfPrivateImpl { .. } => "this alias repeats a private impl".to_owned(),
             Self::ImplTypeHere => "this type stands in no parameter".to_owned(),
             Self::DeferredConstraint { .. } => "this constraint is not discharged".to_owned(),
-            Self::ClassCallWithoutDictionary { .. } => {
-                "the dictionary belongs first here".to_owned()
-            },
+            Self::ClassCallWithoutDictionary { .. } => "this call needs a dictionary".to_owned(),
             Self::LocalImplOfAssociatedClass { .. } => {
                 "a local impl of an associated-type class needs a local data type".to_owned()
             },
@@ -1520,8 +1521,8 @@ impl TypeError {
             },
             Self::ClassCallWithoutDictionary { .. } => {
                 vec![
-                    "a method written through its class is `C::m{d}(x)`: the first entry is the \
-                     dictionary of `C`, and the rest fill the method's own constraints"
+                    "a dictionary for the class may be written first in the call's `{}` list: \
+                     `C::m{d}(args)`; a method written through its class is a call, not a value"
                         .to_owned(),
                 ]
             },

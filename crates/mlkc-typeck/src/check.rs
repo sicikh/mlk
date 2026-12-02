@@ -433,6 +433,9 @@ struct CallGoals {
     /// The parameters the callee's signature was instantiated at, and the variables it became.
     params: Vec<TypeVarId>,
     fresh: Vec<InferTy>,
+    /// The class a class-qualified call names, and its method, when the first goal is the class
+    /// dictionary a call may write or leave to search.
+    class_call: Option<(Name, Name)>,
 }
 
 /// A goal a call left for the end of the body, and the evidence slot it fills ([ADR-0037]).
@@ -1998,6 +2001,7 @@ impl Checker<'_> {
             equations,
             params: instantiation.params,
             fresh: instantiation.fresh,
+            class_call: None,
         });
     }
 
@@ -2023,6 +2027,7 @@ impl Checker<'_> {
             equations,
             params,
             fresh,
+            class_call,
         } = call;
         let assumptions = self.assumptions();
         let (mut lists, root) = DictionaryLists::new(dictionaries);
@@ -2114,7 +2119,7 @@ impl Checker<'_> {
                         _ => evidence.push(Evidence::Error),
                     }
 
-                    results.push((goal, result));
+                    results.push((index, goal, result));
                 },
             }
         }
@@ -2125,18 +2130,31 @@ impl Checker<'_> {
             self.evidence.insert(callee, evidence);
         }
 
-        for (goal, result) in results {
+        for (index, goal, result) in results {
             match result {
                 crate::goal::GoalResult::Solved(_) | crate::goal::GoalResult::Deferred => {},
                 crate::goal::GoalResult::Unsatisfied { explicit, dropped } => {
-                    self.report(
-                        TypeError::UnsatisfiedConstraint {
-                            goal,
-                            explicit: explicit.into_iter().map(|entity| entity.item).collect(),
-                            dropped: dropped_candidates(dropped),
-                        },
-                        expr,
-                    );
+                    if index == 0
+                        && let Some((class, member)) = &class_call
+                    {
+                        self.report(
+                            TypeError::ClassCallWithoutDictionary {
+                                class: class.clone(),
+                                member: member.clone(),
+                                goal,
+                            },
+                            expr,
+                        );
+                    } else {
+                        self.report(
+                            TypeError::UnsatisfiedConstraint {
+                                goal,
+                                explicit: explicit.into_iter().map(|entity| entity.item).collect(),
+                                dropped: dropped_candidates(dropped),
+                            },
+                            expr,
+                        );
+                    }
                 },
                 crate::goal::GoalResult::Ambiguous {
                     implementations,
@@ -2178,9 +2196,9 @@ impl Checker<'_> {
 
     /// Discharges the goals of a call written through a class ([ADR-0037] §10.1).
     ///
-    /// The class dictionary is the first goal, and the call fills it first in its `{}` list; a
-    /// call that writes no list at all is reported, because the class dictionary is the
-    /// qualifier and not something search may guess ([ADR-0037]).
+    /// The class dictionary is the first goal, like the method's own constraints after it: a
+    /// call may write it first in its `{}` list, and a call that writes none leaves it to the
+    /// same search every other goal uses ([ADR-0037]).
     ///
     /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
     fn discharge_class_call(
@@ -2192,6 +2210,13 @@ impl Checker<'_> {
         let Some(pending) = self.dictionary_methods.get(&callee) else {
             return;
         };
+        let class = pending
+            .class
+            .item
+            .name()
+            .cloned()
+            .unwrap_or_else(Name::missing);
+        let member = pending.member.name.clone();
         let call = CallGoals {
             goals: pending.goals.clone(),
             names: pending.names.clone(),
@@ -2200,46 +2225,7 @@ impl Checker<'_> {
             equations: pending.equations.clone(),
             params: pending.params.clone(),
             fresh: pending.fresh.clone(),
-        };
-        let class = pending
-            .class
-            .item
-            .name()
-            .cloned()
-            .unwrap_or_else(Name::missing);
-        let member = pending.member.name.clone();
-
-        let call = if dictionaries.is_empty() {
-            self.report(
-                TypeError::ClassCallWithoutDictionary { class, member },
-                expr,
-            );
-
-            let CallGoals {
-                mut goals,
-                names,
-                names_offset,
-                constraints,
-                equations,
-                params,
-                fresh,
-            } = call;
-
-            if let Some(first) = goals.first_mut() {
-                *first = None;
-            }
-
-            CallGoals {
-                goals,
-                names,
-                names_offset,
-                constraints,
-                equations,
-                params,
-                fresh,
-            }
-        } else {
-            call
+            class_call: Some((class, member)),
         };
 
         self.discharge_goals(expr, callee, dictionaries, call);
@@ -6187,7 +6173,46 @@ mod tests {
     }
 
     #[test]
-    fn a_class_method_called_with_no_dictionary_is_reported() {
+    fn a_class_method_call_searches_the_dictionary() {
+        let (_, a, _) = ids();
+        let source = format!(
+            "{BUILTINS}\n\
+             pub class Show[a] =\n    fun show(x: a): String\nend\n\n\
+             pub impl show-int : Show[Int] =\n    \
+             fun show(x: Int): String = \"int\"\nend\n\n\
+             pub fun main(): String = Show::show(1)\n"
+        );
+        let (a_tree, a_bodies) = module(a, &source);
+        let a_resolution = resolution(&a_tree, &[]);
+        let base = deps(a, &a_tree, builtins(&a_tree));
+        let (a_types, diagnostics) = resolve_module_types(&a_tree, &a_resolution, &base);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let a_deps = base.with_types(a, Arc::new(a_types));
+
+        let (owner, body) = a_bodies
+            .iter()
+            .find(|(owner, _)| owner.item.name() == Some(&Name::new("main")))
+            .expect("the body of `main`");
+        let (checked, diagnostics) =
+            check_body(owner.clone(), &a_tree, body, &a_resolution, &a_deps);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+
+        // The class dictionary the call writes no entry for is the goal search discharges,
+        // exactly as it does for any other slot the call leaves open ([ADR-0037]).
+        //
+        // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+        let goal = checked
+            .goals()
+            .first()
+            .expect("the call to discharge a goal");
+
+        assert_eq!(goal.goal().args(), [Ty::adt(adt(&a_tree, "Int"))]);
+        assert_eq!(goal.source(), GoalSource::Impl);
+        assert!(matches!(goal.evidence(), Evidence::Impl { .. }));
+    }
+
+    #[test]
+    fn a_class_method_call_with_no_dictionary_reports_the_goal() {
         let (_, a, _) = ids();
         let source = format!(
             "{BUILTINS}\n\
@@ -6206,6 +6231,9 @@ mod tests {
             .find(|(owner, _)| owner.item.name() == Some(&Name::new("main")))
             .expect("the body of `main`");
         let (_, diagnostics) = check_body(owner.clone(), &a_tree, body, &a_resolution, &a_deps);
+
+        // The search the call runs is the search every goal runs; a goal it finds no
+        // candidate for is the class call's own report, at the place the call is written.
         assert!(
             diagnostics.iter().any(|diagnostic| {
                 matches!(

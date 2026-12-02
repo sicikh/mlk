@@ -264,6 +264,11 @@ An explicit universal impl with free parameters uses the entry form.
 `m` is a `fun` member of `C` or of a direct superclass; more than one match is an ambiguity.
 `d::m` is a call; `fn(x) => d::m(x)` is the value form, and `d::m` alone is not a value.
 
+The class dictionary is the first goal of a class-qualified call:
+`C::m[Ts](args)` leaves it to search, and `C::m[Ts]{d}(args)` writes it as the first entry.
+The qualifier is a dictionary, not a value, and a call whose class dictionary neither is
+written nor found is the class call's own unsatisfied goal.
+
 The lists are lexical layers of resolution:
 
 - discharging a goal walks the enclosing lists innermost-outward, then assumptions, then the layers;

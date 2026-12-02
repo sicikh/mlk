@@ -764,6 +764,9 @@ Discharging tries, in this order:
 4. **Private impls** of the current module (§9).
 5. **The closed set** of public searched impls (§7.2).
 
+The class dictionary of a class-qualified call is the first goal of the call,
+and the method's own constraints follow it.
+
 Within a **search layer** (3–5), a candidate is **usable** when its context can be discharged:
 one whose context has a goal with no candidate is dropped,
 while one whose context is ambiguous or still flexible stays,
@@ -986,6 +989,7 @@ end
   `list->get(0)` is `get(list, 0)` ([ADR-0012](../adr/0012-split-the-dot-operator.md)).
   A dictionary name is a namespace, not a value: `d::m(x)` is `C::m{d}(x)` (§10.1).
   It is a qualified call, not a method on a runtime value and not a first-class dictionary.
+  A call that writes no dictionary, `C::m(x)`, leaves the dictionary of `C` to search.
 - A class is neither a type nor a value:
   constraints are their own syntactic layer (the `{}` block of a function or an impl),
   there is no `Constraint` kind, and no class as a parameter of a class in the first version.
@@ -1140,6 +1144,8 @@ The name is what explicit passing refers to inside the body (§10.1),
 and what a printed derivation labels this dictionary with.
 The binder also names the class's members: `iter::next(it)` is `next{iter}(it)`.
 The qualifier is the dictionary, not the value; `next` resolves in the class's namespace (§10.1).
+The dictionary itself may be left to search: `Iterator::next(it)` with no `{}` entry searches
+`Iterator[i]` by the levels of §7, the same way `sort(xs)` searches `Ord[List[a]]`.
 
 Constraints are not types and do not appear in the type of `sort`;
 they are discharged at every call site of `sort` (§7).
@@ -1344,7 +1350,10 @@ for a superclass member, `C` is that superclass and `d` is its projection from t
 `d` is a constraint binder or a bare impl name whose head fixes its parameters, not a value;
 an explicit universal impl with free parameters uses the entry form.
 `m` is a `fun` member of `C` or of a direct superclass, and more than one match is an ambiguity.
-The member's own `[Ts]{own}` are the usual slots; the class dictionary is the qualifier.
+The member's own `[Ts]{own}` are the usual slots; the class dictionary is the first goal.
+A call may write it as its first entry, or leave it to search:
+`C::m[Ts](args)` searches for the dictionary of `C` by the levels of §7,
+and `C::m[Ts]{d, own}(args)` writes `d` first.
 `d::m` is a call: `fn(x) => d::m(x)` is the value form, and `d::m` alone is not a value.
 
 An entry offers the goal of its head and the superclass projections of it,

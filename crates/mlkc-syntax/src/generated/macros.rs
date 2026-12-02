@@ -29,6 +29,14 @@ macro_rules! map_syntax_node {
                         let $pattern = unsafe { $crate::AdtFields::new_unchecked(node) };
                         $body
                     },
+                    $crate::SyntaxKind::ARROW_PARAMETER => {
+                        let $pattern = unsafe { $crate::ArrowParameter::new_unchecked(node) };
+                        $body
+                    },
+                    $crate::SyntaxKind::ARROW_TYPE => {
+                        let $pattern = unsafe { $crate::ArrowType::new_unchecked(node) };
+                        $body
+                    },
                     $crate::SyntaxKind::ATTRIBUTE => {
                         let $pattern = unsafe { $crate::Attribute::new_unchecked(node) };
                         $body
@@ -150,6 +158,10 @@ macro_rules! map_syntax_node {
                         let $pattern = unsafe { $crate::ParenPat::new_unchecked(node) };
                         $body
                     },
+                    $crate::SyntaxKind::PAREN_TYPE => {
+                        let $pattern = unsafe { $crate::ParenType::new_unchecked(node) };
+                        $body
+                    },
                     $crate::SyntaxKind::PATH => {
                         let $pattern = unsafe { $crate::Path::new_unchecked(node) };
                         $body
@@ -192,6 +204,10 @@ macro_rules! map_syntax_node {
                     },
                     $crate::SyntaxKind::STRING_LITERAL => {
                         let $pattern = unsafe { $crate::StringLiteral::new_unchecked(node) };
+                        $body
+                    },
+                    $crate::SyntaxKind::TUPLE_TYPE => {
+                        let $pattern = unsafe { $crate::TupleType::new_unchecked(node) };
                         $body
                     },
                     $crate::SyntaxKind::TYPE_ANNOTATION => {
@@ -316,6 +332,10 @@ macro_rules! map_syntax_node {
                     },
                     $crate::SyntaxKind::TYPE_ARG_LIST => {
                         let $pattern = unsafe { $crate::TypeArgList::new_unchecked(node) };
+                        $body
+                    },
+                    $crate::SyntaxKind::TYPE_LIST => {
+                        let $pattern = unsafe { $crate::TypeList::new_unchecked(node) };
                         $body
                     },
                     $crate::SyntaxKind::TYPE_PARAMETER_LIST => {

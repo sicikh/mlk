@@ -238,6 +238,12 @@ impl<'w, 'a> Resolver<'w, 'a> {
     fn gather_type(&mut self, ty: &TypeRef) {
         match ty {
             TypeRef::Path(path) => self.gather_path(path),
+            TypeRef::Fn { params, ret } => {
+                for param in params {
+                    self.gather_type(param);
+                }
+                self.gather_type(ret);
+            },
             TypeRef::Infer | TypeRef::Missing => {},
         }
     }
@@ -361,6 +367,12 @@ impl<'w, 'a> Resolver<'w, 'a> {
     fn check_type(&mut self, item: &ItemLoc, place: Option<TypePlace>, ty: &'a TypeRef) {
         match ty {
             TypeRef::Path(path) => self.check_path(item, place, path),
+            TypeRef::Fn { params, ret } => {
+                for param in params {
+                    self.check_type(item, place, param);
+                }
+                self.check_type(item, place, ret);
+            },
             TypeRef::Infer | TypeRef::Missing => {},
         }
     }

@@ -1,0 +1,8 @@
+// What a function type rejects as syntax: a list of types in parentheses that no arrow follows,
+// and an arrow whose result is not written.
+
+fun no_arrow(f: (Int, String)): Unit =
+    1
+
+fun no_result(f: Int ->): Unit =
+    1

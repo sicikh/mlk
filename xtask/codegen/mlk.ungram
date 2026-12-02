@@ -475,13 +475,50 @@ MatchArm =
 //****************************//
 
 Type =
-    PathType
+    ArrowType
+    | PathType
     | InferType
+    | ParenType
     | BogusType
 
+// A type named by a path: `Int`, `Map[Int, String]`.
 PathType = Path
 
+// The type of a value the reader is meant to infer: `_`.
 InferType = '_'
+
+// A function type: what the function takes, and what it gives back.
+//
+// The parameters are written on the left of the arrow: a single type for a one-parameter
+// function, and a parenthesized list for one that takes several or none. The result is a type,
+// and an arrow in it associates to the right: `a -> b -> c` takes one `a` and gives back
+// a function from `b` to `c`.
+ArrowType =
+    parameters: ArrowParameterList
+    '->'
+    result: Type
+
+ArrowParameterList =
+    ArrowParameter
+    | TupleType
+
+// One type written on the left of an arrow: `a -> b`.
+ArrowParameter = ty: Type
+
+// A parenthesized list of types, which is what the parameters of a function that takes several
+// of them are written as: `(a, b) -> c`. An empty list is a function that takes nothing.
+TupleType =
+    '('
+    items: TypeList
+    ')'
+
+TypeList = (Type (',' Type)* ','?)
+
+// A type in parentheses, which groups it: `(a -> b) -> c`.
+ParenType =
+    '('
+    items: TypeList
+    ')'
 
 //************************//
 //        Patterns        //

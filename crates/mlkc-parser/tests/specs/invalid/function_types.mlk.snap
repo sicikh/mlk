@@ -1,0 +1,288 @@
+---
+source: crates/mlkc-parser/tests/spec_test.rs
+expression: snapshot
+---
+## Input
+
+```mlk
+// What a function type rejects as syntax: a list of types in parentheses that no arrow follows,
+// and an arrow whose result is not written.
+
+fun no_arrow(f: (Int, String)): Unit =
+    1
+
+fun no_result(f: Int ->): Unit =
+    1
+
+```
+
+## AST
+
+```
+ModuleRoot {
+    bom_token: missing (optional),
+    preamble: missing (optional),
+    items: ModuleItemList [
+        FunDecl {
+            attributes: AttributeList [],
+            visibility_token: missing (optional),
+            fun_token: FUN_KW@0..147 "fun" [Comments("// What a function ty ..."), Newline("\n"), Comments("// and an arrow whose ..."), Newline("\n"), Newline("\n")] [Whitespace(" ")],
+            name: Name {
+                value_token: IDENT@147..155 "no_arrow" [] [],
+            },
+            parameters: Parameters {
+                l_paren_token: L_PAREN@155..156 "(" [] [],
+                items: ParameterList [
+                    Parameter {
+                        pat: PathPat {
+                            path: Path {
+                                qualifier: missing (optional),
+                                segment: PathSegment {
+                                    root: Name {
+                                        value_token: IDENT@156..157 "f" [] [],
+                                    },
+                                    type_args: missing (optional),
+                                },
+                            },
+                        },
+                        type_annotation: TypeAnnotation {
+                            colon_token: COLON@157..159 ":" [] [Whitespace(" ")],
+                            ty: ParenType {
+                                l_paren_token: L_PAREN@159..160 "(" [] [],
+                                items: TypeList [
+                                    PathType {
+                                        path: Path {
+                                            qualifier: missing (optional),
+                                            segment: PathSegment {
+                                                root: Name {
+                                                    value_token: IDENT@160..163 "Int" [] [],
+                                                },
+                                                type_args: missing (optional),
+                                            },
+                                        },
+                                    },
+                                    COMMA@163..165 "," [] [Whitespace(" ")],
+                                    PathType {
+                                        path: Path {
+                                            qualifier: missing (optional),
+                                            segment: PathSegment {
+                                                root: Name {
+                                                    value_token: IDENT@165..171 "String" [] [],
+                                                },
+                                                type_args: missing (optional),
+                                            },
+                                        },
+                                    },
+                                ],
+                                r_paren_token: R_PAREN@171..172 ")" [] [],
+                            },
+                        },
+                    },
+                ],
+                r_paren_token: R_PAREN@172..173 ")" [] [],
+            },
+            return_type_annotation: FunReturnTypeAnnotation {
+                colon_token: COLON@173..175 ":" [] [Whitespace(" ")],
+                return_type: PathType {
+                    path: Path {
+                        qualifier: missing (optional),
+                        segment: PathSegment {
+                            root: Name {
+                                value_token: IDENT@175..180 "Unit" [] [Whitespace(" ")],
+                            },
+                            type_args: missing (optional),
+                        },
+                    },
+                },
+            },
+            body: FunBody {
+                eq_token: EQ@180..181 "=" [] [],
+                expr: IntLiteral {
+                    value_token: INT_LITERAL@181..187 "1" [Newline("\n"), Whitespace("    ")] [],
+                },
+            },
+        },
+        FunDecl {
+            attributes: AttributeList [],
+            visibility_token: missing (optional),
+            fun_token: FUN_KW@187..193 "fun" [Newline("\n"), Newline("\n")] [Whitespace(" ")],
+            name: Name {
+                value_token: IDENT@193..202 "no_result" [] [],
+            },
+            parameters: Parameters {
+                l_paren_token: L_PAREN@202..203 "(" [] [],
+                items: ParameterList [
+                    Parameter {
+                        pat: PathPat {
+                            path: Path {
+                                qualifier: missing (optional),
+                                segment: PathSegment {
+                                    root: Name {
+                                        value_token: IDENT@203..204 "f" [] [],
+                                    },
+                                    type_args: missing (optional),
+                                },
+                            },
+                        },
+                        type_annotation: TypeAnnotation {
+                            colon_token: COLON@204..206 ":" [] [Whitespace(" ")],
+                            ty: ArrowType {
+                                parameters: ArrowParameter {
+                                    ty: PathType {
+                                        path: Path {
+                                            qualifier: missing (optional),
+                                            segment: PathSegment {
+                                                root: Name {
+                                                    value_token: IDENT@206..210 "Int" [] [Whitespace(" ")],
+                                                },
+                                                type_args: missing (optional),
+                                            },
+                                        },
+                                    },
+                                },
+                                arrow_token: ARROW@210..212 "->" [] [],
+                                result: missing (required),
+                            },
+                        },
+                    },
+                ],
+                r_paren_token: R_PAREN@212..213 ")" [] [],
+            },
+            return_type_annotation: FunReturnTypeAnnotation {
+                colon_token: COLON@213..215 ":" [] [Whitespace(" ")],
+                return_type: PathType {
+                    path: Path {
+                        qualifier: missing (optional),
+                        segment: PathSegment {
+                            root: Name {
+                                value_token: IDENT@215..220 "Unit" [] [Whitespace(" ")],
+                            },
+                            type_args: missing (optional),
+                        },
+                    },
+                },
+            },
+            body: FunBody {
+                eq_token: EQ@220..221 "=" [] [],
+                expr: IntLiteral {
+                    value_token: INT_LITERAL@221..227 "1" [Newline("\n"), Whitespace("    ")] [],
+                },
+            },
+        },
+    ],
+    eof_token: EOF@227..228 "" [Newline("\n")] [],
+}
+```
+
+## CST
+
+```
+0: MODULE_ROOT@0..228
+  0: (empty)
+  1: (empty)
+  2: MODULE_ITEM_LIST@0..227
+    0: FUN_DECL@0..187
+      0: ATTRIBUTE_LIST@0..0
+      1: (empty)
+      2: FUN_KW@0..147 "fun" [Comments("// What a function ty ..."), Newline("\n"), Comments("// and an arrow whose ..."), Newline("\n"), Newline("\n")] [Whitespace(" ")]
+      3: NAME@147..155
+        0: IDENT@147..155 "no_arrow" [] []
+      4: PARAMETERS@155..173
+        0: L_PAREN@155..156 "(" [] []
+        1: PARAMETER_LIST@156..172
+          0: PARAMETER@156..172
+            0: PATH_PAT@156..157
+              0: PATH@156..157
+                0: (empty)
+                1: PATH_SEGMENT@156..157
+                  0: NAME@156..157
+                    0: IDENT@156..157 "f" [] []
+                  1: (empty)
+            1: TYPE_ANNOTATION@157..172
+              0: COLON@157..159 ":" [] [Whitespace(" ")]
+              1: PAREN_TYPE@159..172
+                0: L_PAREN@159..160 "(" [] []
+                1: TYPE_LIST@160..171
+                  0: PATH_TYPE@160..163
+                    0: PATH@160..163
+                      0: (empty)
+                      1: PATH_SEGMENT@160..163
+                        0: NAME@160..163
+                          0: IDENT@160..163 "Int" [] []
+                        1: (empty)
+                  1: COMMA@163..165 "," [] [Whitespace(" ")]
+                  2: PATH_TYPE@165..171
+                    0: PATH@165..171
+                      0: (empty)
+                      1: PATH_SEGMENT@165..171
+                        0: NAME@165..171
+                          0: IDENT@165..171 "String" [] []
+                        1: (empty)
+                2: R_PAREN@171..172 ")" [] []
+        2: R_PAREN@172..173 ")" [] []
+      5: FUN_RETURN_TYPE_ANNOTATION@173..180
+        0: COLON@173..175 ":" [] [Whitespace(" ")]
+        1: PATH_TYPE@175..180
+          0: PATH@175..180
+            0: (empty)
+            1: PATH_SEGMENT@175..180
+              0: NAME@175..180
+                0: IDENT@175..180 "Unit" [] [Whitespace(" ")]
+              1: (empty)
+      6: FUN_BODY@180..187
+        0: EQ@180..181 "=" [] []
+        1: INT_LITERAL@181..187
+          0: INT_LITERAL@181..187 "1" [Newline("\n"), Whitespace("    ")] []
+    1: FUN_DECL@187..227
+      0: ATTRIBUTE_LIST@187..187
+      1: (empty)
+      2: FUN_KW@187..193 "fun" [Newline("\n"), Newline("\n")] [Whitespace(" ")]
+      3: NAME@193..202
+        0: IDENT@193..202 "no_result" [] []
+      4: PARAMETERS@202..213
+        0: L_PAREN@202..203 "(" [] []
+        1: PARAMETER_LIST@203..212
+          0: PARAMETER@203..212
+            0: PATH_PAT@203..204
+              0: PATH@203..204
+                0: (empty)
+                1: PATH_SEGMENT@203..204
+                  0: NAME@203..204
+                    0: IDENT@203..204 "f" [] []
+                  1: (empty)
+            1: TYPE_ANNOTATION@204..212
+              0: COLON@204..206 ":" [] [Whitespace(" ")]
+              1: ARROW_TYPE@206..212
+                0: ARROW_PARAMETER@206..210
+                  0: PATH_TYPE@206..210
+                    0: PATH@206..210
+                      0: (empty)
+                      1: PATH_SEGMENT@206..210
+                        0: NAME@206..210
+                          0: IDENT@206..210 "Int" [] [Whitespace(" ")]
+                        1: (empty)
+                1: ARROW@210..212 "->" [] []
+                2: (empty)
+        2: R_PAREN@212..213 ")" [] []
+      5: FUN_RETURN_TYPE_ANNOTATION@213..220
+        0: COLON@213..215 ":" [] [Whitespace(" ")]
+        1: PATH_TYPE@215..220
+          0: PATH@215..220
+            0: (empty)
+            1: PATH_SEGMENT@215..220
+              0: NAME@215..220
+                0: IDENT@215..220 "Unit" [] [Whitespace(" ")]
+              1: (empty)
+      6: FUN_BODY@220..227
+        0: EQ@220..221 "=" [] []
+        1: INT_LITERAL@221..227
+          0: INT_LITERAL@221..227 "1" [Newline("\n"), Whitespace("    ")] []
+  3: EOF@227..228 "" [Newline("\n")] []
+
+```
+
+## Diagnostics
+
+172..173: Expected `->` after the types in parentheses: a list of types is the parameters of a function type, and a type in parentheses that groups one type holds exactly one.
+212..213: Expected a type but instead found ')'.
+    Detail Some(212..213): Expected a type here.

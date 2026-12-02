@@ -122,7 +122,18 @@ UseAlias { kw<"as"> Name }
 
 Name { identifier }
 
-Type { Path | InferType }
+// A type: a path, the type of a value to infer, a function type, or a list of types in
+// parentheses that groups one or is the parameters of the function the arrow introduces.
+Type { ArrowType | Path | InferType | GroupedType }
+
+// A function type: what the function takes, and what it gives back. An arrow associates to the
+// right, which is what the result being a `Type` says.
+ArrowType { ArrowParameter "->" Type }
+
+// What stands on the left of an arrow: one type, or a parenthesized list of them.
+ArrowParameter { Path | InferType | GroupedType }
+
+GroupedType { "(" (Type ("," Type)* ","?)? ")" }
 
 Path { PathSegment ("::" PathSegment)* }
 

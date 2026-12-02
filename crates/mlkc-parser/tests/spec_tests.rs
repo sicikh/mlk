@@ -170,6 +170,14 @@ spec_tests! {
     // list with no constructor. The declaration after a broken one is read as the declaration
     // it is.
     broken_data: "invalid/data.mlk",
+
+    // Function types: one type or a parenthesized list on the left of an arrow, the result on
+    // the right, arrows that associate to the right, and parentheses that group a type.
+    function_types: "valid/function_types.mlk",
+
+    // What a function type rejects as syntax: a list of types in parentheses that no arrow
+    // follows, and an arrow whose result is not written.
+    broken_function_types: "invalid/function_types.mlk",
 }
 
 /// A fixture without a test is a snapshot nobody looks at.

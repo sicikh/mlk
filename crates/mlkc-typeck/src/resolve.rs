@@ -62,6 +62,27 @@ impl<'a> PathResolver<'a> {
             // signature has nowhere to infer it from yet.
             TypeRef::Missing | TypeRef::Infer => (Ty::Error, Vec::new()),
             TypeRef::Path(path) => self.type_of_path(path),
+            TypeRef::Fn { params, ret } => {
+                let mut errors = Vec::new();
+                let mut resolved = Vec::with_capacity(params.len());
+
+                for param in params {
+                    let (ty, mut found) = self.type_of(param);
+                    resolved.push(ty);
+                    errors.append(&mut found);
+                }
+
+                let (ret, mut found) = self.type_of(ret);
+                errors.append(&mut found);
+
+                (
+                    Ty::Fn {
+                        params: resolved,
+                        ret: Box::new(ret),
+                    },
+                    errors,
+                )
+            },
         }
     }
 

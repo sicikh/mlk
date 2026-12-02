@@ -13,8 +13,9 @@ use mlkc_parser_core::{
 };
 use mlkc_syntax::{
     SyntaxKind::{
-        self, BOGUS_TYPE, INFER_TYPE, PATH, PATH_QUALIFIER, PATH_SEGMENT, PATH_TYPE, PROJECT,
-        TYPE_ARG_LIST, TYPE_ARGS, UNDERSCORE,
+        self, ARROW_PARAMETER, ARROW_TYPE, BOGUS_TYPE, INFER_TYPE, PAREN_TYPE, PATH,
+        PATH_QUALIFIER, PATH_SEGMENT, PATH_TYPE, PROJECT, TUPLE_TYPE, TYPE_ARG_LIST, TYPE_ARGS,
+        TYPE_LIST, UNDERSCORE,
     },
     T,
 };
@@ -24,23 +25,135 @@ use crate::{
     syntax::{
         auxiliary::parse_name,
         parse_error::{
-            expected_name, expected_type, project_where_a_name_belongs, self_where_a_name_belongs,
+            expected_arrow_after_a_type_list, expected_name, expected_type,
+            project_where_a_name_belongs, self_where_a_name_belongs,
         },
     },
 };
 
 /// The tokens a broken type is recovered at: the end of the list of types it is a part of,
-/// or the end of the annotation it was written in.
-const TYPE_RECOVERY_SET: TokenSet<SyntaxKind> = token_set![T![,], T![']'], T![=], T![')']];
+/// the end of the annotation it was written in, and the arrow of the function type it is the
+/// parameter of.
+const TYPE_RECOVERY_SET: TokenSet<SyntaxKind> = token_set![T![,], T![']'], T![=], T![')'], T![->]];
 
 /// Parses a type.
+//
+// A type is a path, the type of a value to infer, a function type, or a type in parentheses
+// that groups it. An arrow is right-associative: `a -> b -> c` is a function that gives back
+// a function, which is what [`parse_type`] reads by parsing the result as a type of its own.
 // test mlk a_type_may_be_left_to_be_inferred
 // fun inferred(value: _): _ =
 //     value
+//
+// test mlk a_type_may_be_a_function
+// fun applied(f: Int -> String): String =
+//     f(1)
+//
+// test mlk a_function_type_may_take_several_parameters
+// fun applied(f: (Int, String) -> Bool): Bool =
+//     f(1, "text")
+//
+// test mlk arrows_associate_to_the_right
+// fun curried(f: Int -> String -> Bool): Bool =
+//     f(1)("text")
+//
+// test mlk a_type_in_parentheses_groups
+// fun higher-order(f: (Int -> String) -> Bool): Bool =
+//     f(g)
 pub(crate) fn parse_type(p: &mut MlkParser) -> ParsedSyntax {
-    match p.cur() {
+    if p.at(T!['(']) {
+        return parse_parenthesized_or_arrow_type(p);
+    }
+
+    let lhs = match p.cur() {
         UNDERSCORE => parse_infer_type(p),
         _ => parse_path(p).map(|path| path.precede(p).complete(p, PATH_TYPE)),
+    };
+
+    if lhs.is_absent() || !p.at(T![->]) {
+        return lhs;
+    }
+
+    let parameter = lhs.unwrap().precede(p).complete(p, ARROW_PARAMETER);
+    let arrow = parameter.precede(p);
+
+    p.bump(T![->]);
+    parse_type(p).or_add_diagnostic(p, expected_type);
+
+    Present(arrow.complete(p, ARROW_TYPE))
+}
+
+/// Parses a type in parentheses, and the function type whose parameters the parentheses are.
+///
+/// The list between the parentheses is read first, and the arrow after it is what says which
+/// of the two the parentheses are: a list of parameters when it follows, and a grouped type
+/// when it does not. A grouped type holds exactly one type; a list of any other length is
+/// a mistake, and what it is the parameters of is the arrow that is not there.
+fn parse_parenthesized_or_arrow_type(p: &mut MlkParser) -> ParsedSyntax {
+    let m = p.start();
+
+    p.bump(T!['(']);
+    let mut list = TypeListParse { count: 0 };
+    list.parse_list(p);
+    p.expect(T![')']);
+
+    if p.at(T![->]) {
+        let tuple = m.complete(p, TUPLE_TYPE);
+        let arrow = tuple.precede(p);
+
+        p.bump(T![->]);
+        parse_type(p).or_add_diagnostic(p, expected_type);
+
+        return Present(arrow.complete(p, ARROW_TYPE));
+    }
+
+    let paren = m.complete(p, PAREN_TYPE);
+
+    if list.count != 1 {
+        p.error(expected_arrow_after_a_type_list(p, p.cur_range()));
+    }
+
+    Present(paren)
+}
+
+/// The types of a parenthesized list: the parameters of a function type, or the one type
+/// a pair of parentheses groups.
+struct TypeListParse {
+    /// How many types the list holds, which is what decides whether the parentheses group
+    /// a type or are the parameters of a function that takes several.
+    count: usize,
+}
+
+impl ParseSeparatedList for TypeListParse {
+    type Kind = SyntaxKind;
+    type Parser<'source> = MlkParser<'source>;
+
+    const LIST_KIND: SyntaxKind = TYPE_LIST;
+
+    fn parse_element(&mut self, p: &mut MlkParser) -> ParsedSyntax {
+        self.count += 1;
+
+        parse_type(p)
+    }
+
+    fn is_at_list_end(&self, p: &mut MlkParser) -> bool {
+        p.at(T![')'])
+    }
+
+    fn recover(&mut self, p: &mut MlkParser, parsed_element: ParsedSyntax) -> RecoveryResult {
+        parsed_element.or_recover_with_token_set(
+            p,
+            &ParseRecoveryTokenSet::new(BOGUS_TYPE, TYPE_RECOVERY_SET),
+            expected_type,
+        )
+    }
+
+    fn separating_element_kind(&mut self) -> SyntaxKind {
+        T![,]
+    }
+
+    fn allow_trailing_separating_element(&self) -> bool {
+        true
     }
 }
 

@@ -222,6 +222,12 @@ impl Names {
     ) {
         match ty {
             TypeRef::Path(path) => self.path(walk, resolution, path, place),
+            TypeRef::Fn { params, ret } => {
+                for param in params {
+                    self.ty(walk, resolution, param, place);
+                }
+                self.ty(walk, resolution, ret, place);
+            },
             TypeRef::Infer | TypeRef::Missing => {},
         }
     }

@@ -1,0 +1,21 @@
+// Function types: what a function takes, and what it gives back. The parameters are one type,
+// or a parenthesized list; an arrow associates to the right, and parentheses group a type.
+
+fun applied(f: Int -> String): String =
+    f(1)
+
+fun several(f: (Int, String) -> Bool): Bool =
+    f(1, "text")
+
+fun curried(f: Int -> String -> Bool): Bool =
+    f(1)("text")
+
+fun higher-order(f: (Int -> String) -> Bool, g: Int -> String): Bool =
+    f(g)
+
+fun nothing(f: () -> Int): Int =
+    f()
+
+data Handler(callback: (Int, String) -> Bool)
+
+data Wrapped(callback: Int -> String, other: () -> Int)

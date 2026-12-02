@@ -131,6 +131,22 @@ pub(crate) fn project_where_a_pattern_belongs(p: &MlkParser, range: TextRange) -
     )
 }
 
+/// The parser expected the arrow of a function type after a list of types in parentheses.
+///
+/// Parentheses around several types, or around none, are the parameters of a function type,
+/// and what makes them a type is the arrow after them. A pair of parentheses that groups one
+/// type needs no arrow.
+pub(crate) fn expected_arrow_after_a_type_list(
+    _p: &MlkParser,
+    range: TextRange,
+) -> ParseDiagnostic {
+    ParseDiagnostic::new(
+        "Expected `->` after the types in parentheses: a list of types is the parameters of \
+         a function type, and a type in parentheses that groups one type holds exactly one.",
+        range,
+    )
+}
+
 /// The parser expected a type.
 pub(crate) fn expected_type(p: &MlkParser, range: TextRange) -> ParseDiagnostic {
     ParseDiagnostic::new_single_node("type", range, p)

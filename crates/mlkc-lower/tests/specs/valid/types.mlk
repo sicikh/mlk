@@ -27,3 +27,22 @@ fun applied_and_read_inside(value: Map[Int]::Entry): Unit =
 
 fun inferred(value: _): _ =
     value
+
+// A function type: one parameter, several, none, and an arrow whose result is a function.
+fun one(value: Int -> String): Unit =
+    value
+
+fun several(value: (Int, String) -> Bool): Unit =
+    value
+
+fun curried(value: Int -> String -> Bool): Unit =
+    value
+
+fun higher_order(value: (Int -> String) -> Bool, g: Int -> String): Unit =
+    value
+
+fun no_parameters(value: () -> Int): Unit =
+    value
+
+// A data type whose field is a function.
+data Handler(callback: (Int, String) -> Bool)

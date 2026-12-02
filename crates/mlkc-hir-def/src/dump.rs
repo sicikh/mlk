@@ -681,7 +681,7 @@ fn path_target(body: &Body, id: PathId) -> Option<Target> {
 fn type_target(ty: &TypeRef) -> Option<Target> {
     match ty {
         TypeRef::Path(path) => anchor_target(&path.anchor),
-        TypeRef::Missing | TypeRef::Infer => None,
+        TypeRef::Fn { .. } | TypeRef::Missing | TypeRef::Infer => None,
     }
 }
 
@@ -887,7 +887,7 @@ fn type_line(
 fn type_part(ty: &TypeRef, module: ModuleId) -> Part {
     match ty {
         TypeRef::Path(path) => Part::of(path_resolved(path, module), NodeKind::Path),
-        TypeRef::Missing | TypeRef::Infer => Part::plain(type_ref(ty, module)),
+        TypeRef::Fn { .. } | TypeRef::Missing | TypeRef::Infer => Part::plain(type_ref(ty, module)),
     }
 }
 
@@ -936,6 +936,11 @@ fn type_ref(ty: &TypeRef, module: ModuleId) -> String {
         TypeRef::Missing => MISSING.to_owned(),
         TypeRef::Infer => "_".to_owned(),
         TypeRef::Path(path) => path_resolved(path, module),
+        TypeRef::Fn { params, ret } => {
+            let params: Vec<String> = params.iter().map(|ty| type_ref(ty, module)).collect();
+
+            format!("({}) -> {}", params.join(", "), type_ref(ret, module))
+        },
     }
 }
 

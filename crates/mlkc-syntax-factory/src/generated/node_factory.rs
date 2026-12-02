@@ -107,6 +107,22 @@ pub(crate) fn adt_fields(
         Some(SyntaxElement::Token(r_paren_token)),
     ]))
 }
+pub(crate) fn arrow_parameter(ty: Type) -> ArrowParameter {
+    ArrowParameter::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::ARROW_PARAMETER, [
+        Some(SyntaxElement::Node(ty.into_syntax())),
+    ]))
+}
+pub(crate) fn arrow_type(
+    parameters: ArrowParameterList,
+    arrow_token: SyntaxToken,
+    result: Type,
+) -> ArrowType {
+    ArrowType::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::ARROW_TYPE, [
+        Some(SyntaxElement::Node(parameters.into_syntax())),
+        Some(SyntaxElement::Token(arrow_token)),
+        Some(SyntaxElement::Node(result.into_syntax())),
+    ]))
+}
 pub(crate) fn attribute(
     hash_token: SyntaxToken,
     l_brack_token: SyntaxToken,
@@ -562,6 +578,17 @@ pub(crate) fn paren_pat(
         Some(SyntaxElement::Token(r_paren_token)),
     ]))
 }
+pub(crate) fn paren_type(
+    l_paren_token: SyntaxToken,
+    items: TypeList,
+    r_paren_token: SyntaxToken,
+) -> ParenType {
+    ParenType::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::PAREN_TYPE, [
+        Some(SyntaxElement::Token(l_paren_token)),
+        Some(SyntaxElement::Node(items.into_syntax())),
+        Some(SyntaxElement::Token(r_paren_token)),
+    ]))
+}
 pub(crate) fn path(segment: PathSegment) -> PathBuilder {
     PathBuilder {
         segment,
@@ -654,6 +681,17 @@ pub(crate) fn project(project_token: SyntaxToken) -> Project {
 pub(crate) fn string_literal(value_token: SyntaxToken) -> StringLiteral {
     StringLiteral::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::STRING_LITERAL, [
         Some(SyntaxElement::Token(value_token)),
+    ]))
+}
+pub(crate) fn tuple_type(
+    l_paren_token: SyntaxToken,
+    items: TypeList,
+    r_paren_token: SyntaxToken,
+) -> TupleType {
+    TupleType::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::TUPLE_TYPE, [
+        Some(SyntaxElement::Token(l_paren_token)),
+        Some(SyntaxElement::Node(items.into_syntax())),
+        Some(SyntaxElement::Token(r_paren_token)),
     ]))
 }
 pub(crate) fn type_annotation(colon_token: SyntaxToken, ty: Type) -> TypeAnnotation {
@@ -1023,6 +1061,27 @@ where
     let length = items.len() + separators.len();
     TypeArgList::unwrap_cast(SyntaxNode::new_detached(
         SyntaxKind::TYPE_ARG_LIST,
+        (0..length).map(|index| {
+            if index % 2 == 0 {
+                Some(items.next()?.into_syntax().into())
+            } else {
+                Some(separators.next()?.into())
+            }
+        }),
+    ))
+}
+pub(crate) fn type_list<I, S>(items: I, separators: S) -> TypeList
+where
+    I: IntoIterator<Item = Type>,
+    I::IntoIter: ExactSizeIterator,
+    S: IntoIterator<Item = SyntaxToken>,
+    S::IntoIter: ExactSizeIterator,
+{
+    let mut items = items.into_iter();
+    let mut separators = separators.into_iter();
+    let length = items.len() + separators.len();
+    TypeList::unwrap_cast(SyntaxNode::new_detached(
+        SyntaxKind::TYPE_LIST,
         (0..length).map(|index| {
             if index % 2 == 0 {
                 Some(items.next()?.into_syntax().into())

@@ -139,8 +139,14 @@ pub enum SyntaxKind {
     MATCH_ARM,
     PAREN_EXPR,
     TYPE,
+    ARROW_TYPE,
+    ARROW_PARAMETER_LIST,
+    ARROW_PARAMETER,
+    TUPLE_TYPE,
+    TYPE_LIST,
     PATH_TYPE,
     INFER_TYPE,
+    PAREN_TYPE,
     PAT,
     LITERAL_PAT,
     PATH_PAT,
@@ -221,6 +227,8 @@ impl SyntaxKind {
                 | IF_ARM_LIST
                 | LAMBDA_PARAMETER_LIST
                 | MATCH_ARM_LIST
+                | ARROW_PARAMETER_LIST
+                | TYPE_LIST
                 | PATTERN_ARGUMENT_LIST
         )
     }

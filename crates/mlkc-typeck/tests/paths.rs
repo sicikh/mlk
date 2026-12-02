@@ -268,7 +268,9 @@ fn world() -> World {
         .module(
             "app",
             "types.mlk",
-            "module project::types\n\npub fun double(value: Int): Int = value\n",
+            "module project::types\n\npub fun double(value: Int): Int = value\n\n\
+             pub fun apply(f: Int -> Int): Int = f(1)\n\n\
+             pub fun thunk(f: () -> Int): Int = f()\n",
         )
         .module(
             "app",
@@ -309,6 +311,32 @@ fn entity_of(tree: &ItemTree, name: &str) -> EntityLoc {
                 }
             },
         )
+}
+
+#[test]
+fn a_function_type_is_a_value_of_the_type_surface() {
+    let world = world();
+    let core = world.module(mlkc_stdlib::PROJECT, mlkc_stdlib::CORE);
+    let int = adt_of(world.tree(core), "Int");
+    let types = world.module("app", "types");
+
+    let module_types = world.types(types);
+
+    let one = Ty::function(vec![Ty::adt(int.clone())], Ty::adt(int.clone()));
+    let apply = entity_of(world.tree(types), "apply");
+    assert_eq!(
+        module_types.get(&apply),
+        Some(&Ty::function(vec![one], Ty::adt(int.clone()))),
+    );
+
+    let thunk = entity_of(world.tree(types), "thunk");
+    assert_eq!(
+        module_types.get(&thunk),
+        Some(&Ty::function(
+            vec![Ty::function(vec![], Ty::adt(int.clone()))],
+            Ty::adt(int.clone()),
+        )),
+    );
 }
 
 #[test]

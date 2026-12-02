@@ -35,6 +35,25 @@ fun applied_and_read_inside(value: Map[Int]::Entry): Unit =
 fun inferred(value: _): _ =
     value
 
+// A function type: one parameter, several, none, and an arrow whose result is a function.
+fun one(value: Int -> String): Unit =
+    value
+
+fun several(value: (Int, String) -> Bool): Unit =
+    value
+
+fun curried(value: Int -> String -> Bool): Unit =
+    value
+
+fun higher_order(value: (Int -> String) -> Bool, g: Int -> String): Unit =
+    value
+
+fun no_parameters(value: () -> Int): Unit =
+    value
+
+// A data type whose field is a function.
+data Handler(callback: (Int, String) -> Bool)
+
 ```
 
 ## Item Tree
@@ -73,6 +92,31 @@ ITEM TREE
     visibility: private
     param: _
     ret: _
+  fun one  @2.8
+    visibility: private
+    param: (Int -> use Int) -> String -> data String
+    ret: Unit -> use Unit
+  fun several  @2.9
+    visibility: private
+    param: (Int -> use Int, String -> data String) -> Bool -> use Bool
+    ret: Unit -> use Unit
+  fun curried  @2.10
+    visibility: private
+    param: (Int -> use Int) -> (String -> data String) -> Bool -> use Bool
+    ret: Unit -> use Unit
+  fun higher_order  @2.11
+    visibility: private
+    param: ((Int -> use Int) -> String -> data String) -> Bool -> use Bool
+    param: (Int -> use Int) -> String -> data String
+    ret: Unit -> use Unit
+  fun no_parameters  @2.12
+    visibility: private
+    param: () -> Int -> use Int
+    ret: Unit -> use Unit
+  data Handler  @2.13
+    visibility: private
+    constructor: Handler (primary, private)
+    field callback: (Int -> use Int, String -> data String) -> Bool -> use Bool
   use Int  prelude
     path: std::prelude::Int
     visibility: private
@@ -167,6 +211,78 @@ paths
 
 ```
 BODY fun inferred in module #0
+
+root expr#0
+params
+  pat#0
+exprs
+  expr#0  path path#0
+pats
+  pat#0  bind value
+paths
+  path#0  value -> binding pat#0
+```
+
+```
+BODY fun one in module #0
+
+root expr#0
+params
+  pat#0
+exprs
+  expr#0  path path#0
+pats
+  pat#0  bind value
+paths
+  path#0  value -> binding pat#0
+```
+
+```
+BODY fun several in module #0
+
+root expr#0
+params
+  pat#0
+exprs
+  expr#0  path path#0
+pats
+  pat#0  bind value
+paths
+  path#0  value -> binding pat#0
+```
+
+```
+BODY fun curried in module #0
+
+root expr#0
+params
+  pat#0
+exprs
+  expr#0  path path#0
+pats
+  pat#0  bind value
+paths
+  path#0  value -> binding pat#0
+```
+
+```
+BODY fun higher_order in module #0
+
+root expr#0
+params
+  pat#0
+  pat#1
+exprs
+  expr#0  path path#0
+pats
+  pat#0  bind value
+  pat#1  bind g
+paths
+  path#0  value -> binding pat#0
+```
+
+```
+BODY fun no_parameters in module #0
 
 root expr#0
 params

@@ -18,6 +18,19 @@ pub enum TypeRef {
     Path(PathData),
     /// The `_` of a type that is inferred.
     Infer,
+    /// A function type: the parameters written on the left of the arrow, and the result.
+    ///
+    /// The parameters are as many as the function takes, so `(a, b) -> c` is one `Fn` of two
+    /// parameters while `a -> b -> c` is a `Fn` of one whose result is another `Fn`. This is the
+    /// canonical form of a fully applied function type ([ADR-0034]).
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    Fn {
+        /// The parameters, in the order the function takes them.
+        params: Vec<TypeRef>,
+        /// The result.
+        ret: Box<TypeRef>,
+    },
     /// A type that is missing: the syntax was broken.
     Missing,
 }
@@ -30,6 +43,12 @@ impl TypeRef {
     pub(crate) fn resolve(&mut self, scope: &LocalScope) {
         match self {
             Self::Path(path) => path.resolve(scope, Namespace::Ty),
+            Self::Fn { params, ret } => {
+                for param in params {
+                    param.resolve(scope);
+                }
+                ret.resolve(scope);
+            },
             Self::Infer | Self::Missing => {},
         }
     }
@@ -60,6 +79,12 @@ impl TypeRef {
                 }
 
                 path.resolve(scope, Namespace::Ty);
+            },
+            Self::Fn { params, ret } => {
+                for param in params {
+                    param.resolve_with(scope, vars);
+                }
+                ret.resolve_with(scope, vars);
             },
             Self::Infer | Self::Missing => {},
         }

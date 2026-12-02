@@ -1670,6 +1670,46 @@ mod tests {
     }
 
     #[test]
+    fn an_alias_entry_with_a_surplus_dictionary_is_reported() {
+        let tree = module(
+            "pub class Show[a] =\n    fun show(x: a): String\nend\n\n\
+             pub data Color = Red | Green\n\n\
+             pub impl show-color : Show[Color] =\n    \
+             fun show(x: Color): String = \"color\"\nend\n\n\
+             pub explicit impl show-one[a]{show-a : Show[a]} : Show[a] =\n    \
+             fun show(x: a): String = show-a::show(x)\nend\n\n\
+             impl show-color-any : Show[Color] =\n    \
+             show-one[Color]{show-color, show-color}\n",
+        );
+        let (resolution, deps) = world(&tree);
+        let (_, diagnostics) = resolve_module_types(&tree, &resolution, &deps);
+
+        assert!(
+            diagnostics.iter().any(|diagnostic| {
+                matches!(diagnostic.error(), TypeError::AliasEntrySurplus { .. })
+            }),
+            "{diagnostics:?}"
+        );
+    }
+
+    #[test]
+    fn an_impl_type_outside_a_parameter_is_reported() {
+        let tree = module(
+            "pub class Show[a] =\n    fun show(x: a): String\nend\n\n\
+             pub data Box = Box(value: impl Show)\n",
+        );
+        let (resolution, deps) = world(&tree);
+        let (_, diagnostics) = resolve_module_types(&tree, &resolution, &deps);
+
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| matches!(diagnostic.error(), TypeError::ImplTypeHere)),
+            "{diagnostics:?}"
+        );
+    }
+
+    #[test]
     fn an_alias_entry_must_determine_the_target_parameters() {
         let tree = module(
             "pub class Show[a] =\n    fun show(x: a): String\nend\n\n\

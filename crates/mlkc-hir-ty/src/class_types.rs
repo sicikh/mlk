@@ -160,6 +160,17 @@ pub enum RequiredType {
     Or(Box<Self>, Box<Self>),
 }
 
+impl std::fmt::Display for RequiredType {
+    /// The formula as the declaration writes it: `eq`, `(eq | neq)`, `eq, neq`.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Name(name) => write!(f, "{name:?}"),
+            Self::And(left, right) => write!(f, "{left}, {right}"),
+            Self::Or(left, right) => write!(f, "({left} | {right})"),
+        }
+    }
+}
+
 impl RequiredType {
     /// Whether the formula names `member`.
     pub fn names(&self, member: &MemberLoc) -> bool {

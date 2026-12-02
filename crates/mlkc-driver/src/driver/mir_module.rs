@@ -71,7 +71,9 @@ impl Driver {
                 continue;
             };
 
-            let entity: EntityLoc = EntityLoc::from(owner.clone());
+            let Some(entity) = owner.entity() else {
+                continue;
+            };
             let Some(EntityData::Function(data)) =
                 lowered.item_tree().entity_data(entity.item.clone())
             else {
@@ -126,7 +128,7 @@ impl Driver {
                                     item: loc.clone(),
                                 })
                             },
-                            BodyLoc::Const(_) => None,
+                            BodyLoc::Const(_) | BodyLoc::Member(_) => None,
                         }
                     },
                     MirFunctionLoc::Lifted { .. } => None,

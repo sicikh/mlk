@@ -103,7 +103,7 @@ fn body_of(lowered: &LoweredModule, name: &str) -> Body {
         .find(|decl| {
             match decl.owner.item() {
                 BodyLoc::Function(loc) => loc.name().is_some_and(|loc| loc == &Name::new(name)),
-                BodyLoc::Const(_) => false,
+                BodyLoc::Const(_) | BodyLoc::Member(_) => false,
             }
         })
         .unwrap_or_else(|| panic!("the module to declare a body of `{name}`"));

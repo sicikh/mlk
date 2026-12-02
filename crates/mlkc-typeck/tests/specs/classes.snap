@@ -1,0 +1,62 @@
+---
+source: crates/mlkc-typeck/tests/project_spec.rs
+expression: snapshot
+---
+## `project::main`
+
+### Type Surface
+
+```
+MODULE TYPES
+  data Color = Red | Green | Blue
+  class Eq
+    parameter: Type
+    member eq: ('0, '0) -> Bool
+    member neq: ('0, '0) -> Bool [default]
+    required: eq
+  class Index
+    parameter: Type
+    parameter: Type
+    assoc Output
+    member get: ('0, '1) -> Index::Output['0, '1]
+  impl eq-color: Eq[Color]
+```
+
+### Checked Bodies
+
+`member class Eq::neq`
+
+```
+CHECKED BODY
+  expr #0: Bool
+  pat #0: '0
+  pat #1: '0
+```
+
+`member impl eq-color::eq`
+
+```
+CHECKED BODY
+  expr #0: Color
+  expr #1: Bool
+  expr #2: Bool
+  expr #3: Bool
+  pat #0: Color
+  pat #1: Color
+  pat #2: Color
+  pat #3: Color
+```
+
+`member impl eq-color::neq`
+
+```
+CHECKED BODY
+  expr #0: Color
+  expr #1: Bool
+  expr #2: Bool
+  expr #3: Bool
+  pat #0: Color
+  pat #1: Color
+  pat #2: Color
+  pat #3: Color
+```

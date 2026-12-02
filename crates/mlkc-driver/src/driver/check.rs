@@ -4,8 +4,7 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use mlkc_diagnostics::Diagnostic;
 use mlkc_hir_def::{
-    AdtLoc, Body, BodyEntityLoc, EntityData, EntityLoc, ItemLoc, ModuleId, Name, PathAnchor,
-    ProjectId,
+    AdtLoc, Body, BodyEntityLoc, EntityData, EntityLoc, ModuleId, Name, PathAnchor, ProjectId,
 };
 use mlkc_hir_ty::{Builtins, CheckDeps, CheckedBody, ModuleTypes};
 use mlkc_resolve::closure;
@@ -31,7 +30,7 @@ fn type_place_range(
     place: &TypePlace,
 ) -> Option<TextRange> {
     let declaration = || {
-        let item = body.map(|body| ItemLoc::from(body.owner().item.clone()))?;
+        let item = body.map(|body| body.owner().place_item())?;
         lowered.item_range(&item)
     };
 

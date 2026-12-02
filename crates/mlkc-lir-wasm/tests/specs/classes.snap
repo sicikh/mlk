@@ -1,0 +1,17 @@
+---
+source: crates/mlkc-lir-wasm/tests/project_spec.rs
+expression: snapshot
+---
+## `project::main`
+
+`member class Eq::neq`
+
+Not lowered: the module of the body is not whole.
+
+`member impl eq-color::eq`
+
+Not lowered: the module of the body is not whole.
+
+`member impl eq-color::neq`
+
+Not lowered: the module of the body is not whole.

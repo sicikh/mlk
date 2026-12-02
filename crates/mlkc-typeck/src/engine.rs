@@ -189,9 +189,9 @@ pub(crate) enum UnifyError {
     /// Two types that have to be one are two.
     Mismatch {
         /// The type a place expects.
-        expected: InferTy,
+        expected: Box<InferTy>,
         /// The type of what is written there.
-        found: InferTy,
+        found: Box<InferTy>,
     },
     /// A variable would contain itself.
     Recursive,
@@ -223,15 +223,15 @@ pub(crate) struct Engine {
     vars: Vec<Var>,
     /// The level of the innermost `let` whose right side is being inferred.
     level: u32,
-    /// The entity whose check generalized a parameter.
-    owner: EntityLoc,
+    /// What owns the parameters the check generalizes.
+    owner: TypeVarOwner,
     /// How many parameters have been named so far.
     next_param: u32,
 }
 
 impl Engine {
     /// An engine that checks the body of `owner`.
-    pub(crate) fn new(owner: EntityLoc) -> Self {
+    pub(crate) fn new(owner: TypeVarOwner) -> Self {
         Self {
             vars: Vec::new(),
             level: 0,
@@ -343,7 +343,12 @@ impl Engine {
 
                 self.unify(&left_ret, &right_ret)
             },
-            (expected, found) => Err(UnifyError::Mismatch { expected, found }),
+            (expected, found) => {
+                Err(UnifyError::Mismatch {
+                    expected: Box::new(expected),
+                    found: Box::new(found),
+                })
+            },
         }
     }
 
@@ -364,14 +369,14 @@ impl Engine {
     ) -> Result<(), UnifyError> {
         let mismatch = || {
             UnifyError::Mismatch {
-                expected: InferTy::App {
+                expected: Box::new(InferTy::App {
                     fun: Box::new(fun.clone()),
                     args: args.to_vec(),
-                },
-                found: InferTy::Adt {
+                }),
+                found: Box::new(InferTy::Adt {
                     adt: adt.clone(),
                     args: adt_args.to_vec(),
-                },
+                }),
             }
         };
 
@@ -523,7 +528,7 @@ impl Engine {
             InferTy::Var(var) => {
                 if self.vars[var.0 as usize].level > self.level {
                     let param = TypeVarId {
-                        owner: TypeVarOwner::Entity(self.owner.clone()),
+                        owner: self.owner.clone(),
                         index: self.next_param,
                     };
                     self.next_param += 1;
@@ -715,7 +720,8 @@ impl Engine {
 mod tests {
     use mlkc_hir_def::{
         AdtData, AdtLoc, Attributes, EntityData, EntityLoc, FunctionData, ItemLoc, ItemSyntaxLoc,
-        ItemTreeBuilder, ModuleId, Name, PathRoot, PlainPath, PlainPathId, Signature, Visibility,
+        ItemTreeBuilder, ModuleId, Name, PathRoot, PlainPath, PlainPathId, Signature, TypeVarOwner,
+        Visibility,
     };
     use mlkc_hir_ty::Ty;
     use mlkc_vfs::FileId;
@@ -783,7 +789,7 @@ mod tests {
     #[test]
     fn a_partial_arrow_is_applied_by_the_check() {
         let (owner, int) = entities();
-        let mut engine = Engine::new(owner);
+        let mut engine = Engine::new(TypeVarOwner::Entity(owner));
         let int_ty = InferTy::Adt {
             adt: int.clone(),
             args: Vec::new(),
@@ -814,7 +820,7 @@ mod tests {
     #[test]
     fn a_variable_unifies_with_a_type_and_is_read_back() {
         let (owner, int) = entities();
-        let mut engine = Engine::new(owner);
+        let mut engine = Engine::new(TypeVarOwner::Entity(owner));
         let var = engine.fresh_var();
         let int_ty = InferTy::Adt {
             adt: int.clone(),
@@ -830,7 +836,7 @@ mod tests {
     #[test]
     fn two_functions_of_different_shapes_do_not_unify() {
         let (owner, _) = entities();
-        let mut engine = Engine::new(owner);
+        let mut engine = Engine::new(TypeVarOwner::Entity(owner));
         let var = engine.fresh_var();
 
         assert_eq!(engine.unify(&var, &function(vec![InferTy::Error])), Ok(()));
@@ -843,7 +849,7 @@ mod tests {
     #[test]
     fn a_variable_does_not_contain_itself() {
         let (owner, _) = entities();
-        let mut engine = Engine::new(owner);
+        let mut engine = Engine::new(TypeVarOwner::Entity(owner));
         let var = engine.fresh_var();
         let function = InferTy::Fn {
             params: vec![var.clone()],
@@ -856,7 +862,7 @@ mod tests {
     #[test]
     fn what_a_let_created_is_generalized_and_instantiated_fresh() {
         let (owner, _) = entities();
-        let mut engine = Engine::new(owner);
+        let mut engine = Engine::new(TypeVarOwner::Entity(owner));
 
         engine.enter();
         let var = engine.fresh_var();
@@ -875,7 +881,7 @@ mod tests {
     #[test]
     fn a_parameter_is_one_fresh_variable_wherever_it_occurs() {
         let (owner, _) = entities();
-        let mut engine = Engine::new(owner);
+        let mut engine = Engine::new(TypeVarOwner::Entity(owner));
 
         engine.enter();
         let var = engine.fresh_var();
@@ -904,7 +910,7 @@ mod tests {
     #[test]
     fn what_an_outer_let_created_is_not_generalized_by_an_inner_one() {
         let (owner, _) = entities();
-        let mut engine = Engine::new(owner);
+        let mut engine = Engine::new(TypeVarOwner::Entity(owner));
 
         let outer = engine.fresh_var();
 

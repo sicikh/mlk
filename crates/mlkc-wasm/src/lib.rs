@@ -1299,7 +1299,7 @@ impl Types {
             // from has no place, and is read after the ones that have one.
             nodes.sort_by_key(|(at, id, _)| (*at, *id));
 
-            let owner = ItemLoc::from(body.owner().item.clone());
+            let owner = body.owner().place_item();
 
             bodies.push(BodyTypes {
                 owner: entity_name(&owner),
@@ -1384,7 +1384,7 @@ impl Mir {
                 continue;
             };
 
-            let place = ItemLoc::from(owner.item.clone());
+            let place = owner.place_item();
             let root = owner
                 .item
                 .name()
@@ -1690,7 +1690,7 @@ impl Lir {
             let Some(lir) = driver.lir(&owner) else {
                 continue;
             };
-            let place = ItemLoc::from(owner.item.clone());
+            let place = owner.place_item();
 
             for function in &lir.functions {
                 let name = match &function.function {

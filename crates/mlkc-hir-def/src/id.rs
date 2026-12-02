@@ -115,11 +115,53 @@ impl<I> EntityLoc<I> {
 /// The name of an entity that owns a body, in the project.
 pub type BodyEntityLoc = EntityLoc<BodyLoc>;
 
-impl From<BodyEntityLoc> for EntityLoc {
-    fn from(loc: BodyEntityLoc) -> Self {
-        Self {
-            module: loc.module,
-            item: loc.item.into(),
+impl EntityLoc<BodyLoc> {
+    /// The entity the body belongs to, if it is a module entity.
+    pub fn entity(&self) -> Option<EntityLoc> {
+        let item = self.item.item()?;
+
+        Some(EntityLoc {
+            module: self.module,
+            item,
+        })
+    }
+
+    /// The item a host marks for the body: the entity itself, or the class or the impl a
+    /// method belongs to.
+    pub fn place_item(&self) -> ItemLoc {
+        self.item.item().unwrap_or_else(|| {
+            let BodyLoc::Member(member) = &self.item else {
+                unreachable!("a body that is not an item and not a member is not a body");
+            };
+
+            match &member.owner {
+                MemberOwner::Class(loc) => ItemLoc::Class(loc.item.clone()),
+                MemberOwner::Impl(loc) => ItemLoc::Impl(loc.item.clone()),
+            }
+        })
+    }
+
+    /// What declares the type variables the body sees.
+    ///
+    /// A function or a constant owns its parameters; a method's own parameters are owned by the
+    /// member, and the parameters of the class or the impl are owned by it ([ADR-0038]).
+    ///
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    pub fn var_owner(&self) -> crate::type_ref::TypeVarOwner {
+        match &self.item {
+            BodyLoc::Function(loc) => {
+                crate::type_ref::TypeVarOwner::Entity(EntityLoc {
+                    module: self.module,
+                    item: ItemLoc::Function(loc.clone()),
+                })
+            },
+            BodyLoc::Const(loc) => {
+                crate::type_ref::TypeVarOwner::Entity(EntityLoc {
+                    module: self.module,
+                    item: ItemLoc::Const(loc.clone()),
+                })
+            },
+            BodyLoc::Member(member) => crate::type_ref::TypeVarOwner::Member(member.clone()),
         }
     }
 }
@@ -145,6 +187,13 @@ pub enum BodyLoc {
     Function(FunctionLoc),
     /// A constant.
     Const(ConstLoc),
+    /// A method of a class or of an impl ([ADR-0038]).
+    ///
+    /// A member body is identified by its owner and its name, never by a module item: the
+    /// method has no name of its own in the module's namespaces.
+    ///
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    Member(MemberLoc),
 }
 
 impl ItemLocLike for BodyLoc {
@@ -152,6 +201,7 @@ impl ItemLocLike for BodyLoc {
         match self {
             Self::Function(loc) => loc.data(),
             Self::Const(loc) => loc.data(),
+            Self::Member(loc) => loc.data(),
         }
     }
 
@@ -159,6 +209,22 @@ impl ItemLocLike for BodyLoc {
         match self {
             Self::Function(_) => ItemKind::Function,
             Self::Const(_) => ItemKind::Const,
+            // A member that owns a body is a method, and a method is a function of its class or
+            // of its impl; the kind of the body is the kind a reader of the body reads.
+            Self::Member(_) => ItemKind::Function,
+        }
+    }
+}
+
+impl BodyLoc {
+    /// The item the body belongs to, if the owner is a module entity.
+    ///
+    /// A member is not a module item: its owner is the class or the impl it belongs to.
+    pub fn item(&self) -> Option<ItemLoc> {
+        match self {
+            Self::Function(loc) => Some(ItemLoc::Function(loc.clone())),
+            Self::Const(loc) => Some(ItemLoc::Const(loc.clone())),
+            Self::Member(_) => None,
         }
     }
 }
@@ -168,6 +234,17 @@ impl std::fmt::Debug for BodyLoc {
         match self {
             Self::Function(loc) => std::fmt::Debug::fmt(loc, f),
             Self::Const(loc) => std::fmt::Debug::fmt(loc, f),
+            Self::Member(loc) => {
+                let (kind, owner) = match &loc.owner {
+                    MemberOwner::Class(owner) => ("class", owner.item.name()),
+                    MemberOwner::Impl(owner) => ("impl", owner.item.name()),
+                };
+
+                match owner {
+                    Some(owner) => write!(f, "member {kind} {owner:?}::{name:?}", name = loc.name),
+                    None => write!(f, "member {kind} <anon>::{name:?}", name = loc.name),
+                }
+            },
         }
     }
 }
@@ -181,15 +258,6 @@ impl From<FunctionLoc> for BodyLoc {
 impl From<ConstLoc> for BodyLoc {
     fn from(loc: ConstLoc) -> Self {
         Self::Const(loc)
-    }
-}
-
-impl From<BodyLoc> for ItemLoc {
-    fn from(loc: BodyLoc) -> Self {
-        match loc {
-            BodyLoc::Function(loc) => Self::Function(loc),
-            BodyLoc::Const(loc) => Self::Const(loc),
-        }
     }
 }
 
@@ -397,16 +465,34 @@ pub struct MemberLoc {
     ///
     /// Zero unless the name is duplicated, which is an error that still has to be nameable.
     pub disambiguator: u32,
+    /// The name as a body reads it: the part every kind of name shares.
+    data: ItemLocData,
 }
 
 impl MemberLoc {
     /// The first member of `owner` written under `name`.
     pub fn new(owner: MemberOwner, name: Name) -> Self {
+        Self::with_disambiguator(owner, name, 0)
+    }
+
+    /// The member of `owner` under `name`, at the disambiguator it is declared at.
+    pub fn with_disambiguator(owner: MemberOwner, name: Name, disambiguator: u32) -> Self {
+        let data = ItemLocData {
+            name: Some(name.clone()),
+            disambiguator,
+        };
+
         Self {
             owner,
             name,
-            disambiguator: 0,
+            disambiguator,
+            data,
         }
+    }
+
+    /// The part of the name every kind of name shares.
+    pub fn data(&self) -> &ItemLocData {
+        &self.data
     }
 }
 
@@ -617,7 +703,10 @@ mod tests {
 
         assert!(ItemKind::Function < ItemKind::Const);
         assert!(function < const_);
-        assert!(ItemLoc::from(function) < ItemLoc::from(const_));
+        assert!(
+            function.item().expect("a function is an item")
+                < const_.item().expect("a constant is an item")
+        );
     }
 
     #[test]

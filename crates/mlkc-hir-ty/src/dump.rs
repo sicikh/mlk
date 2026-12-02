@@ -42,6 +42,76 @@ pub fn module_types(types: &ModuleTypes) -> String {
         let _ = write!(out, "\n  type {}", alias_text(alias, shape));
     }
 
+    for (class, shape) in types.classes() {
+        let name = class
+            .item
+            .name()
+            .map_or_else(|| format!("{:?}", class.item), ToString::to_string);
+        let _ = write!(out, "\n  class {name}");
+
+        for kind in shape.parameter_kinds() {
+            let _ = write!(out, "\n    parameter: {kind}");
+        }
+
+        for superclass in shape.superclasses() {
+            let _ = write!(out, "\n    superclass: {superclass}");
+        }
+
+        for assoc in shape.associates() {
+            let _ = write!(out, "\n    assoc {:?}", assoc.assoc().item.name);
+
+            if let Some(body) = assoc.body() {
+                let _ = write!(out, " = {body}");
+            }
+        }
+
+        for method in shape.methods() {
+            let _ = write!(
+                out,
+                "\n    member {:?}: {}",
+                method.member().name,
+                method.ty()
+            );
+
+            if method.has_default() {
+                let _ = write!(out, " [default]");
+            }
+        }
+
+        if let Some(required) = shape.required() {
+            let _ = write!(out, "\n    required: {required}");
+        }
+    }
+
+    for (implementation, shape) in types.impls() {
+        let name = implementation
+            .item
+            .name()
+            .map_or_else(|| format!("{:?}", implementation.item), ToString::to_string);
+        let _ = write!(out, "\n  impl {name}");
+
+        if shape.is_explicit() {
+            let _ = write!(out, " [explicit]");
+        }
+
+        if let Some(head) = shape.head() {
+            let _ = write!(out, ": {head}");
+        }
+
+        for constraint in shape.constraints() {
+            let _ = write!(out, "\n    context: {constraint}");
+        }
+
+        for equation in shape.equations() {
+            let _ = write!(
+                out,
+                "\n    equation {:?} = {}",
+                equation.assoc().item.name,
+                equation.ty(),
+            );
+        }
+    }
+
     out.push('\n');
     out
 }

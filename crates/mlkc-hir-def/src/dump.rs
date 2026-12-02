@@ -25,7 +25,10 @@ use std::fmt::{self, Write as _};
 use crate::{
     body::{Body, Expr, ExprId, Literal, Pat, PatArg, PatId},
     def_map::{ModuleScope, PerNs, ProjectDefMap},
-    id::{BodyEntityLoc, EntityLoc, ItemLoc, LocalConstId, LocalFunctionId, ModuleId},
+    id::{
+        BodyEntityLoc, BodyLoc, EntityLoc, ItemLoc, LocalConstId, LocalFunctionId, MemberOwner,
+        ModuleId,
+    },
     item_data::{
         AssocData, Attributes, ClassMember, ConstraintListData, DictionaryEntryData, EntityData,
         EntryData, FieldData, ImplBodyData, ImplMember, ModuleAttributes, RequiredFormulaData,
@@ -553,11 +556,29 @@ pub fn body_nodes(owner: &BodyEntityLoc, body: &Body) -> Node {
             module_index(module)
         ),
         NodeKind::Body,
-        Target::Item(owner.item().clone().into()),
+        body_target(owner),
     );
     node.children = children;
 
     node
+}
+
+/// What a body stands for in the module: the entity that owns it, or the class or impl a
+/// method belongs to.
+fn body_target(owner: &BodyEntityLoc) -> Target {
+    match &owner.item {
+        BodyLoc::Function(_) | BodyLoc::Const(_) => {
+            Target::Item(owner.entity().expect("a module entity owns its body").item)
+        },
+        BodyLoc::Member(member) => {
+            let item = match &member.owner {
+                MemberOwner::Class(loc) => ItemLoc::Class(loc.item.clone()),
+                MemberOwner::Impl(loc) => ItemLoc::Impl(loc.item.clone()),
+            };
+
+            Target::Item(item)
+        },
+    }
 }
 
 /// The root of an entity declared inside a body, and the expressions it is made of.
@@ -1911,7 +1932,9 @@ consts
         assert_eq!(node.kind, NodeKind::Body);
         assert_eq!(
             node.target,
-            Some(Target::Item(owner.item().clone().into())),
+            Some(Target::Item(
+                owner.entity().expect("a module entity owns its body").item,
+            )),
             "a body stands for the declaration it is written in"
         );
         assert_eq!(

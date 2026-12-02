@@ -1,0 +1,33 @@
+// Classes and impls: a class with a default method and a required formula, a class with an
+// associated type, and an impl whose methods are bodies of members ([ADR-0036]).
+//
+// [adr-0036]: ../../../../docs/adr/0036-classes-impls-associated-types.md
+
+//- /main.mlk
+
+pub class Eq[a] =
+    required eq
+    fun eq(x: a, y: a): Bool
+    fun neq(x: a, y: a): Bool = true
+end
+
+pub class Index[Collection, Key] =
+    type Output
+    fun get(collection: Collection, key: Key): Index::Output[Collection, Key]
+end
+
+pub data Color = Red | Green | Blue
+
+pub impl eq-color : Eq[Color] =
+    fun eq(x: Color, y: Color): Bool =
+        match x with
+        | Color::Red => true
+        | _ => false
+        end
+
+    fun neq(x: Color, y: Color): Bool =
+        match x with
+        | Color::Red => false
+        | _ => true
+        end
+end

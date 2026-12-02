@@ -261,6 +261,8 @@ impl ItemTree {
                 self.id_of_kind::<ModuleConstId>(loc)
                     .map(ModuleDefWithBodyId::Const)
             },
+            // A member is not a module entity: it has no id of its own in the tree.
+            BodyLoc::Member(_) => None,
         }
     }
 

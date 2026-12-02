@@ -1,12 +1,12 @@
 //! The surface of one module: the items it declares, and the bodies they own.
 
 use mlkc_hir_def::{
-    AdtData, AdtLoc, AliasData, AssocData, Attributes, BodyEntityLoc, ClassData, ClassMember,
-    ClassMemberData, ConstraintListData, ConstructorData, DeriveData, EntityData, EntityLoc,
-    FieldData, FunctionData, FunctionLoc, ImplBodyData, ImplData, ImplMember, ImplMemberData,
-    ItemLoc, ItemSyntaxLoc, ItemTree, ItemTreeBuilder, Kind, LocalTarget, ModuleAttributes,
-    ModuleId, Name, PathRoot, PlainPath, PlainPathId, Prelude, ProjectId, RequiredFormulaData,
-    TypeParameterData, UseData, UseLoc, Visibility,
+    AdtData, AdtLoc, AliasData, AssocData, Attributes, BodyEntityLoc, BodyLoc, ClassData,
+    ClassMember, ClassMemberData, ConstraintListData, ConstructorData, DeriveData, EntityData,
+    EntityLoc, FieldData, FunctionData, FunctionLoc, ImplBodyData, ImplData, ImplMember,
+    ImplMemberData, ItemLoc, ItemSyntaxLoc, ItemTree, ItemTreeBuilder, Kind, LocalTarget,
+    ModuleAttributes, ModuleId, Name, PathRoot, PlainPath, PlainPathId, Prelude, ProjectId,
+    RequiredFormulaData, TypeParameterData, UseData, UseLoc, Visibility,
 };
 use mlkc_rowan::{AstNode, AstSeparatedList};
 use mlkc_span::Span;
@@ -136,6 +136,7 @@ pub(crate) fn lower(
     let mut lowering = ItemLowering {
         root,
         file,
+        module,
         builder,
         diagnostics: Vec::new(),
         bodies: Vec::new(),
@@ -301,6 +302,7 @@ impl FromAttributes for ModuleAttributes {
 struct ItemLowering<'a> {
     root: &'a ModuleRoot,
     file: FileId,
+    module: ModuleId,
     builder: ItemTreeBuilder,
     diagnostics: Vec<LoweringDiag>,
     bodies: Vec<BodyDecl>,
@@ -838,6 +840,7 @@ impl ItemLowering<'_> {
         });
 
         let mut members = Vec::new();
+        let mut member_bodies = Vec::new();
         let mut seen = Vec::new();
         let mut required = None;
         let mut required_written = false;
@@ -866,20 +869,13 @@ impl ItemLowering<'_> {
                     let disambiguator =
                         self.class_member_name(&name, &member_name, function.syntax(), &mut seen);
 
-                    if function.body().is_some() {
-                        let error = LoweringError::MemberBodyNotRead {
-                            owner: name.clone(),
-                            member: member_name.clone(),
-                        };
-                        let diagnostic =
-                            LoweringDiag::new(error, syntax::span(self.file, function.syntax()));
-
-                        self.diagnostics.push(diagnostic);
-                    }
-
                     self.written_function_names(&function, &bound);
 
                     let data = self.function_data(&function, visibility, &name, &member_name);
+
+                    if function.body().is_some() {
+                        member_bodies.push((function.clone(), member_name.clone(), disambiguator));
+                    }
 
                     members.push(ClassMemberData {
                         name: member_name,
@@ -922,7 +918,21 @@ impl ItemLowering<'_> {
             required,
         });
 
-        self.entity(decl.syntax(), position, Some(name), data);
+        let loc = self.entity(decl.syntax(), position, Some(name), data);
+        let class = EntityLoc {
+            module: loc.module,
+            item: mlkc_hir_def::ClassLoc::try_from(loc.item).expect("a class is a class"),
+        };
+
+        for (function, member, disambiguator) in member_bodies {
+            let member = mlkc_hir_def::MemberLoc::with_disambiguator(
+                mlkc_hir_def::MemberOwner::Class(class.clone()),
+                member,
+                disambiguator,
+            );
+
+            self.member_body(&function, member);
+        }
     }
 
     /// Declares one impl and its members, or the entry it is another name for ([ADR-0036]).
@@ -959,6 +969,7 @@ impl ItemLowering<'_> {
         let body = match decl.body() {
             Ok(ImplBodySyntax::ImplMembers(members)) => {
                 let mut data = Vec::new();
+                let mut member_bodies = Vec::new();
                 let mut seen = Vec::new();
 
                 for node in members.members().syntax().children() {
@@ -1003,19 +1014,11 @@ impl ItemLowering<'_> {
                                 &mut seen,
                             );
 
-                            let error = if function.body().is_none() {
-                                Some(LoweringError::ImplMemberWithoutBody {
+                            if function.body().is_none() {
+                                let error = LoweringError::ImplMemberWithoutBody {
                                     implementation: name.clone(),
                                     member: member_name.clone(),
-                                })
-                            } else {
-                                Some(LoweringError::MemberBodyNotRead {
-                                    owner: name.clone(),
-                                    member: member_name.clone(),
-                                })
-                            };
-
-                            if let Some(error) = error {
+                                };
                                 let diagnostic = LoweringDiag::new(
                                     error,
                                     syntax::span(self.file, function.syntax()),
@@ -1025,6 +1028,14 @@ impl ItemLowering<'_> {
                             }
 
                             self.written_function_names(&function, &bound);
+
+                            if function.body().is_some() {
+                                member_bodies.push((
+                                    function.clone(),
+                                    member_name.clone(),
+                                    disambiguator,
+                                ));
+                            }
 
                             let member_data =
                                 self.function_data(&function, visibility, &name, &member_name);
@@ -1039,19 +1050,24 @@ impl ItemLowering<'_> {
                     }
                 }
 
-                ImplBodyData::Members(data)
+                (ImplBodyData::Members(data), member_bodies)
             },
             Ok(ImplBodySyntax::ImplEntry(entry)) => {
-                ImplBodyData::Entry(decl::entry(
-                    entry.name(),
-                    entry.type_args(),
-                    entry.dictionaries(),
-                    self.file,
-                    &mut self.diagnostics,
-                ))
+                (
+                    ImplBodyData::Entry(decl::entry(
+                        entry.name(),
+                        entry.type_args(),
+                        entry.dictionaries(),
+                        self.file,
+                        &mut self.diagnostics,
+                    )),
+                    Vec::new(),
+                )
             },
-            Err(_) => ImplBodyData::Members(Vec::new()),
+            Err(_) => (ImplBodyData::Members(Vec::new()), Vec::new()),
         };
+
+        let (body, member_bodies) = body;
 
         let data = EntityData::Impl(ImplData {
             attributes,
@@ -1066,7 +1082,21 @@ impl ItemLowering<'_> {
             body,
         });
 
-        self.entity(decl.syntax(), position, Some(name), data);
+        let loc = self.entity(decl.syntax(), position, Some(name), data);
+        let implementation = EntityLoc {
+            module: loc.module,
+            item: mlkc_hir_def::ImplLoc::try_from(loc.item).expect("an impl is an impl"),
+        };
+
+        for (function, member, disambiguator) in member_bodies {
+            let member = mlkc_hir_def::MemberLoc::with_disambiguator(
+                mlkc_hir_def::MemberOwner::Impl(implementation.clone()),
+                member,
+                disambiguator,
+            );
+
+            self.member_body(&function, member);
+        }
     }
 
     /// Lowers an associated type, or the alias the class's namespace gives a type.
@@ -1126,6 +1156,21 @@ impl ItemLowering<'_> {
                 .collect(),
             constraints: decl::constraints(decl, self.file, &mut self.diagnostics),
         }
+    }
+
+    /// Remembers the body of a member, when the declaration writes one.
+    fn member_body(&mut self, decl: &FunDecl, member: mlkc_hir_def::MemberLoc) {
+        if decl.body().is_none() {
+            return;
+        }
+
+        self.bodies.push(BodyDecl {
+            owner: BodyEntityLoc {
+                module: self.module,
+                item: BodyLoc::Member(member),
+            },
+            decl: decl.clone(),
+        });
     }
 
     /// Lowers the impls a data declaration derives ([ADR-0039]).

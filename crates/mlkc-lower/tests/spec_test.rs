@@ -36,7 +36,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use mlkc_hir_def::{ItemLoc, ModuleId, Prelude, ProjectId};
+use mlkc_hir_def::{ModuleId, Prelude, ProjectId};
 use mlkc_lower::{LoweredBody, LoweredModule, lower_body, lower_module, syntax_at};
 use mlkc_parser_core::AnyParse;
 use mlkc_rowan::AstNode;
@@ -136,7 +136,9 @@ fn bodies(lowered: &LoweredModule) -> Vec<LoweredBody> {
 /// lowered from there.
 fn assert_positions(root: &ModuleRoot, lowered: &LoweredModule) {
     for decl in &lowered.bodies {
-        let loc = ItemLoc::from(decl.owner.item().clone());
+        let Some(loc) = decl.owner.item.item() else {
+            continue;
+        };
         let position = lowered
             .item_tree
             .syntax_loc(loc)

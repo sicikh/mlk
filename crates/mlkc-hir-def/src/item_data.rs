@@ -572,11 +572,11 @@ impl ClassData {
         }
 
         for member in &mut self.members {
-            let member_loc = MemberLoc {
-                owner: MemberOwner::Class(owner.clone()),
-                name: member.name.clone(),
-                disambiguator: member.disambiguator,
-            };
+            let member_loc = MemberLoc::with_disambiguator(
+                MemberOwner::Class(owner.clone()),
+                member.name.clone(),
+                member.disambiguator,
+            );
 
             match &mut member.data {
                 ClassMember::Assoc(assoc) => {
@@ -709,11 +709,11 @@ impl ImplData {
         match &mut self.body {
             ImplBodyData::Members(members) => {
                 for member in members {
-                    let member_loc = MemberLoc {
-                        owner: MemberOwner::Impl(owner.clone()),
-                        name: member.name.clone(),
-                        disambiguator: member.disambiguator,
-                    };
+                    let member_loc = MemberLoc::with_disambiguator(
+                        MemberOwner::Impl(owner.clone()),
+                        member.name.clone(),
+                        member.disambiguator,
+                    );
 
                     match &mut member.data {
                         ImplMember::Assoc(assoc) => {

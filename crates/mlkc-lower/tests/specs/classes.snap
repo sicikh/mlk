@@ -1,0 +1,135 @@
+---
+source: crates/mlkc-lower/tests/project_spec.rs
+expression: snapshot
+---
+## `project::main`
+
+### Item Tree
+
+```
+MODULE #3 project::main
+
+ITEM TREE
+  class Eq  @2.0
+    visibility: public
+    parameter a: Type
+    member eq:
+    param: a -> typevar class Eq[0]
+    param: a -> typevar class Eq[0]
+    ret: Bool -> use Bool
+    member neq:
+    param: a -> typevar class Eq[0]
+    param: a -> typevar class Eq[0]
+    ret: Bool -> use Bool
+    required: eq
+  class Index  @2.1
+    visibility: public
+    parameter Collection: Type
+    parameter Key: Type
+    member Output:
+    associated type
+    member get:
+    param: Collection -> typevar class Index[0]
+    param: Key -> typevar class Index[1]
+    ret: Index::Output[Collection -> typevar class Index[0], Key -> typevar class Index[1]] -> class Index
+  data Color  @2.2
+    visibility: public
+    constructor: Red
+    constructor: Green
+    constructor: Blue
+  impl eq-color  @2.3
+    visibility: public
+    head: Eq[Color -> data Color] -> class Eq
+    member eq:
+    param: Color -> data Color
+    param: Color -> data Color
+    ret: Bool -> use Bool
+    member neq:
+    param: Color -> data Color
+    param: Color -> data Color
+    ret: Bool -> use Bool
+  use Int  prelude
+    path: std::prelude::Int
+    visibility: private
+  use Unit  prelude
+    path: std::prelude::Unit
+    visibility: private
+  use String  prelude
+    path: std::prelude::String
+    visibility: private
+  use Bool  prelude
+    path: std::prelude::Bool
+    visibility: private
+  use print-int  prelude
+    path: std::prelude::print-int
+    visibility: private
+  use print-bool  prelude
+    path: std::prelude::print-bool
+    visibility: private
+```
+
+### Bodies
+
+`member class Eq::neq`
+
+```
+BODY member class Eq::neq in module #3
+
+root expr#0
+params
+  pat#0
+  pat#1
+exprs
+  expr#0  literal true
+pats
+  pat#0  bind x
+  pat#1  bind y
+```
+
+`member impl eq-color::eq`
+
+```
+BODY member impl eq-color::eq in module #3
+
+root expr#3
+params
+  pat#0
+  pat#1
+exprs
+  expr#0  path path#0
+  expr#1  literal true
+  expr#2  literal false
+  expr#3  match expr#0 with | pat#2 => expr#1 | pat#3 => expr#2
+pats
+  pat#0  bind x
+  pat#1  bind y
+  pat#2  path path#1
+  pat#3  _
+paths
+  path#0  x -> binding pat#0
+  path#1  Color::Red -> unresolved
+```
+
+`member impl eq-color::neq`
+
+```
+BODY member impl eq-color::neq in module #3
+
+root expr#3
+params
+  pat#0
+  pat#1
+exprs
+  expr#0  path path#0
+  expr#1  literal false
+  expr#2  literal true
+  expr#3  match expr#0 with | pat#2 => expr#1 | pat#3 => expr#2
+pats
+  pat#0  bind x
+  pat#1  bind y
+  pat#2  path path#1
+  pat#3  _
+paths
+  path#0  x -> binding pat#0
+  path#1  Color::Red -> unresolved
+```

@@ -261,11 +261,11 @@ pub fn resolve_module_types(
                 let mut methods = Vec::new();
 
                 for member in &data.members {
-                    let member_loc = MemberLoc {
-                        owner: MemberOwner::Class(entity.clone()),
-                        name: member.name.clone(),
-                        disambiguator: member.disambiguator,
-                    };
+                    let member_loc = MemberLoc::with_disambiguator(
+                        MemberOwner::Class(entity.clone()),
+                        member.name.clone(),
+                        member.disambiguator,
+                    );
 
                     match &member.data {
                         ClassMember::Assoc(assoc) => {
@@ -383,11 +383,11 @@ pub fn resolve_module_types(
 
                 if let mlkc_hir_def::item_data::ImplBodyData::Members(members) = &data.body {
                     for member in members {
-                        let member_loc = MemberLoc {
-                            owner: MemberOwner::Impl(entity.clone()),
-                            name: member.name.clone(),
-                            disambiguator: member.disambiguator,
-                        };
+                        let member_loc = MemberLoc::with_disambiguator(
+                            MemberOwner::Impl(entity.clone()),
+                            member.name.clone(),
+                            member.disambiguator,
+                        );
 
                         match &member.data {
                             ImplMember::Assoc(assoc) => {

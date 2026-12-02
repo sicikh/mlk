@@ -94,7 +94,7 @@ pub fn lower_body(
     // bodies lifted out of it follow it.
     let ty = deps
         .types(module)
-        .and_then(|types| types.get(&EntityLoc::from(owner.clone())).cloned())
+        .and_then(|types| types.signature_of(&owner).cloned())
         .unwrap_or(Ty::Error);
     let function = FunctionLoc::Entity(owner.clone());
     let mut builder = BodyBuilder::new(function, ty)

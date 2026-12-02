@@ -1,6 +1,9 @@
 //! The type surface of a module: the types of its entities, as the modules that read it see them.
 
-use mlkc_hir_def::{AdtLoc, AliasLoc, ClassLoc, EntityLoc, ImplLoc, ItemLocLike, MemberLoc};
+use mlkc_hir_def::{
+    AdtLoc, AliasLoc, BodyEntityLoc, BodyLoc, ClassLoc, EntityLoc, ImplLoc, ItemLoc, ItemLocLike,
+    MemberLoc,
+};
 use mlkc_stdx::FxIndexMap;
 
 use crate::{
@@ -47,6 +50,25 @@ impl ModuleTypes {
     /// The type of an entity, if the surface holds one.
     pub fn get(&self, entity: &EntityLoc) -> Option<&Ty> {
         self.types.get(entity)
+    }
+
+    /// The type of the body an owner declares: a function's signature, or a method's.
+    pub fn signature_of(&self, owner: &BodyEntityLoc) -> Option<&Ty> {
+        match &owner.item {
+            BodyLoc::Function(loc) => {
+                self.get(&EntityLoc {
+                    module: owner.module,
+                    item: ItemLoc::Function(loc.clone()),
+                })
+            },
+            BodyLoc::Const(loc) => {
+                self.get(&EntityLoc {
+                    module: owner.module,
+                    item: ItemLoc::Const(loc.clone()),
+                })
+            },
+            BodyLoc::Member(member) => self.member(member),
+        }
     }
 
     /// Records the shape of a data type, replacing what it had.
@@ -156,10 +178,13 @@ impl std::fmt::Display for ModuleTypes {
     /// The surface as a reader of a dump reads it, one entity per line:
     /// `fun double: (Int) -> Int`.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        for (index, (entity, ty)) in self.types.iter().enumerate() {
-            if index > 0 {
+        let mut first = true;
+
+        for (entity, ty) in &self.types {
+            if !first {
                 f.write_str("\n")?;
             }
+            first = false;
 
             let name = entity
                 .item
@@ -169,7 +194,107 @@ impl std::fmt::Display for ModuleTypes {
             write!(f, "{} {name}: {ty}", entity.item.kind().keyword())?;
         }
 
+        for (class, shape) in &self.classes {
+            if !first {
+                f.write_str("\n")?;
+            }
+            first = false;
+
+            let name = class
+                .item
+                .name()
+                .map_or_else(|| format!("{:?}", class.item), ToString::to_string);
+
+            write!(f, "class {name}")?;
+
+            for kind in shape.parameter_kinds() {
+                write!(f, "\n  parameter: {kind}")?;
+            }
+
+            for superclass in shape.superclasses() {
+                write!(f, "\n  superclass: {superclass}")?;
+            }
+
+            for assoc in shape.associates() {
+                write!(f, "\n  assoc {name:?}", name = assoc.assoc().item.name)?;
+
+                if let Some(body) = assoc.body() {
+                    write!(f, " = {body}")?;
+                }
+            }
+
+            for method in shape.methods() {
+                write!(f, "\n  member {:?}: {}", method.member().name, method.ty())?;
+
+                if method.has_default() {
+                    f.write_str(" [default]")?;
+                }
+            }
+
+            if let Some(required) = shape.required() {
+                write!(f, "\n  required: {required}")?;
+            }
+        }
+
+        for (implementation, shape) in &self.impls {
+            if !first {
+                f.write_str("\n")?;
+            }
+            first = false;
+
+            let name = implementation
+                .item
+                .name()
+                .map_or_else(|| format!("{:?}", implementation.item), ToString::to_string);
+
+            write!(f, "impl {name}")?;
+
+            if shape.is_explicit() {
+                f.write_str(" [explicit]")?;
+            }
+
+            if let Some(head) = shape.head() {
+                write!(f, ": {head}")?;
+            }
+
+            for constraint in shape.constraints() {
+                write!(f, "\n  context: {constraint}")?;
+            }
+
+            for equation in shape.equations() {
+                write!(
+                    f,
+                    "\n  equation {name:?} = {ty}",
+                    name = equation.assoc().item.name,
+                    ty = equation.ty(),
+                )?;
+            }
+        }
+
         Ok(())
+    }
+}
+
+impl std::fmt::Display for crate::ClassApplication {
+    /// The application as a reader of a dump reads it: `Eq[Int]`, `Index[List[a], Int]`.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let name = self
+            .class()
+            .item
+            .name()
+            .map_or_else(|| format!("{:?}", self.class().item), ToString::to_string);
+
+        write!(f, "{name}[")?;
+
+        for (index, arg) in self.args().iter().enumerate() {
+            if index > 0 {
+                f.write_str(", ")?;
+            }
+
+            write!(f, "{arg}")?;
+        }
+
+        f.write_str("]")
     }
 }
 

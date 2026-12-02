@@ -108,6 +108,12 @@ project_specs! {
     //
     // [adr-0041]: ../../docs/adr/0041-alias-expansion-in-the-surface.md
     aliases: "aliases",
+
+    // A class with a default method and an associated type, and an impl whose methods are
+    // bodies of members ([ADR-0036]).
+    //
+    // [adr-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    classes: "classes",
 }
 
 /// A project of the corpus without a test is a snapshot nobody looks at.

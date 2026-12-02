@@ -235,7 +235,7 @@ fn named_place_range(lowered: &Lowered, place: &NamedPlace) -> Option<TextRange>
                 .iter()
                 .find(|body| body.owner() == owner)
                 .and_then(|body| written_path(body, *path))
-                .or_else(|| lowered.item_range(&ItemLoc::from(owner.item.clone())))
+                .or_else(|| lowered.item_range(&owner.place_item()))
         },
     }
 }

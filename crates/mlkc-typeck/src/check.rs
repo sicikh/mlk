@@ -18,9 +18,9 @@
 
 use mlkc_hir_def::{
     AdtLoc, BinaryOp, Body, BodyEntityLoc, ConstructorLoc, EntityLoc, Expr, ExprId, IfArm,
-    ItemKind, ItemLoc, ItemLocLike, ItemTree, LambdaParam, Literal, LocalDefId, LocalFunctionId,
-    MatchArm, Name, Pat, PatArg, PatId, PathAnchor, PathId, PatternMember, Resolution, SelectorLoc,
-    TypeRef, UnaryOp, ValueMember,
+    ItemKind, ItemLocLike, ItemTree, LambdaParam, Literal, LocalDefId, LocalFunctionId, MatchArm,
+    Name, Pat, PatArg, PatId, PathAnchor, PathId, PatternMember, Resolution, SelectorLoc, TypeRef,
+    UnaryOp, ValueMember,
 };
 use mlkc_hir_ty::{CheckDeps, CheckedBody, DataTypes, INT_MAX, INT_MIN, Ty};
 use mlkc_stdx::FxIndexMap;
@@ -48,7 +48,7 @@ pub fn check_body(
 ) -> (CheckedBody, Vec<TypeDiag>) {
     let module = owner.module();
     let mut checker = Checker {
-        engine: Engine::new(EntityLoc::from(owner.clone())),
+        engine: Engine::new(owner.var_owner()),
         owner,
         tree,
         body,
@@ -126,13 +126,18 @@ struct Checker<'a> {
 }
 
 impl Checker<'_> {
+    /// Where a diagnostic about the body as a whole is: the entity that owns it, or the class
+    /// or impl a method belongs to.
+    fn place(&self) -> TypePlace {
+        TypePlace::Entity(self.owner.place_item())
+    }
+
     /// Checks the body: its parameters against the signature, and its root against the result.
     fn run(&mut self) {
-        let entity = EntityLoc::from(self.owner.clone());
         let signature = self
             .deps
             .types(self.owner.module())
-            .and_then(|types| types.get(&entity))
+            .and_then(|types| types.signature_of(&self.owner))
             .cloned();
 
         let (root, expected) = match signature {
@@ -145,7 +150,7 @@ impl Checker<'_> {
                             expected: params.len(),
                             found: pats.len(),
                         },
-                        TypePlace::Entity(ItemLoc::from(self.owner.item.clone())),
+                        self.place(),
                     );
                 }
 
@@ -163,10 +168,7 @@ impl Checker<'_> {
             // A body that is not a function, a constant above all: checked against its type.
             Some(ty) => (self.body.root(), InferTy::of(&ty)),
             None => {
-                self.report_at(
-                    TypeError::MissingSignature,
-                    TypePlace::Entity(ItemLoc::from(self.owner.item.clone())),
-                );
+                self.report_at(TypeError::MissingSignature, self.place());
 
                 (self.body.root(), InferTy::Error)
             },
@@ -1630,7 +1632,7 @@ mod tests {
     use std::{collections::BTreeMap, sync::Arc};
 
     use mlkc_hir_def::{
-        AdtLoc, Body, BodyEntityLoc, EntityLoc, ItemKind, ItemLoc, ItemLocLike, ItemTree,
+        AdtLoc, Body, BodyEntityLoc, BodyLoc, EntityLoc, ItemKind, ItemLoc, ItemLocLike, ItemTree,
         LocalDefId, ModuleId, ModuleScope, Name, Prelude, ProjectGraph, ProjectId, Resolution,
         Target, TypeVarId, UseLoc,
     };
@@ -1747,6 +1749,45 @@ mod tests {
         CheckDeps::new(builtins)
             .with_graph(graph)
             .with_closure(closure)
+    }
+
+    #[test]
+    fn a_method_body_is_checked_against_the_type_of_its_member() {
+        let (std, a, _) = ids();
+        let (std_tree, _) = module(std, BUILTINS);
+        let std_builtins = builtins(&std_tree);
+        let std_resolution = resolution(&std_tree, &[]);
+        let std_deps = deps(std, &std_tree, std_builtins.clone());
+        let (std_types, diagnostics) = resolve_module_types(&std_tree, &std_resolution, &std_deps);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let std_types = Arc::new(std_types);
+
+        let (a_tree, a_bodies) = module(
+            a,
+            "pub class Eq[a] =\n    fun eq(x: a, y: a): Bool = true\nend\n",
+        );
+        let a_resolution = resolution(&a_tree, &[]);
+        let a_deps = deps(a, &a_tree, std_builtins).with_types(std, std_types);
+        let (a_types, diagnostics) = resolve_module_types(&a_tree, &a_resolution, &a_deps);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let a_deps = a_deps.with_types(a, Arc::new(a_types));
+
+        let (owner, body) = a_bodies
+            .iter()
+            .find(|(owner, _)| matches!(owner.item, BodyLoc::Member(_)))
+            .expect("the method to own a body");
+        assert!(
+            owner.item.name() == Some(&Name::new("eq")),
+            "the body is the method's",
+        );
+
+        let (checked, diagnostics) =
+            check_body(owner.clone(), &a_tree, body, &a_resolution, &a_deps);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(
+            checked.expr_type(body.root()),
+            Some(&Ty::adt(adt(&std_tree, "Bool"))),
+        );
     }
 
     #[test]
@@ -2334,7 +2375,7 @@ mod tests {
         // recorded at reads as that parameter: one parameter on both sides of the arrow, and
         // nothing of it a mistake.
         let param = Ty::Param(TypeVarId {
-            owner: mlkc_hir_def::TypeVarOwner::Entity(EntityLoc::from(owner.clone())),
+            owner: owner.var_owner(),
             index: 0,
         });
         let function = Ty::function(vec![param.clone()], param.clone());

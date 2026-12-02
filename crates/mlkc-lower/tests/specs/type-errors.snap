@@ -152,6 +152,15 @@ ITEM TREE
     visibility: private
     param: Counter2 -> data Counter2
     ret: Int -> use Int
+  fun escapes-result  @2.33
+    visibility: private
+    ret: Int -> use Int
+  fun escapes-closure-parameter  @2.34
+    visibility: private
+    ret: Int -> use Int
+  fun escapes-closure-result  @2.35
+    visibility: private
+    ret: Int -> use Int
   use Int  prelude
     path: std::prelude::Int
     visibility: private
@@ -612,4 +621,63 @@ pats
 paths
   path#0  need-int -> fun need-int
   path#1  counter -> binding pat#0
+```
+
+`fun escapes-result`
+
+```
+BODY fun escapes-result in module #3
+
+root expr#5
+exprs
+  expr#0  path path#0
+  expr#1  literal 1
+  expr#2  call expr#0 (expr#1)
+  expr#3  local (data#0) in expr#2
+  expr#4  literal 0
+  expr#5  let pat#0 = expr#3 in expr#4
+pats
+  pat#0  bind boxed
+paths
+  path#0  Box -> local data#0
+```
+
+`fun escapes-closure-parameter`
+
+```
+BODY fun escapes-closure-parameter in module #3
+
+root expr#5
+exprs
+  expr#0  path path#0
+  expr#1  field expr#0 value
+  expr#2  lambda (pat#1: Box -> local data#0) -> expr#1 captures ()
+  expr#3  local (data#0) in expr#2
+  expr#4  literal 0
+  expr#5  let pat#0 = expr#3 in expr#4
+pats
+  pat#0  bind closure
+  pat#1  bind box
+paths
+  path#0  box -> binding pat#1
+```
+
+`fun escapes-closure-result`
+
+```
+BODY fun escapes-closure-result in module #3
+
+root expr#6
+exprs
+  expr#0  path path#0
+  expr#1  literal 1
+  expr#2  call expr#0 (expr#1)
+  expr#3  lambda () -> expr#2 captures ()
+  expr#4  local (data#0) in expr#3
+  expr#5  literal 0
+  expr#6  let pat#0 = expr#4 in expr#5
+pats
+  pat#0  bind closure
+paths
+  path#0  Box -> local data#0
 ```

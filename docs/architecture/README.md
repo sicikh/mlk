@@ -190,6 +190,12 @@ so they are also the names to look for when something is slow.
 - MIR is `crates/mlkc-mir/`; construction and SSA are `crates/mlkc-mir-build/`.
 - There is no `mlkc-mir-opt` crate yet:
   the optimization stage is planned ([ADR-0019](../adr/0019-mir.md)).
+- Devirtualization and code-level specialization are optimizations the language does not need:
+  overlapping impls are rejected, every dictionary is a value built statically, and
+  `CheckedBody` records every discharged goal with the source it came from
+  ([ADR-0037](../adr/0037-goal-resolution-and-dictionaries.md)).
+  A call through a dictionary can become a direct call once there is a stage to do it;
+  checking and resolution never read an optimization back, so nothing here blocks one.
 - The WASM LIR is `crates/mlkc-lir-wasm/` (selection, local allocation, structure).
 - The back end is `crates/mlkc-codegen-wasm/`
   (`select.rs`, `refine.rs`, `emit.rs`, `module.rs`;

@@ -25,7 +25,7 @@ use mlkc_hir_def::{
 };
 use mlkc_hir_ty::{
     CheckDeps, CheckedBody, ClassApplication, ConstraintEquation, DataTypes, DictionaryMethod,
-    Evidence, INT_MAX, INT_MIN, Ty,
+    Evidence, GoalRecord, GoalSource, INT_MAX, INT_MIN, Ty,
 };
 use mlkc_stdx::FxIndexMap;
 use rustc_hash::FxHashMap;
@@ -76,6 +76,7 @@ pub fn check_body(
         instantiations: FxHashMap::default(),
         evidence: FxIndexMap::default(),
         dictionary_methods: FxIndexMap::default(),
+        goal_records: Vec::new(),
         local_impls: Vec::new(),
         local_impls_checked: FxIndexMap::default(),
         local_assumptions: Vec::new(),
@@ -324,6 +325,13 @@ struct Checker<'a> {
     instantiations: FxHashMap<ExprId, Instantiation>,
     /// The dictionaries every call passes, in the order its constraints are declared.
     evidence: FxIndexMap<ExprId, Vec<Evidence>>,
+    /// The goals the body discharged so far, with the dictionary each one built ([ADR-0037]).
+    ///
+    /// The records are materialized at the end, when every variable the goals held is what the
+    /// body made of it.
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    goal_records: Vec<PendingGoalRecord>,
     /// The calls written through a class, with the goals their `{}` lists fill ([ADR-0037]).
     ///
     /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
@@ -438,6 +446,30 @@ struct DeferredGoal {
     goal: FlexibleGoal,
     /// The call the goal is reported at.
     expr: ExprId,
+}
+
+/// A discharged goal whose record is written when the body is done ([ADR-0037]).
+///
+/// A goal of a call still holds the variables the call left when it is discharged, and its
+/// record says what the body made of them; a goal of a declaration is rigid already.
+///
+/// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+struct PendingGoalRecord {
+    /// The goal, over the variables the discharge left.
+    goal: PendingGoal,
+    /// Where the dictionary comes from.
+    source: GoalSource,
+    /// The dictionary expression the check built.
+    evidence: Evidence,
+}
+
+/// The goal of a pending record: one a call left, or one a declaration wrote rigidly.
+#[derive(Debug, Clone)]
+enum PendingGoal {
+    /// A goal over the variables of the body.
+    Flexible(FlexibleGoal),
+    /// A goal over the types a declaration wrote.
+    Rigid(ClassApplication),
 }
 
 impl Checker<'_> {
@@ -677,6 +709,10 @@ impl Checker<'_> {
 
             match result {
                 crate::goal::GoalResult::Solved(found) => {
+                    if let Some(source) = Self::goal_source(&found) {
+                        self.record_goal(goal.goal.clone(), source, &found);
+                    }
+
                     if let Some(slot) = self
                         .evidence
                         .get_mut(&goal.callee)
@@ -1773,11 +1809,11 @@ impl Checker<'_> {
                     evidence.push(found);
                 },
                 None => {
-                    let Some(goal) = goal.as_ref() else {
+                    let Some(flexible) = goal.as_ref() else {
                         evidence.push(Evidence::Error);
                         continue;
                     };
-                    let Some(rigid) = self.rigid_goal(goal) else {
+                    let Some(rigid) = self.rigid_goal(flexible) else {
                         // The call left the goal open; the rest of the body may fix it, and the
                         // end of the body discharges what is left ([ADR-0037]).
                         //
@@ -1785,7 +1821,7 @@ impl Checker<'_> {
                         self.deferred.push(DeferredGoal {
                             callee,
                             index,
-                            goal: goal.clone(),
+                            goal: flexible.clone(),
                             expr,
                         });
                         evidence.push(Evidence::Error);
@@ -1800,7 +1836,13 @@ impl Checker<'_> {
                     let result = solver.solve(&goal);
 
                     match &result {
-                        crate::goal::GoalResult::Solved(found) => evidence.push(found.clone()),
+                        crate::goal::GoalResult::Solved(found) => {
+                            evidence.push(found.clone());
+
+                            if let Some(source) = Self::goal_source(found) {
+                                self.record_goal(flexible.clone(), source, found);
+                            }
+                        },
                         _ => evidence.push(Evidence::Error),
                     }
 
@@ -2071,6 +2113,51 @@ impl Checker<'_> {
             goal.class.clone(),
             goal.args.iter().map(|arg| self.engine.zonk(arg)).collect(),
         )
+    }
+
+    /// Records a goal a call discharged, with the dictionary the check built for it ([ADR-0037]).
+    ///
+    /// A goal discharged as a mistake builds no dictionary, so it gets no record: the
+    /// diagnostic is the record of a failure.
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn record_goal(&mut self, goal: FlexibleGoal, source: GoalSource, evidence: &Evidence) {
+        self.push_goal_record(PendingGoal::Flexible(goal), source, evidence);
+    }
+
+    /// Records a goal a declaration discharged, over the types the declaration wrote.
+    fn record_rigid_goal(
+        &mut self,
+        goal: ClassApplication,
+        source: GoalSource,
+        evidence: &Evidence,
+    ) {
+        self.push_goal_record(PendingGoal::Rigid(goal), source, evidence);
+    }
+
+    /// The goals the records are written from, in the order the body discharged them.
+    fn push_goal_record(&mut self, goal: PendingGoal, source: GoalSource, evidence: &Evidence) {
+        if matches!(evidence, Evidence::Error) {
+            return;
+        }
+
+        self.goal_records.push(PendingGoalRecord {
+            goal,
+            source,
+            evidence: evidence.clone(),
+        });
+    }
+
+    /// Where the dictionary of a discharged goal came from, by the evidence it built.
+    ///
+    /// `None` is the evidence of a mistake, which no record is written for.
+    fn goal_source(evidence: &Evidence) -> Option<GoalSource> {
+        match evidence {
+            Evidence::Impl { .. } | Evidence::LocalImpl(_) => Some(GoalSource::Impl),
+            Evidence::Assumption(_) => Some(GoalSource::Binder),
+            Evidence::Project { .. } => Some(GoalSource::Projection),
+            Evidence::Error => None,
+        }
     }
 
     /// Chooses the split of every equation the check left open ([ADR-0037] §7.3).
@@ -2515,7 +2602,21 @@ impl Checker<'_> {
             return Evidence::Error;
         };
 
-        self.entry_evidence(expr, found, lists)
+        let evidence = self.entry_evidence(expr, found, lists);
+
+        // The call wrote this goal into its `{}` list: the entry is the source, and a goal the
+        // entry supplies through a superclass is a projection of it ([ADR-0037]).
+        //
+        // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+        let source = if matches!(evidence, Evidence::Project { .. }) {
+            GoalSource::Projection
+        } else {
+            GoalSource::Entry
+        };
+
+        self.record_goal(goal.clone(), source, &evidence);
+
+        evidence
     }
 
     /// What an entry's name denotes: a binder of the enclosing declaration, or an impl
@@ -4242,7 +4343,13 @@ impl Checker<'_> {
                 .solve(goal);
 
             match result {
-                crate::goal::GoalResult::Solved(evidence) => context.push(evidence),
+                crate::goal::GoalResult::Solved(evidence) => {
+                    if let Some(source) = Self::goal_source(&evidence) {
+                        self.record_rigid_goal(goal.clone(), source, &evidence);
+                    }
+
+                    context.push(evidence);
+                },
                 crate::goal::GoalResult::Deferred => {
                     self.report(
                         TypeError::DictionaryEntryCycle { goal: goal.clone() },
@@ -4298,7 +4405,13 @@ impl Checker<'_> {
                 .solve(&goal);
 
             superclasses.push(match result {
-                crate::goal::GoalResult::Solved(evidence) => evidence,
+                crate::goal::GoalResult::Solved(evidence) => {
+                    if let Some(source) = Self::goal_source(&evidence) {
+                        self.record_rigid_goal(goal.clone(), source, &evidence);
+                    }
+
+                    evidence
+                },
                 _ => Evidence::Error,
             });
         }
@@ -4838,6 +4951,31 @@ impl Checker<'_> {
     fn finish(self) -> (CheckedBody, Vec<TypeDiag>) {
         let mut checked = CheckedBody::new();
 
+        let mut goals = Vec::with_capacity(self.goal_records.len());
+
+        for record in &self.goal_records {
+            let goal = match &record.goal {
+                PendingGoal::Flexible(goal) => self.displayed_goal(goal),
+                PendingGoal::Rigid(goal) => goal.clone(),
+            };
+            let normal = ClassApplication::new(
+                goal.class().clone(),
+                goal.args()
+                    .iter()
+                    .map(|arg| self.normalize_given(arg.clone()))
+                    .collect(),
+            );
+
+            goals.push(GoalRecord::new(
+                goal,
+                normal,
+                record.source,
+                record.evidence.clone(),
+            ));
+        }
+
+        checked.set_goals(goals);
+
         for (expr, ty) in self.expr_types {
             checked.set_expr_type(expr, self.engine.zonk(&ty));
         }
@@ -5319,7 +5457,7 @@ mod tests {
         LocalDefId, ModuleId, ModuleScope, Name, Prelude, ProjectGraph, ProjectId, Resolution,
         Target, TypeVarId, UseLoc,
     };
-    use mlkc_hir_ty::{Builtins, CheckDeps, Ty};
+    use mlkc_hir_ty::{Builtins, CheckDeps, Evidence, GoalSource, Ty};
     use mlkc_lower::{lower_body, lower_module};
     use mlkc_parser::parse;
     use mlkc_resolve::closure;
@@ -5536,6 +5674,18 @@ mod tests {
             .any(|(expr, _)| checked.dictionary_method(expr).is_some());
 
         assert!(recorded, "the call through the class is recorded");
+
+        // The call wrote `show-int` into its `{}` list: the goal records the entry as its
+        // source, and the goal's normal form is what the call fixed ([ADR-0037]).
+        //
+        // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+        assert_eq!(checked.goals().len(), 1, "one goal is discharged");
+        let goal = &checked.goals()[0];
+
+        assert_eq!(goal.source(), GoalSource::Entry);
+        assert_eq!(goal.goal(), goal.normal());
+        assert_eq!(goal.goal().args(), [Ty::adt(adt(&a_tree, "Int"))]);
+        assert!(matches!(goal.evidence(), Evidence::Impl { .. }));
     }
 
     #[test]
@@ -5545,8 +5695,9 @@ mod tests {
             "{BUILTINS}\n\
              pub class Show[a] =\n    fun show(x: a): String\nend\n\n\
              pub data Color = Red | Green | Blue\n\n\
+             pub fun display[a]{{s : Show[a]}}(x: a): String = \"x\"\n\n\
              pub fun main(): String =\n    local impl show-local : Show[Color] =\n        \
-             fun show(x: Color): String = \"local\"\n    end in\n    Show::show{{show-local}}(Color::Red)\n"
+             fun show(x: Color): String = \"local\"\n    end in\n    display(Color::Red)\n"
         );
         let (a_tree, a_bodies) = module(a, &source);
         let a_resolution = resolution(&a_tree, &[]);
@@ -5559,8 +5710,19 @@ mod tests {
             .iter()
             .find(|(owner, _)| owner.item.name() == Some(&Name::new("main")))
             .expect("the body of `main`");
-        let (_, diagnostics) = check_body(owner.clone(), &a_tree, body, &a_resolution, &a_deps);
+        let (checked, diagnostics) =
+            check_body(owner.clone(), &a_tree, body, &a_resolution, &a_deps);
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
+
+        // The goal is not written in a `{}` list: the layer of the block serves it, and the
+        // dictionary is the one the impl was declared with ([ADR-0037]).
+        //
+        // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+        assert_eq!(checked.goals().len(), 1, "one goal is discharged");
+        let goal = &checked.goals()[0];
+
+        assert_eq!(goal.source(), GoalSource::Impl);
+        assert!(matches!(goal.evidence(), Evidence::LocalImpl(_)));
     }
 
     #[test]
@@ -5616,8 +5778,78 @@ mod tests {
             .iter()
             .find(|(owner, _)| owner.item.name() == Some(&Name::new("main")))
             .expect("the body of `main`");
-        let (_, diagnostics) = check_body(owner.clone(), &a_tree, body, &a_resolution, &a_deps);
+        let (checked, diagnostics) =
+            check_body(owner.clone(), &a_tree, body, &a_resolution, &a_deps);
         assert!(diagnostics.is_empty(), "{diagnostics:?}");
+
+        assert_eq!(checked.goals().len(), 1, "one goal is discharged");
+        let goal = &checked.goals()[0];
+
+        assert_eq!(goal.source(), GoalSource::Impl);
+        assert_eq!(goal.goal().args(), [Ty::adt(adt(&a_tree, "Int"))]);
+    }
+
+    #[test]
+    fn a_goal_is_recorded_with_the_binder_that_supplies_it() {
+        let (_, a, _) = ids();
+        let source = format!(
+            "{BUILTINS}\n\
+             pub class Show[a] =\n    fun show(x: a): String\nend\n\n\
+             pub fun display[a]{{s : Show[a]}}(x: a): String = \"x\"\n\n\
+             pub fun through[a]{{s : Show[a]}}(x: a): String = display(x)\n"
+        );
+        let (a_tree, a_bodies) = module(a, &source);
+        let a_resolution = resolution(&a_tree, &[]);
+        let base = deps(a, &a_tree, builtins(&a_tree));
+        let (a_types, diagnostics) = resolve_module_types(&a_tree, &a_resolution, &base);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let a_deps = base.with_types(a, Arc::new(a_types));
+
+        let (owner, body) = a_bodies
+            .iter()
+            .find(|(owner, _)| owner.item.name() == Some(&Name::new("through")))
+            .expect("the body of `through`");
+        let (checked, diagnostics) =
+            check_body(owner.clone(), &a_tree, body, &a_resolution, &a_deps);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+
+        assert_eq!(checked.goals().len(), 1, "one goal is discharged");
+        let goal = &checked.goals()[0];
+
+        assert_eq!(goal.source(), GoalSource::Binder);
+        assert!(matches!(goal.evidence(), Evidence::Assumption(0)));
+    }
+
+    #[test]
+    fn a_goal_is_recorded_with_the_projection_that_supplies_it() {
+        let (_, a, _) = ids();
+        let source = format!(
+            "{BUILTINS}\n\
+             pub class Eq[a] =\n    fun eq(x: a, y: a): Bool\nend\n\n\
+             pub class Less[a] : Eq[a] =\n    fun less(x: a, y: a): Bool\nend\n\n\
+             pub fun same[a]{{eq-a : Eq[a]}}(x: a, y: a): Bool = eq-a::eq(x, y)\n\n\
+             pub fun below[a]{{less-a : Less[a]}}(x: a, y: a): Bool = same{{less-a}}(x, y)\n"
+        );
+        let (a_tree, a_bodies) = module(a, &source);
+        let a_resolution = resolution(&a_tree, &[]);
+        let base = deps(a, &a_tree, builtins(&a_tree));
+        let (a_types, diagnostics) = resolve_module_types(&a_tree, &a_resolution, &base);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let a_deps = base.with_types(a, Arc::new(a_types));
+
+        let (owner, body) = a_bodies
+            .iter()
+            .find(|(owner, _)| owner.item.name() == Some(&Name::new("below")))
+            .expect("the body of `below`");
+        let (checked, diagnostics) =
+            check_body(owner.clone(), &a_tree, body, &a_resolution, &a_deps);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+
+        assert_eq!(checked.goals().len(), 1, "one goal is discharged");
+        let goal = &checked.goals()[0];
+
+        assert_eq!(goal.source(), GoalSource::Projection);
+        assert!(matches!(goal.evidence(), Evidence::Project { .. }));
     }
 
     #[test]

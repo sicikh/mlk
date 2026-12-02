@@ -61,6 +61,12 @@ SCOPE
     value: fun need-int in module #3 (private)
   calls-wrong
     value: fun calls-wrong in module #3 (private)
+  escapes-result
+    value: fun escapes-result in module #3 (private)
+  escapes-closure-parameter
+    value: fun escapes-closure-parameter in module #3 (private)
+  escapes-closure-result
+    value: fun escapes-closure-result in module #3 (private)
   Int
     ty: data Int in module #0 (private)
   Unit

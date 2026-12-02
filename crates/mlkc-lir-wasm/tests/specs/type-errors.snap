@@ -107,3 +107,15 @@ Not lowered: the module of the body is not whole.
 `fun calls-wrong`
 
 Not lowered: the module of the body is not whole.
+
+`fun escapes-result`
+
+Not lowered: the module of the body is not whole.
+
+`fun escapes-closure-parameter`
+
+Not lowered: the module of the body is not whole.
+
+`fun escapes-closure-result`
+
+Not lowered: the module of the body is not whole.

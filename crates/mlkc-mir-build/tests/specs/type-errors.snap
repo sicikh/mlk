@@ -295,3 +295,15 @@ fun need-int (entry b0)
 `fun calls-wrong`
 
 Not lowered: the front end reported a mistake.
+
+`fun escapes-result`
+
+Not lowered: the front end reported a mistake.
+
+`fun escapes-closure-parameter`
+
+Not lowered: the front end reported a mistake.
+
+`fun escapes-closure-result`
+
+Not lowered: the front end reported a mistake.

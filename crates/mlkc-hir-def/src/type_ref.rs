@@ -98,19 +98,24 @@ impl TypeRef {
     /// Anchors the names of the type that name an entity the enclosing body declares.
     ///
     /// A type is read where it is written, and a type written inside a body may name a data
-    /// type the `local` block declares. Such a name is not a name of the module, so the
-    /// resolution against the module leaves it unresolved, and the body --- which is the only
-    /// thing that knows its own declarations --- anchors it here ([ADR-0035]).
+    /// type the `local` block declares. Such a name is a name the body knows, and it shadows
+    /// the module's: a name the module resolution anchored to an item or an import is anchored
+    /// here to the declaration of the block when one has the name ([ADR-0035]).
     ///
-    /// A name already anchored is left as it is: a parameter of the entity and a binder of an
-    /// enclosing type lambda are resolved before this, and they shadow the block.
+    /// A name a parameter of the entity or a binder of an enclosing type lambda names is left
+    /// as it is: those are resolved before this and shadow the block.
     ///
     /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
     pub(crate) fn anchor_locals(&mut self, locals: &[(Name, crate::path::PathAnchor)]) {
         match self {
             Self::Path(path) => {
                 if path.segments.is_empty()
-                    && matches!(path.anchor, crate::path::PathAnchor::Unresolved)
+                    && matches!(
+                        path.anchor,
+                        crate::path::PathAnchor::Unresolved
+                            | crate::path::PathAnchor::Item(_)
+                            | crate::path::PathAnchor::Use(_)
+                    )
                     && let crate::path::PathRoot::Named(name) = &path.root
                     && let Some((_, anchor)) = locals.iter().rev().find(|(declared, anchor)| {
                         declared == name && matches!(anchor, crate::path::PathAnchor::Local(_))

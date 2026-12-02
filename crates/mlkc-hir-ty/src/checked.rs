@@ -162,6 +162,89 @@ impl Evidence {
     }
 }
 
+/// How a discharged goal was discharged ([ADR-0037]).
+///
+/// The source is where the dictionary came from, not the shape of the dictionary: an entry
+/// that names an impl is an [`GoalSource::Entry`], while the same impl found by search is
+/// [`GoalSource::Impl`].
+///
+/// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GoalSource {
+    /// A searched impl, one declared in a `local` block included.
+    Impl,
+    /// A constraint binder of the enclosing declaration.
+    Binder,
+    /// An entry the call wrote.
+    Entry,
+    /// A superclass dictionary projected from another dictionary.
+    Projection,
+    /// The witness of an opaque value.
+    ///
+    /// Opaque result types are not implemented yet; the variant is what the records will carry
+    /// when they are ([ADR-0037] §10.2).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    Package,
+}
+
+/// One goal a body discharged: the goal, its normal form, the source of the dictionary, and the
+/// dictionary expression ([ADR-0037]).
+///
+/// The record is what an optimizer and a derivation printer read; rendering belongs to the
+/// host. A goal the check could not discharge has no record: the diagnostic is the record of a
+/// failure, and a failed goal builds no dictionary.
+///
+/// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GoalRecord {
+    /// The goal as the call wrote it, over the types the body fixed.
+    goal: ClassApplication,
+    /// The normal form of the goal: every argument reduced where it reduces.
+    normal: ClassApplication,
+    /// Where the dictionary of the goal comes from.
+    source: GoalSource,
+    /// The dictionary expression the check built for the goal.
+    evidence: Evidence,
+}
+
+impl GoalRecord {
+    /// A discharged goal.
+    pub fn new(
+        goal: ClassApplication,
+        normal: ClassApplication,
+        source: GoalSource,
+        evidence: Evidence,
+    ) -> Self {
+        Self {
+            goal,
+            normal,
+            source,
+            evidence,
+        }
+    }
+
+    /// The goal as the call wrote it.
+    pub fn goal(&self) -> &ClassApplication {
+        &self.goal
+    }
+
+    /// The normal form of the goal.
+    pub fn normal(&self) -> &ClassApplication {
+        &self.normal
+    }
+
+    /// Where the dictionary of the goal comes from.
+    pub fn source(&self) -> GoalSource {
+        self.source
+    }
+
+    /// The dictionary expression the check built for the goal.
+    pub fn evidence(&self) -> &Evidence {
+        &self.evidence
+    }
+}
+
 /// A call of a class method written through the class, with the dictionary first in its `{}`
 /// list: `Show::show{show-int}(x)` ([ADR-0037]).
 ///
@@ -242,6 +325,10 @@ pub struct CheckedBody {
     pattern_members: FxHashMap<PatId, PatternMember>,
     /// The dictionaries every call passes, in the order its constraints are declared.
     evidence: FxHashMap<ExprId, Vec<Evidence>>,
+    /// Every goal the body discharged, in the order it discharged them ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    goals: Vec<GoalRecord>,
     /// The calls written through a class, with the dictionary first in their `{}` list.
     dictionary_methods: FxHashMap<ExprId, DictionaryMethod>,
     /// The impls declared inside the body, with the dictionaries their uses pass.
@@ -429,6 +516,18 @@ impl CheckedBody {
     /// The dictionaries a call passes, if the check recorded them.
     pub fn evidence(&self, expr: ExprId) -> Option<&[Evidence]> {
         self.evidence.get(&expr).map(Vec::as_slice)
+    }
+
+    /// Records the goals the body discharged, in the order it discharged them ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    pub fn set_goals(&mut self, goals: Vec<GoalRecord>) {
+        self.goals = goals;
+    }
+
+    /// Every goal the body discharged, in the order it discharged them.
+    pub fn goals(&self) -> &[GoalRecord] {
+        &self.goals
     }
 
     /// Records a call written through a class, with the dictionary first in its `{}` list.

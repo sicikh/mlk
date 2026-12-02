@@ -29,6 +29,9 @@ MODULE TYPES
   fun ambiguous-entry: () -> String
   fun need-int: (Counter2) -> Int
   fun calls-wrong: (Counter2) -> Int
+  fun escapes-result: () -> Int
+  fun escapes-closure-parameter: () -> Int
+  fun escapes-closure-result: () -> Int
   data NoEq = NoEq
   data IntBox = IntBox
   data Other = Other
@@ -302,4 +305,45 @@ CHECKED BODY
   expr #1: Counter2
   expr #2: Int
   pat #0: Counter2
+```
+
+`fun escapes-result`
+
+```
+CHECKED BODY
+  expr #0: (Int) -> data#0
+  expr #1: Int
+  expr #2: data#0
+  expr #3: data#0
+  expr #4: Int
+  expr #5: Int
+  pat #0: data#0
+```
+
+`fun escapes-closure-parameter`
+
+```
+CHECKED BODY
+  expr #0: data#0
+  expr #1: Int
+  expr #2: (data#0) -> Int
+  expr #3: (data#0) -> Int
+  expr #4: Int
+  expr #5: Int
+  pat #0: (data#0) -> Int
+  pat #1: data#0
+```
+
+`fun escapes-closure-result`
+
+```
+CHECKED BODY
+  expr #0: (Int) -> data#0
+  expr #1: Int
+  expr #2: data#0
+  expr #3: () -> data#0
+  expr #4: () -> data#0
+  expr #5: Int
+  expr #6: Int
+  pat #0: () -> data#0
 ```

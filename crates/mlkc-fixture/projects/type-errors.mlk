@@ -118,3 +118,34 @@ fun need-int{x : Index2[Counter2, Int], Index2::Output[Counter2, Int] = Int}(
 ): Int = x::get(counter, 0)
 
 fun calls-wrong(counter: Counter2): Int = need-int{index-counter2}(counter)
+
+// A local data type may not leave the block that declares it: neither as the block's result
+// nor inside the type of a closure the block gives back ([ADR-0035]).
+//
+// [adr-0035]: ../../../../docs/adr/0035-data-declarations-and-patterns.md
+fun escapes-result(): Int =
+    let boxed =
+        local
+            data Box = Box(value: Int)
+        in
+            Box(1)
+    in
+        0
+
+fun escapes-closure-parameter(): Int =
+    let closure =
+        local
+            data Box = Box(value: Int)
+        in
+            fn(box: Box) => box.value
+    in
+        0
+
+fun escapes-closure-result(): Int =
+    let closure =
+        local
+            data Box = Box(value: Int)
+        in
+            fn() => Box(1)
+    in
+        0

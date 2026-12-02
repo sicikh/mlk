@@ -17,12 +17,12 @@
 //! [ADR-0017]: ../../docs/adr/0017-resolved-types.md
 
 use mlkc_hir_def::{
-    AdtLoc, BinaryOp, Body, BodyEntityLoc, ConstructorLoc, EntityLoc, Expr, ExprId, IfArm,
-    ItemKind, ItemLocLike, ItemTree, LambdaParam, Literal, LocalDefId, LocalFunctionId, MatchArm,
-    Name, Pat, PatArg, PatId, PathAnchor, PathId, PatternMember, Resolution, SelectorLoc, TypeRef,
-    UnaryOp, ValueMember,
+    AdtLoc, BinaryOp, Body, BodyEntityLoc, BodyLoc, ConstructorLoc, EntityLoc, Expr, ExprId, IfArm,
+    ItemKind, ItemLoc, ItemLocLike, ItemTree, LambdaParam, Literal, LocalDefId, LocalFunctionId,
+    MatchArm, Name, Pat, PatArg, PatId, PathAnchor, PathId, PatternMember, Resolution, SelectorLoc,
+    TypeRef, TypeVarId, UnaryOp, ValueMember,
 };
-use mlkc_hir_ty::{CheckDeps, CheckedBody, DataTypes, INT_MAX, INT_MIN, Ty};
+use mlkc_hir_ty::{CheckDeps, CheckedBody, ClassApplication, DataTypes, INT_MAX, INT_MIN, Ty};
 use mlkc_stdx::FxIndexMap;
 use rustc_hash::FxHashMap;
 
@@ -60,6 +60,7 @@ pub fn check_body(
         pat_types: FxIndexMap::default(),
         value_members: FxIndexMap::default(),
         pattern_members: FxIndexMap::default(),
+        instantiations: FxHashMap::default(),
         diagnostics: Vec::new(),
     };
     checker.run();
@@ -95,6 +96,18 @@ enum Builtin {
     Unit,
 }
 
+/// What a use of an entity instantiated: the parameters it replaced, and what it replaced them
+/// with, which is what the entity's constraints are instantiated with too.
+#[derive(Debug, Clone)]
+struct Instantiation {
+    /// The entity whose signature the use instantiated.
+    entity: EntityLoc,
+    /// The parameters of the entity the signature held.
+    params: Vec<TypeVarId>,
+    /// The variables the parameters were replaced with.
+    fresh: Vec<crate::engine::InferTy>,
+}
+
 /// The check of one body.
 struct Checker<'a> {
     /// The entity the body belongs to, as the HIR names it.
@@ -121,6 +134,8 @@ struct Checker<'a> {
     value_members: FxIndexMap<ExprId, ValueMember>,
     /// What every pattern path that names a constructor or a type pattern denotes.
     pattern_members: FxIndexMap<PatId, PatternMember>,
+    /// What every call instantiated its callee with, which its constraints are read through.
+    instantiations: FxHashMap<ExprId, Instantiation>,
     /// What the check found, in the order of the body.
     diagnostics: Vec<TypeDiag>,
 }
@@ -744,7 +759,7 @@ impl Checker<'_> {
 
                             InferTy::Error
                         } else {
-                            self.entity_value(&entity)
+                            self.entity_value(expr, &entity)
                         }
                     },
                     Some(ValueMember::Constructor(loc)) => {
@@ -832,7 +847,7 @@ impl Checker<'_> {
 
     /// The type of the entity a path denotes, with the parameters of the entity replaced by
     /// fresh variables.
-    fn entity_value(&mut self, entity: &EntityLoc) -> InferTy {
+    fn entity_value(&mut self, expr: ExprId, entity: &EntityLoc) -> InferTy {
         let ty = self
             .deps
             .types(entity.module())
@@ -847,7 +862,15 @@ impl Checker<'_> {
         };
 
         let ty = InferTy::of(&ty);
-        self.engine.instantiate_owned(&ty, entity)
+        let (ty, params, fresh) = self.engine.instantiate_owned_with(&ty, entity);
+
+        self.instantiations.insert(expr, Instantiation {
+            entity: entity.clone(),
+            params,
+            fresh,
+        });
+
+        ty
     }
 
     /// The type of a call: the callee's parameters check the arguments, and its result is the
@@ -861,7 +884,125 @@ impl Checker<'_> {
             self.check(*arg, &expected);
         }
 
+        self.discharge(callee);
+
         ret
+    }
+
+    /// Discharges the constraints of the callee the call read ([ADR-0037]).
+    ///
+    /// The constraints are instantiated with the variables the callee's signature was
+    /// instantiated with, so a goal is the types the arguments fixed. A goal that still holds
+    /// an unresolved variable is deferred, and a goal with no impl or too many is reported at
+    /// the call.
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn discharge(&mut self, callee: ExprId) {
+        let Some(instantiation) = self.instantiations.get(&callee).cloned() else {
+            return;
+        };
+
+        let Some(constraints) = self
+            .deps
+            .types(instantiation.entity.module)
+            .and_then(|types| types.constraints(&instantiation.entity))
+            .map(<[_]>::to_vec)
+        else {
+            return;
+        };
+
+        let assumptions = self.assumptions();
+        let goals: Vec<ClassApplication> = constraints
+            .iter()
+            .filter_map(|constraint| self.constraint_goal(constraint, &instantiation))
+            .collect();
+        let mut results = Vec::new();
+
+        {
+            let solver = crate::goal::Solver::new(self.deps, self.owner.module(), &assumptions);
+
+            for goal in goals {
+                let result = solver.solve(&goal);
+                results.push((goal, result));
+            }
+        }
+
+        for (goal, result) in results {
+            match result {
+                crate::goal::GoalResult::Solved | crate::goal::GoalResult::Deferred => {},
+                crate::goal::GoalResult::Unsatisfied => {
+                    self.report(TypeError::UnsatisfiedConstraint { goal }, callee);
+                },
+                crate::goal::GoalResult::Ambiguous(implementations) => {
+                    self.report(
+                        TypeError::AmbiguousConstraint {
+                            goal,
+                            implementations: implementations
+                                .into_iter()
+                                .map(|entity| entity.item)
+                                .collect(),
+                        },
+                        callee,
+                    );
+                },
+            }
+        }
+    }
+
+    /// The constraints the enclosing function or impl binds, which discharge a goal by name.
+    fn assumptions(&self) -> Vec<ClassApplication> {
+        let Some(types) = self.deps.types(self.owner.module()) else {
+            return Vec::new();
+        };
+
+        match &self.owner.item {
+            BodyLoc::Function(loc) => {
+                types
+                    .constraints(&EntityLoc {
+                        module: self.owner.module(),
+                        item: ItemLoc::Function(loc.clone()),
+                    })
+                    .map(<[_]>::to_vec)
+                    .unwrap_or_default()
+            },
+            BodyLoc::Const(_) => Vec::new(),
+            BodyLoc::Member(member) => {
+                types
+                    .member_constraints(member)
+                    .map(<[_]>::to_vec)
+                    .unwrap_or_default()
+            },
+        }
+    }
+
+    /// A constraint of the callee, as a goal over the types the call fixed.
+    ///
+    /// `None` when the goal still holds a variable: the call does not fix it yet, and the goal
+    /// is deferred ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn constraint_goal(
+        &self,
+        constraint: &ClassApplication,
+        instantiation: &Instantiation,
+    ) -> Option<ClassApplication> {
+        let mut args = Vec::with_capacity(constraint.args().len());
+
+        for arg in constraint.args() {
+            let ty = InferTy::of(arg);
+            let ty =
+                self.engine
+                    .substitute_params(&ty, &instantiation.params, &instantiation.fresh);
+            let ty = self.engine.zonk(&ty);
+
+            if ty.is_error() {
+                return None;
+            }
+
+            args.push(ty);
+        }
+
+        Some(ClassApplication::new(constraint.class().clone(), args))
     }
 
     /// The type of the expression a call calls.
@@ -1787,6 +1928,63 @@ mod tests {
         assert_eq!(
             checked.expr_type(body.root()),
             Some(&Ty::adt(adt(&std_tree, "Bool"))),
+        );
+    }
+
+    #[test]
+    fn a_call_discharges_the_constraints_of_its_callee() {
+        let (_, a, _) = ids();
+        let source = format!(
+            "{BUILTINS}\n\
+             pub class Show[a] =\n    fun show(x: a): String\nend\n\n\
+             pub impl show-int : Show[Int] =\n    \
+             fun show(x: Int): String = \"int\"\nend\n\n\
+             pub fun display[a]{{s : Show[a]}}(x: a): String = \"x\"\n\n\
+             pub fun main(): String = display(1)\n"
+        );
+        let (a_tree, a_bodies) = module(a, &source);
+        let a_resolution = resolution(&a_tree, &[]);
+        let base = deps(a, &a_tree, builtins(&a_tree));
+        let (a_types, diagnostics) = resolve_module_types(&a_tree, &a_resolution, &base);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let a_deps = base.with_types(a, Arc::new(a_types));
+
+        let (owner, body) = a_bodies
+            .iter()
+            .find(|(owner, _)| owner.item.name() == Some(&Name::new("main")))
+            .expect("the body of `main`");
+        let (_, diagnostics) = check_body(owner.clone(), &a_tree, body, &a_resolution, &a_deps);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn a_call_with_no_impl_for_its_goal_is_reported() {
+        let (_, a, _) = ids();
+        let source = format!(
+            "{BUILTINS}\n\
+             pub class Show[a] =\n    fun show(x: a): String\nend\n\n\
+             pub impl show-int : Show[Int] =\n    \
+             fun show(x: Int): String = \"int\"\nend\n\n\
+             pub fun display[a]{{s : Show[a]}}(x: a): String = \"x\"\n\n\
+             pub fun main(): String = display(true)\n"
+        );
+        let (a_tree, a_bodies) = module(a, &source);
+        let a_resolution = resolution(&a_tree, &[]);
+        let base = deps(a, &a_tree, builtins(&a_tree));
+        let (a_types, diagnostics) = resolve_module_types(&a_tree, &a_resolution, &base);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let a_deps = base.with_types(a, Arc::new(a_types));
+
+        let (owner, body) = a_bodies
+            .iter()
+            .find(|(owner, _)| owner.item.name() == Some(&Name::new("main")))
+            .expect("the body of `main`");
+        let (_, diagnostics) = check_body(owner.clone(), &a_tree, body, &a_resolution, &a_deps);
+        assert!(
+            diagnostics.iter().any(|diagnostic| {
+                matches!(diagnostic.error(), TypeError::UnsatisfiedConstraint { .. })
+            }),
+            "{diagnostics:?}",
         );
     }
 

@@ -61,6 +61,11 @@ pub fn resolve_module_types(
                 };
 
                 let public = data.visibility.is_public();
+                let parameter_kinds: Vec<Kind> = data
+                    .type_parameters
+                    .iter()
+                    .map(|parameter| parameter.kind.clone())
+                    .collect();
                 let mut params = Vec::new();
 
                 for (index, param) in data.signature.params.iter().enumerate() {
@@ -138,13 +143,26 @@ pub fn resolve_module_types(
                     },
                 };
 
-                types.insert(
-                    EntityLoc {
-                        module: tree.module(),
-                        item: item.clone(),
-                    },
-                    Ty::function(params, ret),
+                let entity = EntityLoc {
+                    module: tree.module(),
+                    item: item.clone(),
+                };
+
+                types.insert(entity.clone(), Ty::function(params, ret));
+
+                let place = TypePlace::Entity(item.clone());
+                let constraints = constraint_applications(
+                    &mut resolver,
+                    &data.constraints,
+                    &parameter_kinds,
+                    &[],
+                    &place,
+                    &mut diagnostics,
                 );
+
+                if !constraints.is_empty() {
+                    types.insert_constraints(entity, constraints);
+                }
             },
             // A data type is not an entity with a type of its own: what a reader of it needs is
             // the shape of its constructors, its fields, and its labels ([ADR-0035], [ADR-0038]).
@@ -249,7 +267,7 @@ pub fn resolve_module_types(
 
                 for superclass in &data.superclasses {
                     let (application, errors) =
-                        resolver.class_application(superclass, &parameter_kinds);
+                        resolver.class_application(superclass, &parameter_kinds, &[]);
                     diagnostics.extend(elsewhere(errors, &place));
 
                     if let Some(application) = application {
@@ -364,7 +382,7 @@ pub fn resolve_module_types(
 
                 for binder in &data.constraints.binders {
                     let (application, errors) =
-                        resolver.class_application(&binder.ty, &parameter_kinds);
+                        resolver.class_application(&binder.ty, &parameter_kinds, &[]);
                     diagnostics.extend(elsewhere(errors, &place));
 
                     if let Some(application) = application {
@@ -373,7 +391,8 @@ pub fn resolve_module_types(
                 }
 
                 let head = data.head.as_ref().and_then(|head| {
-                    let (application, errors) = resolver.class_application(head, &parameter_kinds);
+                    let (application, errors) =
+                        resolver.class_application(head, &parameter_kinds, &[]);
                     diagnostics.extend(elsewhere(errors, &place));
                     application
                 });
@@ -427,7 +446,20 @@ pub fn resolve_module_types(
                                     &place,
                                 );
                                 diagnostics.extend(found);
-                                types.insert_member(member_loc, ty);
+                                types.insert_member(member_loc.clone(), ty);
+
+                                let constraints = constraint_applications(
+                                    &mut resolver,
+                                    &function.constraints,
+                                    &parameter_kinds,
+                                    &own_kinds,
+                                    &place,
+                                    &mut diagnostics,
+                                );
+
+                                if !constraints.is_empty() {
+                                    types.insert_member_constraints(member_loc, constraints);
+                                }
                             },
                         }
                     }
@@ -721,6 +753,29 @@ fn parameters_of(owner: TypeVarOwner, parameters: &[TypeParameterData]) -> (Vec<
         .collect();
 
     (variables, kinds)
+}
+
+/// The class applications the constraints of a declaration bind, in the order they are written.
+fn constraint_applications(
+    resolver: &mut PathResolver,
+    constraints: &mlkc_hir_def::item_data::ConstraintListData,
+    outer: &[Kind],
+    member: &[Kind],
+    place: &TypePlace,
+    diagnostics: &mut Vec<TypeDiag>,
+) -> Vec<mlkc_hir_ty::ClassApplication> {
+    let mut applications = Vec::new();
+
+    for binder in &constraints.binders {
+        let (application, errors) = resolver.class_application(&binder.ty, outer, member);
+        diagnostics.extend(elsewhere(errors, place));
+
+        if let Some(application) = application {
+            applications.push(application);
+        }
+    }
+
+    applications
 }
 
 /// The type of a method of a class or of an impl, and what resolving it reported.

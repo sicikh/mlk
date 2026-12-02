@@ -13,7 +13,7 @@ use mlkc_hir_def::{
     AliasLoc, ExprId, FunctionLoc, ItemLoc, Kind, Name, PatId, ResolveError,
     dump::TypePlace as DeclaredType,
 };
-use mlkc_hir_ty::Ty;
+use mlkc_hir_ty::{ClassApplication, Ty};
 use mlkc_span::Span;
 
 /// What a check could not do.
@@ -84,6 +84,18 @@ pub enum TypeError {
         expected: Ty,
         /// The type the impl declares.
         found: Ty,
+    },
+    /// No impl discharges a goal.
+    UnsatisfiedConstraint {
+        /// The class application that was not discharged.
+        goal: ClassApplication,
+    },
+    /// More than one impl matches a goal, and no layer decides between them.
+    AmbiguousConstraint {
+        /// The class application that was not discharged.
+        goal: ClassApplication,
+        /// The impls that match, in the order the search read them.
+        implementations: Vec<mlkc_hir_def::ImplLoc>,
     },
     /// A name written where a type belongs denotes something else.
     NotAType {
@@ -338,6 +350,23 @@ impl TypeError {
                      and the class declares `{expected}`"
                 )
             },
+            Self::UnsatisfiedConstraint { goal } => {
+                format!("no impl of `{goal}` is in scope")
+            },
+            Self::AmbiguousConstraint {
+                goal,
+                implementations,
+            } => {
+                format!(
+                    "{} impls of `{goal}` are in scope: {}",
+                    implementations.len(),
+                    implementations
+                        .iter()
+                        .map(|implementation| format!("{implementation:?}"))
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                )
+            },
             Self::NotAType { name } => {
                 format!("the name `{name:?}` does not denote a type, and a type belongs here")
             },
@@ -482,6 +511,8 @@ impl TypeError {
             } => {
                 format!("expected `{expected}`, found `{found}`")
             },
+            Self::UnsatisfiedConstraint { .. } => "this constraint has no impl".to_owned(),
+            Self::AmbiguousConstraint { .. } => "this constraint is ambiguous".to_owned(),
             Self::NotAType { .. } => "a type belongs here".to_owned(),
             Self::NotAValue { .. } => "a value belongs here".to_owned(),
             Self::TypeArguments { .. } => "a adt takes no arguments".to_owned(),
@@ -610,6 +641,8 @@ impl DiagKind for TypeError {
             Self::ImplAssocNotInClass { .. } => "32",
             Self::ImplEquationForAlias { .. } => "33",
             Self::MemberTypeMismatch { .. } => "34",
+            Self::UnsatisfiedConstraint { .. } => "35",
+            Self::AmbiguousConstraint { .. } => "36",
             Self::NotAType { .. } => "02",
             Self::NotAValue { .. } => "03",
             Self::TypeArguments { .. } => "04",

@@ -1,0 +1,566 @@
+//! Discharging a goal: matching a class application against the impls in scope.
+//!
+//! The search is a pure function of the goal and of the surfaces the check was handed
+//! ([ADR-0037]). The modules it reads are the closed set the goal alone computes: the module of
+//! the class and the modules of the constructors in the arguments
+//! ([ADR-0037], [ADR-0038]).
+//!
+//! [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+//! [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+
+use std::collections::BTreeSet;
+
+use mlkc_hir_def::{ClassLoc, EntityLoc, ImplLoc, ModuleId, TypeVarId, TypeVarOwner};
+use mlkc_hir_ty::{CheckDeps, ClassApplication, Ty};
+
+/// What discharging a goal produced.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum GoalResult {
+    /// One impl matches, and its context is discharged.
+    Solved,
+    /// No impl matches.
+    Unsatisfied,
+    /// More than one impl matches, and no layer decides between them.
+    Ambiguous(Vec<EntityLoc<ImplLoc>>),
+    /// The goal cannot be decided here: it would read itself, and the check defers it.
+    Deferred,
+}
+
+/// The search for the impls that discharge the goals of one body.
+pub(crate) struct Solver<'a> {
+    /// What the check reads of the rest of the project.
+    deps: &'a CheckDeps,
+    /// The module the body belongs to, whose private impls are in scope.
+    module: ModuleId,
+    /// The constraints of the enclosing function or impl, which discharge a goal by name.
+    assumptions: &'a [ClassApplication],
+}
+
+impl<'a> Solver<'a> {
+    /// A solver over the surfaces of a check, with the assumptions of its body.
+    pub(crate) fn new(
+        deps: &'a CheckDeps,
+        module: ModuleId,
+        assumptions: &'a [ClassApplication],
+    ) -> Self {
+        Self {
+            deps,
+            module,
+            assumptions,
+        }
+    }
+
+    /// Whether an impl discharges `goal` (`[ADR-0037]`).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    pub(crate) fn solve(&self, goal: &ClassApplication) -> GoalResult {
+        let mut visiting = Vec::new();
+
+        self.solve_goal(goal, &mut visiting)
+    }
+
+    /// The search, with the goals it is under so that a cycle is deferred and not a loop.
+    fn solve_goal(
+        &self,
+        goal: &ClassApplication,
+        visiting: &mut Vec<ClassApplication>,
+    ) -> GoalResult {
+        // A goal that holds a mistake is the mistake's, and it is already reported.
+        if goal.args().iter().any(Ty::is_error) {
+            return GoalResult::Solved;
+        }
+
+        // A constraint of the enclosing function is a dictionary the caller supplies; it is
+        // nearer than any impl, and it is chosen by name.
+        if self.assumptions.iter().any(|given| given == goal) {
+            return GoalResult::Solved;
+        }
+
+        if visiting.iter().any(|seen| seen == goal) {
+            return GoalResult::Deferred;
+        }
+
+        let class = goal.class();
+        let mut candidates = Vec::new();
+
+        visiting.push(goal.clone());
+
+        for module in self.closed_set(class, goal.args()) {
+            let Some(types) = self.deps.types(module) else {
+                continue;
+            };
+
+            for (entity, shape) in types.impls() {
+                let Some(head) = shape.head() else {
+                    continue;
+                };
+
+                if head.class() != class {
+                    continue;
+                }
+
+                // A private impl is in scope in its own module, and a public one everywhere;
+                // an explicit impl is never a candidate of search.
+                if shape.is_explicit() || (!shape.is_public() && module != self.module) {
+                    continue;
+                }
+
+                let Some(bindings) = match_arguments(head.args(), goal.args(), entity) else {
+                    continue;
+                };
+
+                let mut usable = true;
+
+                for context in shape.constraints() {
+                    let context = substitute_application(context, &bindings);
+
+                    if self.solve_goal(&context, visiting) == GoalResult::Unsatisfied {
+                        usable = false;
+                        break;
+                    }
+                }
+
+                if usable {
+                    candidates.push(entity.clone());
+                }
+            }
+        }
+
+        visiting.pop();
+
+        match candidates.len() {
+            0 => GoalResult::Unsatisfied,
+            1 => GoalResult::Solved,
+            _ => GoalResult::Ambiguous(candidates),
+        }
+    }
+
+    /// The modules the goal may find an impl in: the class's and the constructor's ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn closed_set(&self, class: &EntityLoc<ClassLoc>, args: &[Ty]) -> BTreeSet<ModuleId> {
+        let mut modules = BTreeSet::new();
+
+        modules.insert(class.module);
+        modules.insert(self.module);
+
+        for arg in args {
+            constructors_of(arg, &mut modules);
+        }
+
+        modules
+    }
+}
+
+/// The modules of the type constructors a type holds, at any depth.
+fn constructors_of(ty: &Ty, modules: &mut BTreeSet<ModuleId>) {
+    match ty {
+        Ty::Adt { adt, args } => {
+            modules.insert(adt.module);
+
+            for arg in args {
+                constructors_of(arg, modules);
+            }
+        },
+        Ty::Project { class, args, .. } => {
+            modules.insert(class.module);
+
+            for arg in args {
+                constructors_of(arg, modules);
+            }
+        },
+        Ty::App { fun, args } => {
+            constructors_of(fun, modules);
+
+            for arg in args {
+                constructors_of(arg, modules);
+            }
+        },
+        Ty::Fn { params, ret } => {
+            for param in params {
+                constructors_of(param, modules);
+            }
+
+            constructors_of(ret, modules);
+        },
+        Ty::Lam { body, .. } => constructors_of(body, modules),
+        Ty::Error | Ty::Param(_) | Ty::Arrow | Ty::Bound(_) => {},
+    }
+}
+
+/// One-way matching of a head against a goal: the bindings of the impl's parameters.
+fn match_arguments(
+    pattern: &[Ty],
+    goal: &[Ty],
+    implementation: &EntityLoc<ImplLoc>,
+) -> Option<Vec<(TypeVarId, Ty)>> {
+    if pattern.len() != goal.len() {
+        return None;
+    }
+
+    let mut bindings = Vec::new();
+
+    for (pattern, goal) in pattern.iter().zip(goal) {
+        if !match_type(pattern, goal, implementation, &mut bindings) {
+            return None;
+        }
+    }
+
+    Some(bindings)
+}
+
+/// One-way, first-order matching of one type against another ([ADR-0037]).
+///
+/// A parameter of the impl binds the subterm at its first occurrence, and every later
+/// occurrence is checked against what it bound. A binder is rigid, and a parameter never binds
+/// one ([ADR-0037]).
+///
+/// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+fn match_type(
+    pattern: &Ty,
+    goal: &Ty,
+    implementation: &EntityLoc<ImplLoc>,
+    bindings: &mut Vec<(TypeVarId, Ty)>,
+) -> bool {
+    match pattern {
+        Ty::Param(var) if matches!(&var.owner, TypeVarOwner::Entity(owner) if owner == &EntityLoc::from(implementation.clone())) => {
+            match bindings.iter().find(|(bound, _)| bound == var) {
+                Some((_, bound)) => bound == goal,
+                None => {
+                    bindings.push((var.clone(), goal.clone()));
+
+                    true
+                },
+            }
+        },
+        Ty::Error => true,
+        Ty::Param(_) | Ty::Arrow | Ty::Bound(_) => pattern == goal,
+        Ty::Adt {
+            adt,
+            args: pattern_args,
+        } => {
+            let Ty::Adt {
+                adt: goal_adt,
+                args: goal_args,
+            } = goal
+            else {
+                return false;
+            };
+
+            adt == goal_adt
+                && pattern_args.len() == goal_args.len()
+                && pattern_args
+                    .iter()
+                    .zip(goal_args)
+                    .all(|(pattern, goal)| match_type(pattern, goal, implementation, bindings))
+        },
+        Ty::Project {
+            class,
+            assoc,
+            args: pattern_args,
+        } => {
+            let Ty::Project {
+                class: goal_class,
+                assoc: goal_assoc,
+                args: goal_args,
+            } = goal
+            else {
+                return false;
+            };
+
+            class == goal_class
+                && assoc == goal_assoc
+                && pattern_args.len() == goal_args.len()
+                && pattern_args
+                    .iter()
+                    .zip(goal_args)
+                    .all(|(pattern, goal)| match_type(pattern, goal, implementation, bindings))
+        },
+        Ty::App {
+            fun,
+            args: pattern_args,
+        } => {
+            let Ty::App {
+                fun: goal_fun,
+                args: goal_args,
+            } = goal
+            else {
+                return false;
+            };
+
+            match_type(fun, goal_fun, implementation, bindings)
+                && pattern_args.len() == goal_args.len()
+                && pattern_args
+                    .iter()
+                    .zip(goal_args)
+                    .all(|(pattern, goal)| match_type(pattern, goal, implementation, bindings))
+        },
+        Ty::Fn {
+            params: pattern_params,
+            ret: pattern_ret,
+        } => {
+            let Ty::Fn {
+                params: goal_params,
+                ret: goal_ret,
+            } = goal
+            else {
+                return false;
+            };
+
+            pattern_params.len() == goal_params.len()
+                && pattern_params
+                    .iter()
+                    .zip(goal_params)
+                    .all(|(pattern, goal)| match_type(pattern, goal, implementation, bindings))
+                && match_type(pattern_ret, goal_ret, implementation, bindings)
+        },
+        Ty::Lam { binder, kind, body } => {
+            let Ty::Lam {
+                binder: goal_binder,
+                kind: goal_kind,
+                body: goal_body,
+            } = goal
+            else {
+                return false;
+            };
+
+            binder == goal_binder
+                && kind == goal_kind
+                && match_type(body, goal_body, implementation, bindings)
+        },
+    }
+}
+
+/// A class application with the impl's parameters replaced by what they bound.
+fn substitute_application(
+    application: &ClassApplication,
+    bindings: &[(TypeVarId, Ty)],
+) -> ClassApplication {
+    ClassApplication::new(
+        application.class().clone(),
+        application
+            .args()
+            .iter()
+            .map(|arg| substitute_type(arg, bindings))
+            .collect(),
+    )
+}
+
+/// A type with the impl's parameters replaced by what they bound.
+fn substitute_type(ty: &Ty, bindings: &[(TypeVarId, Ty)]) -> Ty {
+    match ty {
+        Ty::Param(var) => {
+            bindings
+                .iter()
+                .find(|(bound, _)| bound == var)
+                .map_or_else(|| ty.clone(), |(_, bound)| bound.clone())
+        },
+        Ty::Adt { adt, args } => {
+            Ty::Adt {
+                adt: adt.clone(),
+                args: args
+                    .iter()
+                    .map(|arg| substitute_type(arg, bindings))
+                    .collect(),
+            }
+        },
+        Ty::Project { class, assoc, args } => {
+            Ty::Project {
+                class: class.clone(),
+                assoc: assoc.clone(),
+                args: args
+                    .iter()
+                    .map(|arg| substitute_type(arg, bindings))
+                    .collect(),
+            }
+        },
+        Ty::App { fun, args } => {
+            Ty::app(
+                substitute_type(fun, bindings),
+                args.iter()
+                    .map(|arg| substitute_type(arg, bindings))
+                    .collect(),
+            )
+        },
+        Ty::Fn { params, ret } => {
+            Ty::Fn {
+                params: params
+                    .iter()
+                    .map(|param| substitute_type(param, bindings))
+                    .collect(),
+                ret: Box::new(substitute_type(ret, bindings)),
+            }
+        },
+        Ty::Lam { binder, kind, body } => {
+            Ty::lam(kind.clone(), {
+                let _ = binder;
+
+                substitute_type(body, bindings)
+            })
+        },
+        Ty::Error | Ty::Arrow | Ty::Bound(_) => ty.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use mlkc_hir_def::{
+        AdtData, AdtLoc, Attributes, ClassData, EntityData, EntityLoc, ImplData, ItemLocLike,
+        ItemSyntaxLoc, ItemTreeBuilder, ModuleId, Name, PathRoot, PlainPath, PlainPathId,
+        Visibility,
+    };
+    use mlkc_hir_ty::{Builtins, CheckDeps, ClassApplication, ImplType, ModuleTypes, Ty};
+    use mlkc_vfs::FileId;
+
+    use super::{GoalResult, Solver};
+
+    fn module() -> ModuleId {
+        ModuleId(FileId::from_raw(0))
+    }
+
+    fn builder(name: &str) -> ItemTreeBuilder {
+        ItemTreeBuilder::new(
+            module(),
+            PlainPathId::new(PlainPath::from_root(PathRoot::Project, [Name::new(name)])),
+        )
+    }
+
+    fn adt(tree: &mlkc_hir_def::ItemTree, name: &str) -> EntityLoc<AdtLoc> {
+        let (item, _) = tree
+            .entities()
+            .find(|(item, _)| item.name() == Some(&Name::new(name)))
+            .expect("the data type");
+
+        EntityLoc {
+            module: tree.module(),
+            item: AdtLoc::try_from(item).expect("a data type"),
+        }
+    }
+
+    fn basics() -> (EntityLoc<AdtLoc>, EntityLoc<AdtLoc>) {
+        let mut builder = builder("main");
+        builder.declare(
+            Some(Name::new("Int")),
+            EntityData::Adt(AdtData {
+                attributes: Attributes::default(),
+                visibility: Visibility::Public,
+                ..AdtData::default()
+            }),
+            ItemSyntaxLoc::root().child(0),
+        );
+        builder.declare(
+            Some(Name::new("Bool")),
+            EntityData::Adt(AdtData {
+                attributes: Attributes::default(),
+                visibility: Visibility::Public,
+                ..AdtData::default()
+            }),
+            ItemSyntaxLoc::root().child(1),
+        );
+
+        let tree = builder.finish();
+
+        (adt(&tree, "Int"), adt(&tree, "Bool"))
+    }
+
+    #[test]
+    fn a_goal_with_no_impl_is_unsatisfied() {
+        let (int, _) = basics();
+        let mut builder = builder("main");
+        builder.declare(
+            Some(Name::new("Eq")),
+            EntityData::Class(ClassData {
+                attributes: Attributes::default(),
+                visibility: Visibility::Public,
+                ..ClassData::default()
+            }),
+            ItemSyntaxLoc::root().child(0),
+        );
+
+        let tree = builder.finish();
+        let (item, _) = tree
+            .entities()
+            .find(|(item, _)| item.name() == Some(&Name::new("Eq")))
+            .expect("the class");
+        let class = EntityLoc {
+            module: tree.module(),
+            item: mlkc_hir_def::ClassLoc::try_from(item).expect("a class"),
+        };
+        let builtins = Builtins::new(int.clone(), int.clone(), int.clone(), int.clone());
+        let deps = CheckDeps::new(builtins);
+        let solver = Solver::new(&deps, module(), &[]);
+
+        assert_eq!(
+            solver.solve(&ClassApplication::new(class, vec![Ty::adt(int)])),
+            GoalResult::Unsatisfied,
+        );
+    }
+
+    #[test]
+    fn an_impl_takes_its_place_in_the_surface() {
+        let (int, _) = basics();
+        let mut builder = builder("main");
+        builder.declare(
+            Some(Name::new("Eq")),
+            EntityData::Class(ClassData {
+                attributes: Attributes::default(),
+                visibility: Visibility::Public,
+                ..ClassData::default()
+            }),
+            ItemSyntaxLoc::root().child(0),
+        );
+        builder.declare(
+            Some(Name::new("eq-int")),
+            EntityData::Impl(ImplData {
+                attributes: Attributes::default(),
+                visibility: Visibility::Public,
+                ..ImplData::default()
+            }),
+            ItemSyntaxLoc::root().child(1),
+        );
+
+        let tree = builder.finish();
+        let (class_item, _) = tree
+            .entities()
+            .find(|(item, _)| item.name() == Some(&Name::new("Eq")))
+            .expect("the class");
+        let class = EntityLoc {
+            module: tree.module(),
+            item: mlkc_hir_def::ClassLoc::try_from(class_item).expect("a class"),
+        };
+        let (impl_item, _) = tree
+            .entities()
+            .find(|(item, _)| item.name() == Some(&Name::new("eq-int")))
+            .expect("the impl");
+        let implementation = EntityLoc {
+            module: tree.module(),
+            item: mlkc_hir_def::ImplLoc::try_from(impl_item).expect("an impl"),
+        };
+
+        let mut types = ModuleTypes::new();
+        types.insert_impl(
+            implementation.clone(),
+            ImplType::new(
+                implementation,
+                Vec::new(),
+                Vec::new(),
+                false,
+                Vec::new(),
+                Some(ClassApplication::new(class.clone(), vec![Ty::adt(
+                    int.clone(),
+                )])),
+                Vec::new(),
+                true,
+            ),
+        );
+
+        let builtins = Builtins::new(int.clone(), int.clone(), int.clone(), int.clone());
+        let deps = CheckDeps::new(builtins).with_types(module(), std::sync::Arc::new(types));
+        let solver = Solver::new(&deps, module(), &[]);
+
+        assert_eq!(
+            solver.solve(&ClassApplication::new(class, vec![Ty::adt(int)])),
+            GoalResult::Solved,
+        );
+    }
+}

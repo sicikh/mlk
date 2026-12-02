@@ -16,6 +16,10 @@ pub class Index[Collection, Key] =
     fun get(collection: Collection, key: Key): Index::Output[Collection, Key]
 end
 
+pub class Show[a] =
+    fun show(x: a): String
+end
+
 pub data Color = Red | Green | Blue
 
 pub data Level = Low | High
@@ -34,3 +38,15 @@ pub impl eq-color : Eq[Color] =
         | _ => true
         end
 end
+
+pub impl show-color : Show[Color] =
+    fun show(x: Color): String =
+        match x with
+        | Color::Red => "red"
+        | _ => "other"
+        end
+end
+
+pub fun describe[a]{show-a : Show[a]}(x: a): String = "described"
+
+pub fun describe-red(): String = describe(Color::Red)

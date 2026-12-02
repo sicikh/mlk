@@ -636,9 +636,23 @@ impl Engine {
     /// Replaces every parameter of `owner` with a fresh variable: what a use of an entity does
     /// with the signature it read.
     pub(crate) fn instantiate_owned(&mut self, ty: &InferTy, owner: &EntityLoc) -> InferTy {
+        self.instantiate_owned_with(ty, owner).0
+    }
+
+    /// The signature a use instantiated, with the parameters it replaced and the variables it
+    /// replaced them with: what a constraint of the entity is instantiated with as well.
+    pub(crate) fn instantiate_owned_with(
+        &mut self,
+        ty: &InferTy,
+        owner: &EntityLoc,
+    ) -> (InferTy, Vec<TypeVarId>, Vec<InferTy>) {
         let mut params = Vec::new();
         self.params_of(ty, owner, &mut params);
-        self.instantiate(ty, &params)
+
+        let fresh: Vec<InferTy> = params.iter().map(|_| self.fresh_var()).collect();
+        let ty = self.substitute(ty, &params, &fresh);
+
+        (ty, params, fresh)
     }
 
     /// Collects the parameters of `owner` a type holds.

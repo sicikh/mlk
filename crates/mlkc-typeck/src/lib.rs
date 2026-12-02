@@ -45,6 +45,7 @@
 mod check;
 mod diagnostic;
 mod engine;
+mod goal;
 mod resolve;
 mod signatures;
 

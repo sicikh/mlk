@@ -12,6 +12,10 @@ SCOPE
     ty: data Color in module #3 (public)
   Level
     ty: data Level in module #3 (public)
+  describe
+    value: fun describe in module #3 (public)
+  describe-red
+    value: fun describe-red in module #3 (public)
   Int
     ty: data Int in module #0 (private)
   Unit

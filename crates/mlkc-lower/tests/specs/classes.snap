@@ -32,19 +32,25 @@ ITEM TREE
     param: Collection -> typevar class Index[0]
     param: Key -> typevar class Index[1]
     ret: Index::Output[Collection -> typevar class Index[0], Key -> typevar class Index[1]] -> class Index
-  data Color  @2.2
+  class Show  @2.2
+    visibility: public
+    parameter a: Type
+    member show:
+    param: a -> typevar class Show[0]
+    ret: String -> use String
+  data Color  @2.3
     visibility: public
     constructor: Red
     constructor: Green
     constructor: Blue
-  data Level  @2.3
+  data Level  @2.4
     visibility: public
     constructor: Low
     constructor: High
-  impl level-eq  @2.3
+  impl level-eq  @2.4
     visibility: public
     head: Eq[Level -> data Level] -> class Eq
-  impl eq-color  @2.4
+  impl eq-color  @2.5
     visibility: public
     head: Eq[Color -> data Color] -> class Eq
     member eq:
@@ -55,6 +61,19 @@ ITEM TREE
     param: Color -> data Color
     param: Color -> data Color
     ret: Bool -> use Bool
+  impl show-color  @2.6
+    visibility: public
+    head: Show[Color -> data Color] -> class Show
+    member show:
+    param: Color -> data Color
+    ret: String -> use String
+  fun describe  @2.7
+    visibility: public
+    param: a -> typevar fun describe[0]
+    ret: String -> use String
+  fun describe-red  @2.8
+    visibility: public
+    ret: String -> use String
   use Int  prelude
     path: std::prelude::Int
     visibility: private
@@ -138,5 +157,56 @@ pats
   pat#3  _
 paths
   path#0  x -> binding pat#0
+  path#1  Color::Red -> unresolved
+```
+
+`member impl show-color::show`
+
+```
+BODY member impl show-color::show in module #3
+
+root expr#3
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  literal "red"
+  expr#2  literal "other"
+  expr#3  match expr#0 with | pat#1 => expr#1 | pat#2 => expr#2
+pats
+  pat#0  bind x
+  pat#1  path path#1
+  pat#2  _
+paths
+  path#0  x -> binding pat#0
+  path#1  Color::Red -> unresolved
+```
+
+`fun describe`
+
+```
+BODY fun describe in module #3
+
+root expr#0
+params
+  pat#0
+exprs
+  expr#0  literal "described"
+pats
+  pat#0  bind x
+```
+
+`fun describe-red`
+
+```
+BODY fun describe-red in module #3
+
+root expr#2
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  call expr#0 (expr#1)
+paths
+  path#0  describe -> fun describe
   path#1  Color::Red -> unresolved
 ```

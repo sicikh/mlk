@@ -773,6 +773,7 @@ impl<'a> PathResolver<'a> {
         &mut self,
         ty: &TypeRef,
         outer: &[Kind],
+        member: &[Kind],
     ) -> (Option<ClassApplication>, Vec<TypeError>) {
         let TypeRef::Path(path) = ty else {
             return (None, vec![TypeError::NotAType {
@@ -814,7 +815,7 @@ impl<'a> PathResolver<'a> {
         }
 
         for (arg, expected) in args.iter().zip(&kinds) {
-            self.expect_kind(arg, expected, outer, &[], &mut Vec::new(), &mut errors);
+            self.expect_kind(arg, expected, outer, member, &mut Vec::new(), &mut errors);
         }
 
         (Some(ClassApplication::new(class, args)), errors)

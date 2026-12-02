@@ -15,3 +15,47 @@ Not lowered: the module of the body is not whole.
 `member impl eq-color::neq`
 
 Not lowered: the module of the body is not whole.
+
+`member impl show-color::show`
+
+Not lowered: the module of the body is not whole.
+
+`fun describe`
+
+describe:
+```
+lir (entry b0) ret eqref
+  params: v0: eqref
+  locals: 
+  b0:
+    v1 = str "described"
+    return v1
+```
+
+Structure:
+
+```
+  leaf b0
+  return v1
+```
+
+`fun describe-red`
+
+describe-red:
+```
+lir (entry b0) ret eqref
+  locals: 
+  b0:
+    v0 = i32.const 0
+    v1 = ref.i31 v0
+    v2 = struct.new #3(v1)
+    v3 = call $0(v2)
+    return v3
+```
+
+Structure:
+
+```
+  leaf b0
+  return v3
+```

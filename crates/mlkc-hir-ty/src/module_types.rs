@@ -34,6 +34,10 @@ pub struct ModuleTypes {
     impls: FxIndexMap<EntityLoc<ImplLoc>, ImplType>,
     /// The type of every class or impl member, in the order the module declares them.
     members: FxIndexMap<MemberLoc, Ty>,
+    /// The constraints of every function that binds some, in the order it declares them.
+    constraints: FxIndexMap<EntityLoc, Vec<crate::ClassApplication>>,
+    /// The constraints of every class or impl member that binds some.
+    member_constraints: FxIndexMap<MemberLoc, Vec<crate::ClassApplication>>,
 }
 
 impl ModuleTypes {
@@ -161,6 +165,34 @@ impl ModuleTypes {
     /// The member types of the surface, in the order the module declares them.
     pub fn members(&self) -> impl ExactSizeIterator<Item = (&MemberLoc, &Ty)> {
         self.members.iter()
+    }
+
+    /// Records the constraints a function binds.
+    pub fn insert_constraints(
+        &mut self,
+        entity: EntityLoc,
+        constraints: Vec<crate::ClassApplication>,
+    ) {
+        self.constraints.insert(entity, constraints);
+    }
+
+    /// The constraints a function binds, in the order it declares them.
+    pub fn constraints(&self, entity: &EntityLoc) -> Option<&[crate::ClassApplication]> {
+        self.constraints.get(entity).map(Vec::as_slice)
+    }
+
+    /// Records the constraints a class or impl member binds.
+    pub fn insert_member_constraints(
+        &mut self,
+        member: MemberLoc,
+        constraints: Vec<crate::ClassApplication>,
+    ) {
+        self.member_constraints.insert(member, constraints);
+    }
+
+    /// The constraints a class or impl member binds.
+    pub fn member_constraints(&self, member: &MemberLoc) -> Option<&[crate::ClassApplication]> {
+        self.member_constraints.get(member).map(Vec::as_slice)
     }
 
     /// How many entities of the module have a type.

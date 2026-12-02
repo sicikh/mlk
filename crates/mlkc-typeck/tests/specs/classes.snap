@@ -8,6 +8,8 @@ expression: snapshot
 
 ```
 MODULE TYPES
+  fun describe: ('0) -> String
+  fun describe-red: () -> String
   data Color = Red | Green | Blue
   data Level = Low | High
   class Eq
@@ -20,8 +22,12 @@ MODULE TYPES
     parameter: Type
     assoc Output
     member get: ('0, '1) -> Index::Output['0, '1]
+  class Show
+    parameter: Type
+    member show: ('0) -> String
   impl level-eq: Eq[Level]
   impl eq-color: Eq[Color]
+  impl show-color: Show[Color]
 ```
 
 ### Checked Bodies
@@ -61,4 +67,34 @@ CHECKED BODY
   pat #1: Color
   pat #2: Color
   pat #3: Color
+```
+
+`member impl show-color::show`
+
+```
+CHECKED BODY
+  expr #0: Color
+  expr #1: String
+  expr #2: String
+  expr #3: String
+  pat #0: Color
+  pat #1: Color
+  pat #2: Color
+```
+
+`fun describe`
+
+```
+CHECKED BODY
+  expr #0: String
+  pat #0: '0
+```
+
+`fun describe-red`
+
+```
+CHECKED BODY
+  expr #0: (Color) -> String
+  expr #1: Color
+  expr #2: String
 ```

@@ -51,11 +51,24 @@ data Box[a] = Box(value: a)
     deriving box-eq : Eq,
              box-show : Show
 
+// Свой класс с одним методом: \`append\` склеивает два значения одного типа.
+class Append[a] =
+    fun append(x: a, y: a): a
+end
+
+impl append-string : Append[String] =
+    fun append(x: String, y: String): String = string-append(x, y)
+end
+
+// Вызов без \`Append::\`: обёртка с ограничением, словарь ищется на месте вызова.
+fun append[a]{append-a : Append[a]}(x: a, y: a): a =
+    Append::append(x, y)
+
 // \`value->f(args)\` — это \`f(value, args)\`: получатель становится первым
 // аргументом, а цепочка вызовов читается слева направо.
-// Функция может связать нужный ей класс: словарь передаётся там, где происходит вызов.
+// \`show\` приходит из прелюдии, а словарь класса \`Show\` находится поиском.
 fun show-box[a]{show-a : Show[a]}(box: Box[a]): String =
-    "Box("->string-append(box.value->Show::show{show-a}()->string-append(")"))
+    "Box("->append(box.value->show()->append(")"))
 
 // Свой класс: \`size\` обязателен, у \`is-empty\` есть значение по умолчанию.
 class Size[a] =
@@ -113,12 +126,13 @@ fun first-plus-one(values: List[Int]): Int =
         end
     end
 
-// Локальная реализация — словарь, видимый только в своём блоке.
+// Локальная реализация — словарь, видимый только в своём блоке. Вызов без
+// словаря находит его поиском среди локальных impl'ов.
 fun local-show(): String =
     local impl show-local : Show[Color] =
         fun show(x: Color): String = "a color"
     end in
-    Color::Red->Show::show{show-local}()
+    Color::Red->show()
 
 // Любая запускаемая программа начинается с функции \`#[entry]\`.
 #[entry]

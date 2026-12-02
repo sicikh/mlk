@@ -33,6 +33,8 @@ SCOPE
   Bool
     ty: data Bool in module #0 (private)
   Show
+  show
+    value: fun show in module #5 (private)
   eq-int
   eq-bool
   eq-string

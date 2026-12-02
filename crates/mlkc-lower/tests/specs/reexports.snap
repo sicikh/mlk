@@ -37,6 +37,9 @@ ITEM TREE
   use Show  prelude
     path: std::prelude::Show
     visibility: private
+  use show  prelude
+    path: std::prelude::show
+    visibility: private
   use eq-int  prelude
     path: std::prelude::eq-int
     visibility: private
@@ -175,6 +178,9 @@ ITEM TREE
     visibility: private
   use Show  prelude
     path: std::prelude::Show
+    visibility: private
+  use show  prelude
+    path: std::prelude::show
     visibility: private
   use eq-int  prelude
     path: std::prelude::eq-int
@@ -318,6 +324,9 @@ ITEM TREE
     visibility: private
   use Show  prelude
     path: std::prelude::Show
+    visibility: private
+  use show  prelude
+    path: std::prelude::show
     visibility: private
   use eq-int  prelude
     path: std::prelude::eq-int

@@ -23,3 +23,8 @@ pub use project::containers::{list-eq, list-ord, list-show}
 pub use project::string::int-to-string
 
 pub use project::runtime::{platform-name, is-browser, print-int, print-bool, print-string}
+
+// The member of the class as a bare name: the dictionary is searched where the name is
+// called, the same way it is for any constrained function.
+pub fun show[a]{show-a : Show[a]}(x: a): String =
+    Show::show(x)

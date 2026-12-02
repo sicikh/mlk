@@ -2595,9 +2595,24 @@ data Box[a] = Box(value: a)
     deriving box-eq : Eq,
              box-show : Show
 
-// A function may bind a class it needs: the dictionary is passed where the call is.
+// A class of its own: `append` joins two values of one type.
+class Append[a] =
+    fun append(x: a, y: a): a
+end
+
+impl append-string : Append[String] =
+    fun append(x: String, y: String): String = string-append(x, y)
+end
+
+// A call without `Append::`: a wrapper with a constraint, whose dictionary search
+// finds at the call site.
+fun append[a]{append-a : Append[a]}(x: a, y: a): a =
+    Append::append(x, y)
+
+// A function may bind a class it needs: `show` comes from the prelude, the class call
+// writes no dictionary, and the search finds the binder `show-a` in the assumptions.
 fun show-box[a]{show-a : Show[a]}(box: Box[a]): String =
-    "Box("->string-append(box.value->Show::show{show-a}()->string-append(")"))
+    "Box("->append(box.value->show()->append(")"))
 
 // A class of its own: `size` is required, `is-empty` has a default.
 class Size[a] =
@@ -2655,12 +2670,13 @@ fun first-plus-one(values: List[Int]): Int =
         end
     end
 
-// A local impl is a dictionary visible in its block only.
+// A local impl is a dictionary visible in its block only; the class call writes no
+// dictionary and the search finds it among the local impls.
 fun local-show(): String =
     local impl show-local : Show[Color] =
         fun show(x: Color): String = "a color"
     end in
-    Color::Red->Show::show{show-local}()
+    Color::Red->show()
 
 // Every program that runs starts at the `#[entry]` function.
 #[entry]

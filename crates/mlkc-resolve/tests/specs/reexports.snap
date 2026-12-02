@@ -23,6 +23,8 @@ SCOPE
   Ordering
     ty: data Ordering in module #1 (private)
   Show
+  show
+    value: fun show in module #5 (private)
   eq-int
   eq-bool
   eq-string
@@ -89,6 +91,8 @@ SCOPE
   Ordering
     ty: data Ordering in module #1 (private)
   Show
+  show
+    value: fun show in module #5 (private)
   eq-int
   eq-bool
   eq-string
@@ -157,6 +161,8 @@ SCOPE
   Ordering
     ty: data Ordering in module #1 (private)
   Show
+  show
+    value: fun show in module #5 (private)
   eq-int
   eq-bool
   eq-string

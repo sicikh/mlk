@@ -809,7 +809,7 @@ fn recording_the_standard_library_twice_changes_nothing() {
 }
 
 /// The prelude of the language is a list of names the library exports: the language names
-/// them (`std::prelude::Int`), the library declares and re-exports them, and a test is what
+/// them (`std::prelude::Int`), the library declares or re-exports them, and a test is what
 /// keeps the two sides of that fact from drifting apart ([ADR-0011]).
 ///
 /// [ADR-0011]: ../../docs/adr/0011-module-prelude.md
@@ -822,10 +822,18 @@ fn the_prelude_of_the_language_names_what_the_library_exports() {
     let scope = prelude.item_tree().scope();
 
     for import in Prelude::standard().imports() {
+        // Most names are re-exports; `show` is a wrapper the prelude declares over the
+        // class's member, which keeps a class member out of the module namespace and gives
+        // the call site the search a constrained function gets.
         let anchor = scope.anchor(import.name(), Namespace::Ty);
+        let anchor = if matches!(anchor, PathAnchor::Unresolved) {
+            scope.anchor(import.name(), Namespace::Value)
+        } else {
+            anchor
+        };
 
         assert!(
-            matches!(anchor, PathAnchor::Use(_)),
+            matches!(anchor, PathAnchor::Use(_) | PathAnchor::Item(_)),
             "the library to export {}: {anchor:?}",
             import.name(),
         );

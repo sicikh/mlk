@@ -1,0 +1,44 @@
+// An impl with a context: its dictionary carries the context dictionary after the methods, a
+// member reads it from the dictionary it is called with, and a goal over a boxed value
+// discharges the element's dictionary through the impl's context ([ADR-0037], [ADR-0040]).
+
+//- /main.mlk
+
+pub class Eq[a] =
+    required eq
+    fun eq(x: a, y: a): Bool
+    fun neq(x: a, y: a): Bool = eq(x, y) == false
+end
+
+pub data Color = Red | Green
+
+pub impl eq-color : Eq[Color] =
+    fun eq(x: Color, y: Color): Bool =
+        match x with
+        | Color::Red =>
+            match y with
+            | Color::Red => true
+            | _ => false
+            end
+        | _ => false
+        end
+end
+
+pub data Box[a] = Box(inner: a)
+
+pub impl eq-box[a]{eq-a : Eq[a]} : Eq[Box[a]] =
+    fun eq(x: Box[a], y: Box[a]): Bool =
+        match x with
+        | Box(xv) =>
+            match y with
+            | Box(yv) => eq-a::eq(xv, yv)
+            end
+        end
+end
+
+pub fun same[a]{eq-a : Eq[a]}(x: a, y: a): Bool = eq-a::eq(x, y)
+
+#[entry]
+pub fun main(): Unit =
+    let one = print-bool(same(Box(Color::Red), Box(Color::Red))) in
+    print-bool(same(Box(Color::Red), Box(Color::Green)))

@@ -177,6 +177,22 @@ impl ModuleBody {
 fn scoped_names(tree: &ItemTree, owner: &BodyEntityLoc) -> Vec<Name> {
     let mut names = member_names(tree, owner);
 
+    // A member of an impl reads the binders of the impl's context as well as its own
+    // ([ADR-0037]).
+    //
+    // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    if let BodyLoc::Member(member) = &owner.item
+        && let MemberOwner::Impl(implementation) = &member.owner
+        && let Some(data) = implementation.item.data_in(tree)
+    {
+        names.extend(
+            data.constraints
+                .binders
+                .iter()
+                .map(|binder| binder.name.clone()),
+        );
+    }
+
     if let Some(constraints) = declaration_constraints(tree, owner) {
         names.extend(constraints.binders.iter().map(|binder| binder.name.clone()));
     }

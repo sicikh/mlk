@@ -1732,22 +1732,92 @@ impl Lowerer<'_, '_> {
         all.push(receiver);
         all.extend(params.iter().cloned());
 
-        let dictionary = *self.dictionaries.get(binder).unwrap_or_else(|| {
-            ice!("the lowering met a call of the binder #{binder}, which the body does not receive")
-        });
-        let mut hidden = vec![Operand::Local(dictionary)];
+        let dictionary = self.assumption_operand(binder);
+        let mut hidden = vec![dictionary.clone()];
 
         hidden.extend(self.evidence(expr));
 
         (
             Callee::Dictionary {
                 class,
-                dictionary: Operand::Local(dictionary),
+                dictionary,
                 index,
                 ty: Ty::function(all, ret.as_ref().clone()),
             },
             hidden,
         )
+    }
+
+    /// The dictionary an assumption names, as the body reads it ([ADR-0037]).
+    ///
+    /// An assumption of an impl member may be a dictionary of the impl's context, which is the
+    /// tail of the dictionary the member was called with: the class's fields come first, and the
+    /// context dictionaries after them ([ADR-0040]). Every other assumption is a hidden
+    /// parameter of the body.
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    fn assumption_operand(&mut self, index: usize) -> Operand {
+        let contexts = self.context_applications();
+
+        if index < contexts.len() {
+            let Some(receiver) = self.receiver else {
+                ice!("the lowering met a context assumption of a body that is not a member")
+            };
+            let application = contexts[index].clone();
+            let class = application.class().clone();
+            let class_shape = self
+                .deps
+                .types(class.module)
+                .and_then(|types| types.class(&class))
+                .unwrap_or_else(|| ice!("a class a context binder names to have a shape"));
+            let offset = class_shape.superclasses().len() + class_shape.methods().len();
+            let ty = Ty::Dict {
+                class: class.clone(),
+                args: application.args().to_vec(),
+            };
+            let span = Span::dummy();
+            let slot = self.slot(span, None, ty);
+
+            self.assign(
+                Place::Local(slot),
+                Rvalue::DictionaryField {
+                    class,
+                    dictionary: Operand::Local(receiver),
+                    index: (offset + index) as u32,
+                },
+                span,
+            );
+
+            return Operand::Local(slot);
+        }
+
+        let own = index - contexts.len();
+
+        match self.dictionaries.get(own) {
+            Some(slot) => Operand::Local(*slot),
+            None => {
+                ice!(
+                    "the lowering met a call of the assumption #{index}, which the body does not bind"
+                )
+            },
+        }
+    }
+
+    /// The applications of the impl context the body reads, in declaration order.
+    fn context_applications(&self) -> Vec<ClassApplication> {
+        let BodyLoc::Member(member) = &self.origin.item else {
+            return Vec::new();
+        };
+        let MemberOwner::Impl(implementation) = &member.owner else {
+            return Vec::new();
+        };
+
+        self.deps
+            .types(self.module)
+            .and_then(|types| types.implementation(implementation))
+            .map(|shape| shape.constraints().to_vec())
+            .unwrap_or_default()
     }
 
     /// The class applications the constraints of the body bind, in declaration order.
@@ -1767,12 +1837,7 @@ impl Lowerer<'_, '_> {
                     .unwrap_or_default()
             },
             BodyLoc::Const(_) => Vec::new(),
-            BodyLoc::Member(member) => {
-                types
-                    .member_constraints(member)
-                    .map(<[_]>::to_vec)
-                    .unwrap_or_default()
-            },
+            BodyLoc::Member(member) => types.member_assumptions(member),
         }
     }
 
@@ -1833,16 +1898,7 @@ impl Lowerer<'_, '_> {
     /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
     fn evidence_operand(&mut self, evidence: &Evidence) -> Operand {
         match evidence {
-            Evidence::Assumption(index) => {
-                match self.dictionaries.get(*index) {
-                    Some(slot) => Operand::Local(*slot),
-                    None => {
-                        ice!(
-                            "the lowering met a call of the assumption #{index}, which the body does not bind"
-                        )
-                    },
-                }
-            },
+            Evidence::Assumption(index) => self.assumption_operand(*index),
             Evidence::Impl {
                 implementation,
                 goal,

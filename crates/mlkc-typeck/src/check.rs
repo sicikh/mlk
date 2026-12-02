@@ -1108,12 +1108,7 @@ impl Checker<'_> {
                     .unwrap_or_default()
             },
             BodyLoc::Const(_) => Vec::new(),
-            BodyLoc::Member(member) => {
-                types
-                    .member_constraints(member)
-                    .map(<[_]>::to_vec)
-                    .unwrap_or_default()
-            },
+            BodyLoc::Member(member) => types.member_assumptions(member),
         }
     }
 
@@ -1970,24 +1965,42 @@ fn class_members(
 ///
 /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
 fn binder_names(tree: &ItemTree, owner: &BodyEntityLoc) -> Vec<Name> {
-    let constraints = match &owner.item {
+    match &owner.item {
         BodyLoc::Function(loc) => {
             match tree.entity_data(ItemLoc::Function(loc.clone())) {
-                Some(mlkc_hir_def::EntityData::Function(data)) => Some(&data.constraints),
-                _ => None,
+                Some(mlkc_hir_def::EntityData::Function(data)) => {
+                    binder_names_of(&data.constraints)
+                },
+                _ => Vec::new(),
             }
         },
-        BodyLoc::Const(_) => None,
-        BodyLoc::Member(member) => member_constraints(tree, member),
-    };
+        BodyLoc::Const(_) => Vec::new(),
+        BodyLoc::Member(member) => {
+            let mut names = Vec::new();
 
-    constraints.map_or_else(Vec::new, |constraints| {
-        constraints
-            .binders
-            .iter()
-            .map(|binder| binder.name.clone())
-            .collect()
-    })
+            if let mlkc_hir_def::MemberOwner::Impl(implementation) = &member.owner
+                && let Some(mlkc_hir_def::EntityData::Impl(data)) =
+                    tree.entity_data(ItemLoc::Impl(implementation.item.clone()))
+            {
+                names.extend(binder_names_of(&data.constraints));
+            }
+
+            if let Some(constraints) = member_constraints(tree, member) {
+                names.extend(binder_names_of(constraints));
+            }
+
+            names
+        },
+    }
+}
+
+/// The names of the binders of one constraint list, in order.
+fn binder_names_of(constraints: &mlkc_hir_def::item_data::ConstraintListData) -> Vec<Name> {
+    constraints
+        .binders
+        .iter()
+        .map(|binder| binder.name.clone())
+        .collect()
 }
 
 /// The constraints the member `member` declares, if the item tree holds them.

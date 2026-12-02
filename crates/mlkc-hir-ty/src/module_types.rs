@@ -279,6 +279,35 @@ impl ModuleTypes {
         self.member_constraints.get(member).map(Vec::as_slice)
     }
 
+    /// The dictionaries a member body receives as assumptions, in the order the check numbers
+    /// them: the context of the impl the member belongs to, then the constraints the member
+    /// itself binds ([ADR-0037]).
+    ///
+    /// The context of an impl is not a hidden parameter of the member: it is the tail of the
+    /// dictionary the member is called with, after the class's own fields ([ADR-0040]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    pub fn member_assumptions(&self, member: &MemberLoc) -> Vec<crate::ClassApplication> {
+        let mut assumptions = match &member.owner {
+            MemberOwner::Class(_) => Vec::new(),
+            MemberOwner::Impl(implementation) => {
+                self.implementation(implementation)
+                    .map(|shape| shape.constraints().to_vec())
+                    .unwrap_or_default()
+            },
+        };
+
+        assumptions.extend(
+            self.member_constraints(member)
+                .unwrap_or_default()
+                .iter()
+                .cloned(),
+        );
+
+        assumptions
+    }
+
     /// How many entities of the module have a type.
     pub fn len(&self) -> usize {
         self.types.len()

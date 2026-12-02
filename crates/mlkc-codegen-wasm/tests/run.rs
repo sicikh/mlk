@@ -76,6 +76,14 @@ runs! {
     // [adr-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
     // [adr-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
     classes: "classes",
+
+    // An impl with a context: its dictionary carries the context dictionary after the methods,
+    // a member reads it from the dictionary it is called with, and a goal over a boxed value
+    // discharges the element's dictionary through the impl's context ([ADR-0037], [ADR-0040]).
+    //
+    // [adr-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    // [adr-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    contexts: "contexts",
 }
 
 /// Runs the run `name`, and checks it against its snapshot.

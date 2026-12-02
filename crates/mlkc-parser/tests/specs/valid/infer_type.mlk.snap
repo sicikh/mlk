@@ -5,10 +5,10 @@ expression: snapshot
 ## Input
 
 ```mlk
-fun inferred(value: _): _ =
+fun inferred(value: ?): ? =
     value
 
-fun applied(value: Map[_, Int]): Unit =
+fun applied(value: Map[?, Int]): Unit =
     value
 
 ```
@@ -47,7 +47,7 @@ ModuleRoot {
                         type_annotation: TypeAnnotation {
                             colon_token: COLON@18..20 ":" [] [Whitespace(" ")],
                             ty: InferType {
-                                underscore_token: UNDERSCORE@20..21 "_" [] [],
+                                question_mark_token: QUESTION@20..21 "?" [] [],
                             },
                         },
                     },
@@ -57,7 +57,7 @@ ModuleRoot {
             return_type_annotation: FunReturnTypeAnnotation {
                 colon_token: COLON@22..24 ":" [] [Whitespace(" ")],
                 return_type: InferType {
-                    underscore_token: UNDERSCORE@24..26 "_" [] [Whitespace(" ")],
+                    question_mark_token: QUESTION@24..26 "?" [] [Whitespace(" ")],
                 },
             },
             body: FunBody {
@@ -112,7 +112,7 @@ ModuleRoot {
                                             l_brack_token: L_BRACK@61..62 "[" [] [],
                                             type_arg_list: TypeArgList [
                                                 InferType {
-                                                    underscore_token: UNDERSCORE@62..63 "_" [] [],
+                                                    question_mark_token: QUESTION@62..63 "?" [] [],
                                                 },
                                                 COMMA@63..65 "," [] [Whitespace(" ")],
                                                 PathType {
@@ -200,12 +200,12 @@ ModuleRoot {
             1: TYPE_ANNOTATION@18..21
               0: COLON@18..20 ":" [] [Whitespace(" ")]
               1: INFER_TYPE@20..21
-                0: UNDERSCORE@20..21 "_" [] []
+                0: QUESTION@20..21 "?" [] []
         2: R_PAREN@21..22 ")" [] []
       7: FUN_RETURN_TYPE_ANNOTATION@22..26
         0: COLON@22..24 ":" [] [Whitespace(" ")]
         1: INFER_TYPE@24..26
-          0: UNDERSCORE@24..26 "_" [] [Whitespace(" ")]
+          0: QUESTION@24..26 "?" [] [Whitespace(" ")]
       8: FUN_BODY@26..37
         0: EQ@26..27 "=" [] []
         1: PATH_EXPR@27..37
@@ -246,7 +246,7 @@ ModuleRoot {
                       0: L_BRACK@61..62 "[" [] []
                       1: TYPE_ARG_LIST@62..68
                         0: INFER_TYPE@62..63
-                          0: UNDERSCORE@62..63 "_" [] []
+                          0: QUESTION@62..63 "?" [] []
                         1: COMMA@63..65 "," [] [Whitespace(" ")]
                         2: PATH_TYPE@65..68
                           0: PATH@65..68

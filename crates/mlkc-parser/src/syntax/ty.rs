@@ -14,8 +14,8 @@ use mlkc_parser_core::{
 use mlkc_syntax::{
     SyntaxKind::{
         self, ARROW_PARAMETER, ARROW_TYPE, BOGUS_TYPE, IMPL_TYPE, INFER_TYPE, PAREN_TYPE, PATH,
-        PATH_QUALIFIER, PATH_SEGMENT, PATH_TYPE, PROJECT, TUPLE_TYPE, TYPE_ARG_LIST, TYPE_ARGS,
-        TYPE_LAMBDA, TYPE_LIST, UNDERSCORE,
+        PATH_QUALIFIER, PATH_SEGMENT, PATH_TYPE, PROJECT, QUESTION, TUPLE_TYPE, TYPE_ARG_LIST,
+        TYPE_ARGS, TYPE_LAMBDA, TYPE_LIST,
     },
     T,
 };
@@ -42,7 +42,7 @@ const TYPE_RECOVERY_SET: TokenSet<SyntaxKind> = token_set![T![,], T![']'], T![=]
 // that groups it. An arrow is right-associative: `a -> b -> c` is a function that gives back
 // a function, which is what [`parse_type`] reads by parsing the result as a type of its own.
 // test mlk a_type_may_be_left_to_be_inferred
-// fun inferred(value: _): _ =
+// fun inferred(value: ?): ? =
 //     value
 //
 // test mlk a_parameter_may_hide_the_type_it_implements
@@ -86,7 +86,7 @@ pub(crate) fn parse_type(p: &mut MlkParser) -> ParsedSyntax {
     }
 
     let lhs = match p.cur() {
-        UNDERSCORE => parse_infer_type(p),
+        QUESTION => parse_infer_type(p),
         _ => parse_path(p).map(|path| path.precede(p).complete(p, PATH_TYPE)),
     };
 
@@ -218,15 +218,15 @@ impl ParseSeparatedList for TypeListParse {
     }
 }
 
-/// Parses the type of a value the reader is meant to infer: `_`.
+/// Parses the type of a value the reader is meant to infer: `?`.
 fn parse_infer_type(p: &mut MlkParser) -> ParsedSyntax {
-    if !p.at(T!["_"]) {
+    if !p.at(T![?]) {
         return ParsedSyntax::Absent;
     }
 
     let m = p.start();
 
-    p.bump(T!["_"]);
+    p.bump(T![?]);
 
     Present(m.complete(p, INFER_TYPE))
 }

@@ -50,8 +50,9 @@ use mlkc_syntax::{
         FN_KW, FUN_KW, GT, GT_EQ, HASH, IDENT, IF_KW, IMPL_KW, IN_KW, INT_LITERAL, L_BRACK,
         L_CURLY, L_PAREN, LET_KW, LOCAL_KW, LT, LT_EQ, MATCH_KW, MINUS, MODULE_KW,
         MULTILINE_COMMENT, NEWLINE, OR2, PIPE, PIPE_BAR, PLUS, PRIVATE_KW, PROJECT_KW, PUB_KW,
-        R_BRACK, R_CURLY, R_PAREN, REQUIRED_KW, SELF_KW, SEMICOLON, SLASH, STAR, STRING_LITERAL,
-        THEN_KW, TOMBSTONE, TRUE_KW, TYPE_KW, UNDERSCORE, UNICODE_BOM, USE_KW, WHITESPACE, WITH_KW,
+        QUESTION, R_BRACK, R_CURLY, R_PAREN, REQUIRED_KW, SELF_KW, SEMICOLON, SLASH, STAR,
+        STRING_LITERAL, THEN_KW, TOMBSTONE, TRUE_KW, TYPE_KW, UNDERSCORE, UNICODE_BOM, USE_KW,
+        WHITESPACE, WITH_KW,
     },
     TextRange, TextSize,
 };
@@ -188,6 +189,11 @@ enum Tok {
     // same length (`_`), while a longer identifier (`_x`) is longer and wins.
     #[token("_", priority = 3)]
     Underscore,
+    // `?` is the inference placeholder of a type ([ADR-0034] §3.6).
+    //
+    // [ADR-0034]: ../../../docs/adr/0034-canonical-type-language.md
+    #[token("?")]
+    Question,
     #[token("+")]
     Plus,
     #[token("-")]
@@ -279,6 +285,7 @@ impl Tok {
             Self::FatArrow => FAT_ARROW,
             Self::Arrow => ARROW,
             Self::Underscore => UNDERSCORE,
+            Self::Question => QUESTION,
             Self::Plus => PLUS,
             Self::Minus => MINUS,
             Self::Star => STAR,

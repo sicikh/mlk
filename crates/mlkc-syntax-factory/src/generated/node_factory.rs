@@ -746,9 +746,9 @@ pub(crate) fn impl_type(impl_token: SyntaxToken, bound: Type) -> ImplType {
         Some(SyntaxElement::Node(bound.into_syntax())),
     ]))
 }
-pub(crate) fn infer_type(underscore_token: SyntaxToken) -> InferType {
+pub(crate) fn infer_type(question_mark_token: SyntaxToken) -> InferType {
     InferType::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::INFER_TYPE, [Some(
-        SyntaxElement::Token(underscore_token),
+        SyntaxElement::Token(question_mark_token),
     )]))
 }
 pub(crate) fn int_literal(value_token: SyntaxToken) -> IntLiteral {

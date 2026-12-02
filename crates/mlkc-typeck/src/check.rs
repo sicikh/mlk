@@ -4511,7 +4511,7 @@ mod tests {
     #[test]
     fn a_lambda_parameter_left_to_infer_is_inferred_from_the_body() {
         let (id, ..) = ids();
-        let source = format!("{BUILTINS}\nfun main(): Int = (fn(x: _) => x + 1)(2)\n");
+        let source = format!("{BUILTINS}\nfun main(): Int = (fn(x: ?) => x + 1)(2)\n");
         let (tree, bodies) = module(id, &source);
         let resolution = resolution(&tree, &[]);
         let deps = deps(id, &tree, builtins(&tree));

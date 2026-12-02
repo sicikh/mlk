@@ -1289,7 +1289,7 @@ impl SyntaxFactoryTrait for SyntaxFactory {
                 let mut slots: RawNodeSlots<1usize> = RawNodeSlots::default();
                 let mut current_element = elements.next();
                 if let Some(element) = &current_element
-                    && element.kind() == T!["_"]
+                    && element.kind() == T ! [?]
                 {
                     slots.mark_present();
                     current_element = elements.next();

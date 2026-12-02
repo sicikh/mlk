@@ -1,5 +1,5 @@
-fun inferred(value: _): _ =
+fun inferred(value: ?): ? =
     value
 
-fun applied(value: Map[_, Int]): Unit =
+fun applied(value: Map[?, Int]): Unit =
     value

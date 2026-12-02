@@ -2080,7 +2080,7 @@ mod tests {
 
     #[test]
     fn an_inferred_type_in_a_signature_is_reported() {
-        let tree = module("fun f(x: _): Int = x\n");
+        let tree = module("fun f(x: ?): Int = x\n");
         let (resolution, deps) = world(&tree);
         let (types, diagnostics) = resolve_module_types(&tree, &resolution, &deps);
         assert_eq!(diagnostics.len(), 1);

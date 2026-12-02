@@ -32,7 +32,7 @@ fun applied_to_a_qualified_path(value: std::core::Map[Int, String]): Unit =
 fun applied_and_read_inside(value: Map[Int]::Entry): Unit =
     value
 
-fun inferred(value: _): _ =
+fun inferred(value: ?): ? =
     value
 
 // A function type: one parameter, several, none, and an arrow whose result is a function.

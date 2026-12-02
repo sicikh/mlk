@@ -146,7 +146,7 @@ Project { kw<"project"> }
 
 TypeArgs { "[" (Type ("," Type)* ","?)? "]" }
 
-InferType { kw<"_"> }
+InferType { kw<"?"> }
 
 Expr { BinaryExpr | UnaryExpr | PostfixExpr }
 

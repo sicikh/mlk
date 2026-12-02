@@ -721,8 +721,13 @@ TypeLambda =
 // A type named by a path: `Int`, `Map[Int, String]`.
 PathType = Path
 
-// The type of a value the reader is meant to infer: `_`.
-InferType = '_'
+// The type of a value the reader is meant to infer: `?` ([ADR-0034] §3.6).
+//
+// `_` is the structural hole of an application, which is not written yet; a `_` where a type
+// belongs is a mistake.
+//
+// [adr-0034]: ../../../docs/adr/0034-canonical-type-language.md
+InferType = '?'
 
 // A function type: what the function takes, and what it gives back.
 //

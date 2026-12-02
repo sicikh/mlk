@@ -1760,10 +1760,10 @@ impl InferType {
     }
     pub fn as_fields(&self) -> InferTypeFields {
         InferTypeFields {
-            underscore_token: self.underscore_token(),
+            question_mark_token: self.question_mark_token(),
         }
     }
-    pub fn underscore_token(&self) -> SyntaxResult<SyntaxToken> {
+    pub fn question_mark_token(&self) -> SyntaxResult<SyntaxToken> {
         support::required_token(&self.syntax, 0usize)
     }
 }
@@ -1780,7 +1780,7 @@ impl Serialize for InferType {
 }
 #[derive(Serialize)]
 pub struct InferTypeFields {
-    pub underscore_token: SyntaxResult<SyntaxToken>,
+    pub question_mark_token: SyntaxResult<SyntaxToken>,
 }
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct IntLiteral {
@@ -6694,8 +6694,8 @@ impl std::fmt::Debug for InferType {
             DEPTH.set(current_depth + 1);
             f.debug_struct("InferType")
                 .field(
-                    "underscore_token",
-                    &support::DebugSyntaxResult(self.underscore_token()),
+                    "question_mark_token",
+                    &support::DebugSyntaxResult(self.question_mark_token()),
                 )
                 .finish()
         } else {

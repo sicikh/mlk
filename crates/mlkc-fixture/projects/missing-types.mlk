@@ -9,7 +9,7 @@ fun helper() = 1
 fun parameter(value): Int =
     value
 
-fun inferred(value: _): Int =
+fun inferred(value: ?): Int =
     value
 
 pub fun shown(value: Int) =

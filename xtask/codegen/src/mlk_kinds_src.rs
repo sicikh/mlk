@@ -25,6 +25,7 @@ pub const MLK_KINDS_SRC: KindsSrc = KindsSrc {
         ("=>", "FAT_ARROW"),
         ("->", "ARROW"),
         ("_", "UNDERSCORE"),
+        ("?", "QUESTION"),
         ("+", "PLUS"),
         ("-", "MINUS"),
         ("*", "STAR"),

@@ -2171,6 +2171,16 @@ mod tests {
     }
 
     #[test]
+    fn a_placeholder_may_not_stand_in_a_signature() {
+        let tree = module("data Box = Box(?)\n");
+        let (resolution, deps) = world(&tree);
+        let (_, diagnostics) = resolve_module_types(&tree, &resolution, &deps);
+
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert!(matches!(diagnostics[0].error(), TypeError::InferenceHere));
+    }
+
+    #[test]
     fn a_parameter_of_an_arrow_kind_is_applied() {
         let tree = module("data Box[f : Type -> Type] (value: f[Int])\n");
         let (resolution, deps) = world(&tree);

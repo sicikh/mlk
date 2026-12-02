@@ -70,6 +70,13 @@ pub(crate) struct PathResolver<'a> {
     reported_cycles: Vec<EntityLoc<AliasLoc>>,
     /// What expanding an alias found wrong, at the alias it is written in.
     alias_diagnostics: Vec<(EntityLoc<AliasLoc>, TypeError)>,
+    /// Whether a `?` may stand in the type being resolved ([ADR-0034] §3.6).
+    ///
+    /// Only a type a body writes leaves a slot to inference: a signature is interface content,
+    /// and an interface is a function of the text, never of a body.
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    infer_allowed: bool,
 }
 
 impl<'a> PathResolver<'a> {
@@ -90,6 +97,7 @@ impl<'a> PathResolver<'a> {
             visiting: Vec::new(),
             reported_cycles: Vec::new(),
             alias_diagnostics: Vec::new(),
+            infer_allowed: false,
         }
     }
 
@@ -101,6 +109,20 @@ impl<'a> PathResolver<'a> {
     /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
     pub(crate) fn type_of(&mut self, ty: &TypeRef) -> ResolvedType {
         self.type_of_in(ty, &[])
+    }
+
+    /// The type a written type denotes, where a body writes it ([ADR-0034] §3.6).
+    ///
+    /// A body may leave a type to inference, and a signature may not: the `?` of a body is
+    /// the only hole the check solves for.
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    pub(crate) fn type_of_body(&mut self, ty: &TypeRef) -> ResolvedType {
+        self.infer_allowed = true;
+        let resolved = self.type_of(ty);
+        self.infer_allowed = false;
+
+        resolved
     }
 
     /// The type a written type denotes, with the kinds of the parameters it may name.
@@ -161,9 +183,18 @@ impl<'a> PathResolver<'a> {
     fn syntax_of(&mut self, ty: &TypeRef) -> ResolvedType {
         match ty {
             // A mistake is the parser's and the lowering's to report; the type of it is the
-            // error type, which absorbs whatever it meets. `_` is a type to infer, and a
-            // signature has nowhere to infer it from yet.
-            TypeRef::Missing | TypeRef::Infer => (Ty::Error, Vec::new()),
+            // error type, which absorbs whatever it meets. `?` is a type to infer, and only a
+            // body may write one ([ADR-0034] §3.6).
+            //
+            // [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+            TypeRef::Missing => (Ty::Error, Vec::new()),
+            TypeRef::Infer => {
+                if self.infer_allowed {
+                    (Ty::Error, Vec::new())
+                } else {
+                    (Ty::Error, vec![TypeError::InferenceHere])
+                }
+            },
             // An `impl` stands at the top of a parameter's type, where the lowering has already
             // read it; one that reaches here is in a place the language does not have yet.
             TypeRef::Impl { .. } => (Ty::Error, vec![TypeError::ImplTypeHere]),

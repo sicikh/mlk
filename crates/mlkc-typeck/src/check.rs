@@ -2085,7 +2085,7 @@ impl Checker<'_> {
         let mut fixed = Vec::with_capacity(type_args.len());
 
         for arg in type_args {
-            let (ty, errors) = self.resolver.type_of(arg);
+            let (ty, errors) = self.resolver.type_of_body(arg);
 
             for error in errors {
                 self.report(error, expr);
@@ -3480,7 +3480,7 @@ impl Checker<'_> {
         let place = TypePlace::Pat(param.pat);
 
         match &param.ty {
-            // `_` written for a parameter of a lambda is a type to infer, as a parameter that
+            // `?` written for a parameter of a lambda is a type to infer, as a parameter that
             // writes no type is: the body is where it is inferred from.
             Some(TypeRef::Infer) | None => self.engine.fresh_var(),
             Some(ty) => {
@@ -3497,7 +3497,7 @@ impl Checker<'_> {
                     return InferTy::Error;
                 }
 
-                let (resolved, errors) = self.resolver.type_of(ty);
+                let (resolved, errors) = self.resolver.type_of_body(ty);
 
                 for error in errors {
                     self.report_at(error, place.clone());

@@ -519,6 +519,14 @@ pub enum TypeError {
         /// The name the declaration reuses.
         name: Name,
     },
+    /// A `?` stands where no body writes the type ([ADR-0034] §3.6).
+    ///
+    /// A signature, a data field, a class or impl head, and an alias body are interface
+    /// content, and an interface is a function of the text: only a type a body writes may
+    /// leave a slot to inference.
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    InferenceHere,
     /// The entry of an alias leaves a parameter of its target free ([ADR-0036]).
     ///
     /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
@@ -746,6 +754,9 @@ impl TypeError {
                     "`{name:?}` is declared in a `local`, and a name of an enclosing scope or of \
                      the same block is already visible here"
                 )
+            },
+            Self::InferenceHere => {
+                "`?` leaves a type to inference, and only a body may write one".to_owned()
             },
             Self::ImplMemberNotInClass {
                 implementation,
@@ -1164,6 +1175,7 @@ impl TypeError {
             },
             Self::LocalImplMissingMember { .. } => "the class requires this member".to_owned(),
             Self::LocalNameShadowed { .. } => "the name is already visible here".to_owned(),
+            Self::InferenceHere => "a type belongs here".to_owned(),
         }
     }
 
@@ -1369,7 +1381,8 @@ impl TypeError {
             | Self::LocalImplMemberTypeMismatch { .. }
             | Self::LocalImplMissingMember { .. }
             | Self::LocalMemberMissingType { .. }
-            | Self::LocalNameShadowed { .. } => Vec::new(),
+            | Self::LocalNameShadowed { .. }
+            | Self::InferenceHere => Vec::new(),
             Self::UnsatisfiedRequired { .. } => {
                 vec![
                     "a `required` formula is lexical: `(eq | neq)` demands at least one of \
@@ -1478,6 +1491,7 @@ impl DiagKind for TypeError {
             Self::LocalImplMemberTypeMismatch { .. } => "69",
             Self::LocalImplMissingMember { .. } => "70",
             Self::LocalNameShadowed { .. } => "71",
+            Self::InferenceHere => "72",
         }
     }
 }

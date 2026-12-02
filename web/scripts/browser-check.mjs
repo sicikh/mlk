@@ -119,7 +119,7 @@ fun fib-aux(n : Int, a : Int, b : Int) : Int =
 
 #[entry]
 pub fun main() : Unit =
-    print-int(fib(5))
+    fib(5)->print-int()
 `;
 
 /**

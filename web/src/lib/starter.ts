@@ -51,9 +51,11 @@ data Box[a] = Box(value: a)
     deriving box-eq : Eq,
              box-show : Show
 
+// \`value->f(args)\` — это \`f(value, args)\`: получатель становится первым
+// аргументом, а цепочка вызовов читается слева направо.
 // Функция может связать нужный ей класс: словарь передаётся там, где происходит вызов.
 fun show-box[a]{show-a : Show[a]}(box: Box[a]): String =
-    string-append("Box(", string-append(Show::show{show-a}(box.value), ")"))
+    "Box("->string-append(box.value->Show::show{show-a}()->string-append(")"))
 
 // Свой класс: \`size\` обязателен, у \`is-empty\` есть значение по умолчанию.
 class Size[a] =
@@ -71,7 +73,7 @@ end
 
 // Функция с аргументом \`impl\` скрывает тип за классом.
 fun describe-size(x: impl Size): String =
-    if Size::is-empty{x}(x) then "empty" else "not empty"
+    if x->Size::is-empty{x}() then "empty" else "not empty"
 
 // Псевдоним типа даёт типу имя, не создавая новый.
 type Count = Int
@@ -116,19 +118,19 @@ fun local-show(): String =
     local impl show-local : Show[Color] =
         fun show(x: Color): String = "a color"
     end in
-    Show::show{show-local}(Color::Red)
+    Color::Red->Show::show{show-local}()
 
 // Любая запускаемая программа начинается с функции \`#[entry]\`.
 #[entry]
 pub fun main(): Unit =
-    let five = print-int(fib(5)) in
-    let red = print-bool(color-name(Color::Red) == "red") in
-    let boxed = print-bool(show-box(Box(42)) == "Box(42)") in
-    let sized = print-bool(describe-size(Bag(0)) == "empty") in
-    let summed = print-int(total(List::Cons(1, List::Cons(2, List::Cons(3, List::Nil))))) in
-    let summed-again = print-int(first-plus-one(List::Cons(41, List::Nil))) in
-    let piped = print-int(pipeline(-21)) in
-    let squared = print-int(square-plus-one(9)) in
-    let added = print-int(add-one(41)) in
-    print-bool(local-show() == "a color")
+    let five = fib(5)->print-int() in
+    let red = (Color::Red->color-name() == "red")->print-bool() in
+    let boxed = (Box(42)->show-box() == "Box(42)")->print-bool() in
+    let sized = (Bag(0)->describe-size() == "empty")->print-bool() in
+    let summed = List::Cons(1, List::Cons(2, List::Cons(3, List::Nil)))->total()->print-int() in
+    let summed-again = List::Cons(41, List::Nil)->first-plus-one()->print-int() in
+    let piped = pipeline(-21)->print-int() in
+    let squared = 9->square-plus-one()->print-int() in
+    let added = 41->add-one()->print-int() in
+    (local-show() == "a color")->print-bool()
 `;

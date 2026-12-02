@@ -2597,7 +2597,7 @@ data Box[a] = Box(value: a)
 
 // A function may bind a class it needs: the dictionary is passed where the call is.
 fun show-box[a]{show-a : Show[a]}(box: Box[a]): String =
-    string-append("Box(", string-append(Show::show{show-a}(box.value), ")"))
+    "Box("->string-append(box.value->Show::show{show-a}()->string-append(")"))
 
 // A class of its own: `size` is required, `is-empty` has a default.
 class Size[a] =
@@ -2615,7 +2615,7 @@ end
 
 // A function with an `impl` argument hides the type behind the class.
 fun describe-size(x: impl Size): String =
-    if Size::is-empty{x}(x) then "empty" else "not empty"
+    if x->Size::is-empty{x}() then "empty" else "not empty"
 
 // A type alias names a type without adding one.
 type Count = Int
@@ -2660,21 +2660,21 @@ fun local-show(): String =
     local impl show-local : Show[Color] =
         fun show(x: Color): String = "a color"
     end in
-    Show::show{show-local}(Color::Red)
+    Color::Red->Show::show{show-local}()
 
 // Every program that runs starts at the `#[entry]` function.
 #[entry]
 pub fun main(): Unit =
-    let five = print-int(fib(5)) in
-    let red = print-bool(color-name(Color::Red) == "red") in
-    let boxed = print-bool(show-box(Box(42)) == "Box(42)") in
-    let sized = print-bool(describe-size(Bag(0)) == "empty") in
-    let summed = print-int(total(List::Cons(1, List::Cons(2, List::Cons(3, List::Nil))))) in
-    let summed-again = print-int(first-plus-one(List::Cons(41, List::Nil))) in
-    let piped = print-int(pipeline(-21)) in
-    let squared = print-int(square-plus-one(9)) in
-    let added = print-int(add-one(41)) in
-    print-bool(local-show() == "a color")
+    let five = fib(5)->print-int() in
+    let red = (Color::Red->color-name() == "red")->print-bool() in
+    let boxed = (Box(42)->show-box() == "Box(42)")->print-bool() in
+    let sized = (Bag(0)->describe-size() == "empty")->print-bool() in
+    let summed = List::Cons(1, List::Cons(2, List::Cons(3, List::Nil)))->total()->print-int() in
+    let summed-again = List::Cons(41, List::Nil)->first-plus-one()->print-int() in
+    let piped = pipeline(-21)->print-int() in
+    let squared = 9->square-plus-one()->print-int() in
+    let added = 41->add-one()->print-int() in
+    (local-show() == "a color")->print-bool()
 "#;
 
     #[test]

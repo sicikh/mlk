@@ -239,3 +239,59 @@ Not lowered: the front end reported a mistake.
 `fun ambiguous-entry`
 
 Not lowered: the front end reported a mistake.
+
+`member impl index-counter2::get`
+
+CFG form:
+
+```
+fun get (entry b0)
+  params: v0: dict Index2[Counter2, Int], v1: '0, v2: '1
+  b0:
+    l0 = use v0
+    l1(collection) = use v1
+    l2(key) = use v2
+    l3 = const true
+    return l3
+```
+
+SSA form:
+
+```
+fun get (entry b0)
+  params: v0: dict Index2[Counter2, Int], v1: '0, v2: '1
+  b0:
+    v3 = const true
+    return v3
+```
+
+`fun need-int`
+
+CFG form:
+
+```
+fun need-int (entry b0)
+  params: v0: dict Index2[Counter2, Int], v1: Counter2
+  b0:
+    l0 = use v0
+    l1(counter) = use v1
+    l3 = use l1
+    l4 = const 0
+    l2 = call Index2#0.l0(l0, l3, l4)
+    return l2
+```
+
+SSA form:
+
+```
+fun need-int (entry b0)
+  params: v0: dict Index2[Counter2, Int], v1: Counter2
+  b0:
+    v2 = const 0
+    v3 = call Index2#0.v0(v0, v1, v2)
+    return v3
+```
+
+`fun calls-wrong`
+
+Not lowered: the front end reported a mistake.

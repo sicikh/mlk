@@ -95,3 +95,15 @@ Not lowered: the module of the body is not whole.
 `fun ambiguous-entry`
 
 Not lowered: the module of the body is not whole.
+
+`member impl index-counter2::get`
+
+Not lowered: the module of the body is not whole.
+
+`fun need-int`
+
+Not lowered: the module of the body is not whole.
+
+`fun calls-wrong`
+
+Not lowered: the module of the body is not whole.

@@ -96,3 +96,25 @@ fun mismatched-entry(): String = show{show-int-box}(Other)
 
 fun ambiguous-entry(): String =
     show{show-box{show-int-box, show-int-box-again}}(Boxed(IntBox))
+
+// A caller must supply an impl whose equation is the one the callee's context ascribes
+// ([ADR-0036]).
+//
+// [adr-0036]: ../../../../docs/adr/0036-classes-impls-associated-types.md
+class Index2[Collection, Key] =
+    type Output
+    fun get(collection: Collection, key: Key): Index2::Output[Collection, Key]
+end
+
+data Counter2 = Counter2
+
+impl index-counter2 : Index2[Counter2, Int] =
+    type Output = Bool
+    fun get(collection: Counter2, key: Int): Bool = true
+end
+
+fun need-int{x : Index2[Counter2, Int], Index2::Output[Counter2, Int] = Int}(
+    counter: Counter2
+): Int = x::get(counter, 0)
+
+fun calls-wrong(counter: Counter2): Int = need-int{index-counter2}(counter)

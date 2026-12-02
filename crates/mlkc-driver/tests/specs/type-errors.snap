@@ -26,3 +26,5 @@ typechecker[39]: the entry `show-other` supplies no dictionary the call asks for
 typechecker[39]: the entry `show-other` supplies no dictionary the call asks for  @1835..1873 (this entry is never used)
 typechecker[41]: the entry `show-int-box` does not supply a dictionary of `Show[Other]`  @1908..1933 (this entry does not supply the goal)
 typechecker[42]: 2 entries of one list supply `Show[IntBox]`: show-int-box, show-int-box-again  @1971..2034 (more than one entry supplies this goal)
+typechecker[49]: the impl of `Index2[Counter2, Int]` gives the associated type `Bool`, and the context ascribes `Int`  @2679..2712 (expected `Int`, found `Bool`)
+  note: a caller must supply an impl whose equation is the one the context ascribes

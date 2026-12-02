@@ -27,18 +27,28 @@ MODULE TYPES
   fun unused-entry: () -> String
   fun mismatched-entry: () -> String
   fun ambiguous-entry: () -> String
+  fun need-int: (Counter2) -> Int
+  fun calls-wrong: (Counter2) -> Int
   data NoEq = NoEq
   data IntBox = IntBox
   data Other = Other
   data Box = Boxed(value: '0)
+  data Counter2 = Counter2
   class Show
     parameter: Type
     member show: ('0) -> String
+  class Index2
+    parameter: Type
+    parameter: Type
+    assoc Output
+    member get: ('0, '1) -> Index2::Output['0, '1]
   impl show-int-box: Show[IntBox]
   impl show-int-box-again: Show[IntBox]
   impl show-other: Show[Other]
   impl show-box: Show[Box['0]]
     context: Show['0]
+  impl index-counter2: Index2[Counter2, Int]
+    equation Output = Bool
 ```
 
 ### Checked Bodies
@@ -262,4 +272,34 @@ CHECKED BODY
   expr #2: IntBox
   expr #3: Box[IntBox]
   expr #4: String
+```
+
+`member impl index-counter2::get`
+
+```
+CHECKED BODY
+  expr #0: Bool
+  pat #0: Counter2
+  pat #1: Int
+```
+
+`fun need-int`
+
+```
+CHECKED BODY
+  expr #0: (Counter2, Int) -> Int
+  expr #1: Counter2
+  expr #2: Int
+  expr #3: Int
+  pat #0: Counter2
+```
+
+`fun calls-wrong`
+
+```
+CHECKED BODY
+  expr #0: (Counter2) -> Int
+  expr #1: Counter2
+  expr #2: Int
+  pat #0: Counter2
 ```

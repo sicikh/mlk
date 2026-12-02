@@ -1267,6 +1267,8 @@ impl Checker<'_> {
             }
         }
 
+        self.check_ascribed_equations(expr, &instantiation, &constraints, &evidence);
+
         if !evidence.is_empty() {
             self.evidence.insert(callee, evidence);
         }
@@ -1307,6 +1309,89 @@ impl Checker<'_> {
                 }
             }
         }
+    }
+
+    /// Checks the associated-type equations a callee's context ascribes against the impls the
+    /// call supplies ([ADR-0036]).
+    ///
+    /// A caller must supply an impl whose equation is the one the context ascribes; the equation
+    /// never selects the impl, so the check runs after the evidence is built.
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    fn check_ascribed_equations(
+        &mut self,
+        expr: ExprId,
+        instantiation: &Instantiation,
+        constraints: &[ClassApplication],
+        evidence: &[Evidence],
+    ) {
+        let Some(equations) = self
+            .deps
+            .types(instantiation.entity.module)
+            .and_then(|types| types.constraint_equations(&instantiation.entity))
+            .map(<[_]>::to_vec)
+        else {
+            return;
+        };
+
+        for (index, found) in evidence.iter().enumerate() {
+            let Some(constraint) = constraints.get(index) else {
+                continue;
+            };
+            let Evidence::Impl {
+                implementation,
+                goal,
+                ..
+            } = found
+            else {
+                continue;
+            };
+            let Some(shape) = self
+                .deps
+                .types(implementation.module)
+                .and_then(|types| types.implementation(implementation))
+            else {
+                continue;
+            };
+
+            for equation in equations
+                .iter()
+                .filter(|equation| equation.subject() == constraint && equation.own().is_empty())
+            {
+                let Some(found) = shape.equation_at(equation.assoc(), goal.args()) else {
+                    continue;
+                };
+                let found = normalize_type(self.deps, &[], found);
+                let expected = self.expected_equation(equation, instantiation);
+
+                if expected != found {
+                    self.report(
+                        TypeError::AscribedEquationMismatch {
+                            goal: goal.clone(),
+                            expected,
+                            found,
+                        },
+                        expr,
+                    );
+                }
+            }
+        }
+    }
+
+    /// The right side of an ascribed equation at the types the call fixed.
+    fn expected_equation(
+        &self,
+        equation: &ConstraintEquation,
+        instantiation: &Instantiation,
+    ) -> Ty {
+        let ty = self.engine.substitute_params(
+            &InferTy::of(equation.ty()),
+            &instantiation.params,
+            &instantiation.fresh,
+        );
+        let ty = self.engine.zonk(&ty);
+
+        normalize_type(self.deps, &[], ty)
     }
 
     /// A constraint of the callee, over the types the call fixed so far ([ADR-0037]).

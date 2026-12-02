@@ -122,6 +122,36 @@ ITEM TREE
   fun ambiguous-entry  @2.27
     visibility: private
     ret: String -> use String
+  class Index2  @2.28
+    visibility: private
+    parameter Collection: Type
+    parameter Key: Type
+    member Output:
+    associated type
+    member get:
+    param: Collection -> typevar class Index2[0]
+    param: Key -> typevar class Index2[1]
+    ret: Index2::Output[Collection -> typevar class Index2[0], Key -> typevar class Index2[1]] -> class Index2
+  data Counter2  @2.29
+    visibility: private
+    constructor: Counter2 (primary, private)
+  impl index-counter2  @2.30
+    visibility: private
+    head: Index2[Counter2 -> data Counter2, Int -> use Int] -> class Index2
+    member Output:
+    equation: Bool -> use Bool
+    member get:
+    param: Counter2 -> data Counter2
+    param: Int -> use Int
+    ret: Bool -> use Bool
+  fun need-int  @2.31
+    visibility: private
+    param: Counter2 -> data Counter2
+    ret: Int -> use Int
+  fun calls-wrong  @2.32
+    visibility: private
+    param: Counter2 -> data Counter2
+    ret: Int -> use Int
   use Int  prelude
     path: std::prelude::Int
     visibility: private
@@ -527,4 +557,59 @@ paths
   path#0  show -> fun show
   path#1  Boxed -> unresolved
   path#2  IntBox -> unresolved
+```
+
+`member impl index-counter2::get`
+
+```
+BODY member impl index-counter2::get in module #3
+
+root expr#0
+params
+  pat#0
+  pat#1
+exprs
+  expr#0  literal true
+pats
+  pat#0  bind collection
+  pat#1  bind key
+```
+
+`fun need-int`
+
+```
+BODY fun need-int in module #3
+
+root expr#3
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  literal 0
+  expr#3  call expr#0 (expr#1, expr#2)
+pats
+  pat#0  bind counter
+paths
+  path#0  x::get -> unresolved
+  path#1  counter -> binding pat#0
+```
+
+`fun calls-wrong`
+
+```
+BODY fun calls-wrong in module #3
+
+root expr#2
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  call expr#0{index-counter2} (expr#1)
+pats
+  pat#0  bind counter
+paths
+  path#0  need-int -> fun need-int
+  path#1  counter -> binding pat#0
 ```

@@ -355,6 +355,18 @@ pub enum TypeError {
         /// The class application the ascription is about.
         goal: ClassApplication,
     },
+    /// The impl a call supplies gives an associated type another equation than the one the
+    /// callee's context ascribes ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    AscribedEquationMismatch {
+        /// The goal the impl was chosen for.
+        goal: ClassApplication,
+        /// The type the context ascribes.
+        expected: Ty,
+        /// The type the impl's equation gives.
+        found: Ty,
+    },
 }
 
 impl TypeError {
@@ -619,6 +631,16 @@ impl TypeError {
             Self::AscribedGoalNotBound { goal } => {
                 format!("no binder of this block holds `{goal}`, and an equation is about a binder")
             },
+            Self::AscribedEquationMismatch {
+                goal,
+                expected,
+                found,
+            } => {
+                format!(
+                    "the impl of `{goal}` gives the associated type `{found}`, and the context \
+                     ascribes `{expected}`"
+                )
+            },
         }
     }
 
@@ -734,6 +756,11 @@ impl TypeError {
             },
             Self::AscriptionNotAProjection => "a projection belongs here".to_owned(),
             Self::AscribedGoalNotBound { .. } => "no binder holds this goal".to_owned(),
+            Self::AscribedEquationMismatch {
+                expected, found, ..
+            } => {
+                format!("expected `{expected}`, found `{found}`")
+            },
         }
     }
 
@@ -795,6 +822,13 @@ impl TypeError {
                 vec![
                     "the subject of an equation is the class application of a binder written in \
                      the same block"
+                        .to_owned(),
+                ]
+            },
+            Self::AscribedEquationMismatch { .. } => {
+                vec![
+                    "a caller must supply an impl whose equation is the one the context \
+                     ascribes"
                         .to_owned(),
                 ]
             },
@@ -873,6 +907,7 @@ impl DiagKind for TypeError {
             Self::ExplicitImplWithAssociatedTypes { .. } => "46",
             Self::AscriptionNotAProjection => "47",
             Self::AscribedGoalNotBound { .. } => "48",
+            Self::AscribedEquationMismatch { .. } => "49",
         }
     }
 }

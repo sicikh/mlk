@@ -165,6 +165,37 @@ impl ImplType {
             .find(|equation| equation.assoc() == assoc)
     }
 
+    /// The type the equation for `assoc` gives at `goal` ([ADR-0036]).
+    ///
+    /// `goal` is the class application the impl was chosen for, and the impl's parameters are
+    /// read as what the head bound them to. An equation with own binders is not instantiated
+    /// here: a caller that ascribes such an equation is compared by the pass that reads it.
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    pub fn equation_at(&self, assoc: &EntityLoc<AssocLoc>, goal: &[Ty]) -> Option<Ty> {
+        let head = self.head()?;
+        let equation = self.equation(assoc)?;
+
+        if !equation.parameters().is_empty() {
+            return None;
+        }
+
+        let bindings =
+            crate::canonical::match_impl_arguments(head.args(), goal, &self.implementation)?;
+        let parameters = self.parameters();
+        let args: Vec<Ty> = parameters
+            .iter()
+            .map(|parameter| {
+                bindings
+                    .iter()
+                    .find(|(var, _)| &Ty::Param(var.clone()) == parameter)
+                    .map_or_else(|| parameter.clone(), |(_, bound)| bound.clone())
+            })
+            .collect();
+
+        Some(equation.ty().substitute(parameters, &args))
+    }
+
     /// Whether the impl is visible outside its module.
     pub fn is_public(&self) -> bool {
         self.public

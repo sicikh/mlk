@@ -68,6 +68,14 @@ runs! {
     //
     // [adr-0034]: ../../docs/adr/0034-canonical-type-language.md
     generics: "generics",
+
+    // A class and its impl as dictionaries: a constrained function calls a member through its
+    // binder, and a default method reads the required member through the dictionary the impl
+    // built, so an override is what the call sees ([ADR-0037], [ADR-0040]).
+    //
+    // [adr-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    // [adr-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    classes: "classes",
 }
 
 /// Runs the run `name`, and checks it against its snapshot.

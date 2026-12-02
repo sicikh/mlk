@@ -31,7 +31,7 @@ use crate::{
 
 /// Lowers the body of `decl`, a function of the module `tree` describes, or nothing if the
 /// declaration declares no body.
-pub(crate) fn lower(tree: &ItemTree, decl: &FunDecl, members: &[Name]) -> Option<LoweredBody> {
+pub(crate) fn lower(tree: &ItemTree, decl: &FunDecl, scoped: &[Name]) -> Option<LoweredBody> {
     // A function that declares no body of its own has none: what it is is its signature, and a
     // caller that gets nothing does not have to tell the absence of a body from a missing
     // expression inside one.
@@ -39,7 +39,7 @@ pub(crate) fn lower(tree: &ItemTree, decl: &FunDecl, members: &[Name]) -> Option
 
     let mut lowering = BodyLowering {
         tree,
-        members,
+        scoped,
         builder: BodyBuilder::new(),
         names: Vec::new(),
         outer: None,
@@ -82,11 +82,14 @@ pub(crate) fn lower(tree: &ItemTree, decl: &FunDecl, members: &[Name]) -> Option
 
     path::written_names(body.syntax(), &bound, &mut names);
 
-    // A member of the class or the impl the body belongs to is a name of the body, not of the
-    // module: the body names its siblings directly ([ADR-0036]).
+    // A member of the class or the impl the body belongs to, and a constraint binder of the
+    // declaration, are names of the body and not of the module: the body names its siblings
+    // directly, and a binder names a dictionary it reads members through ([ADR-0036],
+    // [ADR-0037]).
     //
     // [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
-    names.retain(|written| !members.contains(&written.name));
+    // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    names.retain(|written| !scoped.contains(&written.name));
 
     diagnostics.extend(path::unresolved(&names, tree, tree.module().0));
 
@@ -106,9 +109,9 @@ pub(crate) fn lower(tree: &ItemTree, decl: &FunDecl, members: &[Name]) -> Option
 struct BodyLowering<'a> {
     /// The surface of the module the body is in, which a path of the body is anchored against.
     tree: &'a ItemTree,
-    /// The members of the class or the impl the body belongs to, which a member body names
-    /// directly.
-    members: &'a [Name],
+    /// The names the body knows that are not names of the module: the members of the class or
+    /// the impl the body belongs to, and the constraint binders of the declaration.
+    scoped: &'a [Name],
     builder: BodyBuilder,
     /// The names the body declares, the innermost last, with what each of them denotes: a
     /// binding the body made, or a function declared inside it.
@@ -289,7 +292,7 @@ impl BodyLowering<'_> {
     /// [adr-0004]: ../../docs/adr/0004-module-system.md
     fn report_unresolved(&mut self, path: &PathSyntax, name: &Name) {
         if self.declares(name)
-            || self.members.contains(name)
+            || self.scoped.contains(name)
             || self.tree.has_constructor(name)
             || path::names_a_name(self.tree, name)
         {

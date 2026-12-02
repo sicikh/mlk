@@ -66,6 +66,7 @@ pub fn check_body(
         instantiations: FxHashMap::default(),
         evidence: FxIndexMap::default(),
         class_members: class_members(deps, &info_owner),
+        binder_names: binder_names(tree, &info_owner),
         diagnostics: Vec::new(),
     };
     checker.run();
@@ -145,6 +146,11 @@ struct Checker<'a> {
     evidence: FxIndexMap<ExprId, Vec<Evidence>>,
     /// The methods the enclosing class or impl declares, which a member body names directly.
     class_members: FxHashMap<Name, (mlkc_hir_def::MemberLoc, Ty)>,
+    /// The names of the constraint binders of the enclosing declaration, in declaration order,
+    /// which a qualified call reads a member through ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    binder_names: Vec<Name>,
     /// What the check found, in the order of the body.
     diagnostics: Vec<TypeDiag>,
 }
@@ -754,6 +760,30 @@ impl Checker<'_> {
             | PathAnchor::Item(_)
             | PathAnchor::Use(_)
             | PathAnchor::Project(_) => {
+                // A member of a class a constraint binder holds: `show-a::show` names the
+                // method of the class the binder is a dictionary of ([ADR-0037]).
+                //
+                // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+                if matches!(path.anchor, PathAnchor::Unresolved)
+                    && path.root_args.is_empty()
+                    && path.segments.len() == 1
+                    && path.segments[0].args.is_empty()
+                    && let Some(name) = path.root.name()
+                    && let Some(binder) = self.binder_names.iter().position(|binder| binder == name)
+                    && let Some((member, ty)) = self.binder_member(binder, &path.segments[0].name)
+                {
+                    if position == Position::Value {
+                        self.report(TypeError::NotAValue { name: name.clone() }, expr);
+
+                        return InferTy::Error;
+                    }
+
+                    self.value_members
+                        .insert(expr, ValueMember::Binder { binder, member });
+
+                    return InferTy::of(&ty);
+                }
+
                 // A member of the enclosing class is named directly in a body of the class:
                 // the dictionary of the class is the implicit one, and the method is a field
                 // of it ([ADR-0036]).
@@ -830,12 +860,18 @@ impl Checker<'_> {
                             self.selector_value(&loc)
                         }
                     },
-                    // A member of the enclosing class is recorded where the name is read; the
-                    // resolver never answers with one.
+                    // A member of the enclosing class and a member of a binder's class are
+                    // recorded where the name is read; the resolver never answers with one.
                     Some(ValueMember::Member(member)) => {
                         self.class_members
                             .get(&member.name)
                             .map_or(InferTy::Error, |(_, ty)| InferTy::of(ty))
+                    },
+                    Some(ValueMember::Binder { member, .. }) => {
+                        self.binder_member_names()
+                            .get(&member.name)
+                            .cloned()
+                            .map_or(InferTy::Error, |ty| InferTy::of(&ty))
                     },
                     None => InferTy::Error,
                 }
@@ -1002,6 +1038,57 @@ impl Checker<'_> {
                 },
             }
         }
+    }
+
+    /// The types of the methods of the classes the body's binders are for, by name.
+    ///
+    /// It is what a path the resolver answers for a member reads, which the check records
+    /// before the resolver is asked ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn binder_member_names(&self) -> FxHashMap<Name, Ty> {
+        let mut members = FxHashMap::default();
+
+        for application in self.assumptions() {
+            let Some(types) = self.deps.types(application.class().module) else {
+                continue;
+            };
+            let Some(class) = types.class(application.class()) else {
+                continue;
+            };
+
+            for method in class.methods() {
+                members
+                    .entry(method.member().name.clone())
+                    .or_insert_with(|| {
+                        method
+                            .ty()
+                            .substitute(class.parameters(), application.args())
+                    });
+            }
+        }
+
+        members
+    }
+
+    /// The method `name` of the class binder `binder` holds, with the type the binder's
+    /// application gives it ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn binder_member(&self, binder: usize, name: &Name) -> Option<(mlkc_hir_def::MemberLoc, Ty)> {
+        let applications = self.assumptions();
+        let application = applications.get(binder)?;
+        let types = self.deps.types(application.class().module)?;
+        let class = types.class(application.class())?;
+        let method = class
+            .methods()
+            .iter()
+            .find(|method| &method.member().name == name)?;
+        let ty = method
+            .ty()
+            .substitute(class.parameters(), application.args());
+
+        Some((method.member().clone(), ty))
     }
 
     /// The constraints the enclosing function or impl binds, which discharge a goal by name.
@@ -1873,6 +1960,88 @@ fn class_members(
     }
 
     members
+}
+
+/// The names of the constraint binders the declaration of `owner` writes, in order.
+///
+/// A binder names a dictionary, and its name is what a qualified call reads a member through
+/// ([ADR-0037]). The applications are in the surface; the names are lexical, and the item tree
+/// of the module keeps them.
+///
+/// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+fn binder_names(tree: &ItemTree, owner: &BodyEntityLoc) -> Vec<Name> {
+    let constraints = match &owner.item {
+        BodyLoc::Function(loc) => {
+            match tree.entity_data(ItemLoc::Function(loc.clone())) {
+                Some(mlkc_hir_def::EntityData::Function(data)) => Some(&data.constraints),
+                _ => None,
+            }
+        },
+        BodyLoc::Const(_) => None,
+        BodyLoc::Member(member) => member_constraints(tree, member),
+    };
+
+    constraints.map_or_else(Vec::new, |constraints| {
+        constraints
+            .binders
+            .iter()
+            .map(|binder| binder.name.clone())
+            .collect()
+    })
+}
+
+/// The constraints the member `member` declares, if the item tree holds them.
+fn member_constraints<'a>(
+    tree: &'a ItemTree,
+    member: &mlkc_hir_def::MemberLoc,
+) -> Option<&'a mlkc_hir_def::item_data::ConstraintListData> {
+    match &member.owner {
+        mlkc_hir_def::MemberOwner::Class(class) => {
+            let Some(mlkc_hir_def::EntityData::Class(data)) =
+                tree.entity_data(ItemLoc::Class(class.item.clone()))
+            else {
+                return None;
+            };
+
+            data.members
+                .iter()
+                .find(|candidate| {
+                    candidate.name == member.name && candidate.disambiguator == member.disambiguator
+                })
+                .and_then(|candidate| {
+                    match &candidate.data {
+                        mlkc_hir_def::item_data::ClassMember::Function(function) => {
+                            Some(&function.constraints)
+                        },
+                        mlkc_hir_def::item_data::ClassMember::Assoc(_) => None,
+                    }
+                })
+        },
+        mlkc_hir_def::MemberOwner::Impl(implementation) => {
+            let Some(mlkc_hir_def::EntityData::Impl(data)) =
+                tree.entity_data(ItemLoc::Impl(implementation.item.clone()))
+            else {
+                return None;
+            };
+            let mlkc_hir_def::item_data::ImplBodyData::Members(members) = &data.body else {
+                return None;
+            };
+
+            members
+                .iter()
+                .find(|candidate| {
+                    candidate.name == member.name && candidate.disambiguator == member.disambiguator
+                })
+                .and_then(|candidate| {
+                    match &candidate.data {
+                        mlkc_hir_def::item_data::ImplMember::Function(function) => {
+                            Some(&function.constraints)
+                        },
+                        mlkc_hir_def::item_data::ImplMember::Assoc(_) => None,
+                    }
+                })
+        },
+    }
 }
 
 /// One function declared inside a body, as the check of a `local` read it: the patterns of its

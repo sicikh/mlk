@@ -542,6 +542,16 @@ pub enum ValueMember {
     Selector(SelectorLoc),
     /// A method of the enclosing class or impl, which a member body names directly.
     Member(MemberLoc),
+    /// A member of a class a constraint binder holds ([ADR-0037]): the `show` of
+    /// `show-a::show(x)`, where `show-a` is a binder of the enclosing declaration.
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    Binder {
+        /// The binder, by its place in the declaration's constraints.
+        binder: usize,
+        /// The method of the class the binder is for.
+        member: MemberLoc,
+    },
 }
 
 /// What a path written where a pattern belongs denotes.

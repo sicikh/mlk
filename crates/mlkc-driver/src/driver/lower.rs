@@ -79,8 +79,8 @@ impl Lowered {
             .bodies
             .iter()
             .filter_map(|decl| {
-                let members = member_names(&lowered.item_tree, &decl.owner);
-                let body = lower_body(&lowered.item_tree, &decl.decl, &members)?;
+                let scoped = scoped_names(&lowered.item_tree, &decl.owner);
+                let body = lower_body(&lowered.item_tree, &decl.decl, &scoped)?;
 
                 Some(ModuleBody {
                     owner: decl.owner.clone(),
@@ -163,6 +163,82 @@ impl ModuleBody {
     /// The body: its expressions, its patterns, its paths, and where they are written.
     pub fn body(&self) -> &LoweredBody {
         &self.body
+    }
+}
+
+/// The names a body knows that are not names of the module: the members of the class or impl
+/// it belongs to, and the constraint binders of the declaration ([ADR-0036], [ADR-0037]).
+///
+/// A bare name that is one of them is not a name the module is missing; the check reads what it
+/// denotes.
+///
+/// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+/// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+fn scoped_names(tree: &ItemTree, owner: &BodyEntityLoc) -> Vec<Name> {
+    let mut names = member_names(tree, owner);
+
+    if let Some(constraints) = declaration_constraints(tree, owner) {
+        names.extend(constraints.binders.iter().map(|binder| binder.name.clone()));
+    }
+
+    names
+}
+
+/// The constraint binders the declaration of `owner` writes, if the item tree holds them.
+fn declaration_constraints<'a>(
+    tree: &'a ItemTree,
+    owner: &BodyEntityLoc,
+) -> Option<&'a mlkc_hir_def::item_data::ConstraintListData> {
+    match &owner.item {
+        BodyLoc::Function(loc) => loc.data_in(tree).map(|data| &data.constraints),
+        BodyLoc::Const(_) => None,
+        BodyLoc::Member(member) => {
+            match &member.owner {
+                MemberOwner::Class(class) => {
+                    class
+                        .item
+                        .data_in(tree)
+                        .and_then(|data| {
+                            data.members.iter().find(|candidate| {
+                                candidate.name == member.name
+                                    && candidate.disambiguator == member.disambiguator
+                            })
+                        })
+                        .and_then(|candidate| {
+                            match &candidate.data {
+                                mlkc_hir_def::item_data::ClassMember::Function(function) => {
+                                    Some(&function.constraints)
+                                },
+                                mlkc_hir_def::item_data::ClassMember::Assoc(_) => None,
+                            }
+                        })
+                },
+                MemberOwner::Impl(implementation) => {
+                    implementation
+                        .item
+                        .data_in(tree)
+                        .and_then(|data| {
+                            match &data.body {
+                                ImplBodyData::Members(members) => {
+                                    members.iter().find(|candidate| {
+                                        candidate.name == member.name
+                                            && candidate.disambiguator == member.disambiguator
+                                    })
+                                },
+                                ImplBodyData::Entry(_) => None,
+                            }
+                        })
+                        .and_then(|candidate| {
+                            match &candidate.data {
+                                mlkc_hir_def::item_data::ImplMember::Function(function) => {
+                                    Some(&function.constraints)
+                                },
+                                mlkc_hir_def::item_data::ImplMember::Assoc(_) => None,
+                            }
+                        })
+                },
+            }
+        },
     }
 }
 

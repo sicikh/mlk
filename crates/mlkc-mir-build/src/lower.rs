@@ -1542,9 +1542,14 @@ impl Lowerer<'_, '_> {
                 )
             },
             _ => {
-                if let Some(ValueMember::Member(member)) = self.checked.value_member(expr).cloned()
-                {
-                    return self.member_callee(member, expr);
+                match self.checked.value_member(expr).cloned() {
+                    Some(ValueMember::Member(member)) => {
+                        return self.member_callee(member, expr);
+                    },
+                    Some(ValueMember::Binder { binder, member }) => {
+                        return self.binder_callee(binder, member, expr);
+                    },
+                    _ => {},
                 }
 
                 let (entity, _) =
@@ -1605,64 +1610,168 @@ impl Lowerer<'_, '_> {
                 member.name,
             )
         };
-        let mut dictionaries = vec![Operand::Local(receiver)];
-
-        dictionaries.extend(self.evidence(expr));
-
         let BodyLoc::Member(caller) = &self.origin.item else {
             ice!(
                 "the lowering met a call of the member `{}` from a body that is not a member",
                 member.name,
             )
         };
-
-        match &caller.owner {
-            MemberOwner::Impl(_) => {
-                let (function, _) = self.member_body(&member);
-
-                (Callee::Direct(function), dictionaries)
-            },
+        let (class, receiver_args) = match &caller.owner {
             MemberOwner::Class(class) => {
-                let class = class.clone();
-                let class_shape = self
+                let shape = self
                     .deps
                     .types(class.module)
-                    .and_then(|types| types.class(&class))
+                    .and_then(|types| types.class(class))
                     .unwrap_or_else(|| ice!("a class the check read to have a shape"));
-                let position = class_shape
-                    .methods()
-                    .iter()
-                    .position(|method| method.member() == &member)
-                    .unwrap_or_else(|| {
-                        ice!(
-                            "the lowering met a call of the member `{}`, which the class does not \
-                             declare",
-                            member.name,
-                        )
-                    });
-                let index = class_shape.superclasses().len() as u32 + position as u32;
-                let method = &class_shape.methods()[position];
-                let Ty::Fn { params, ret } = method.ty() else {
-                    ice!("a class method whose type is not a function type")
-                };
-                let receiver_ty = Ty::Dict {
-                    class: class.clone(),
-                    args: class_shape.parameters().to_vec(),
-                };
-                let mut all = Vec::with_capacity(1 + params.len());
 
-                all.push(receiver_ty);
-                all.extend(params.iter().cloned());
+                (class.clone(), shape.parameters().to_vec())
+            },
+            MemberOwner::Impl(implementation) => {
+                let head = self
+                    .deps
+                    .types(implementation.module)
+                    .and_then(|types| types.implementation(implementation))
+                    .and_then(|shape| shape.head().cloned())
+                    .unwrap_or_else(|| ice!("an impl the check read to have a head"));
 
-                (
-                    Callee::Dictionary {
-                        class,
-                        dictionary: Operand::Local(receiver),
-                        index,
-                        ty: Ty::function(all, ret.as_ref().clone()),
-                    },
-                    dictionaries,
+                (head.class().clone(), head.args().to_vec())
+            },
+        };
+        let class_shape = self
+            .deps
+            .types(class.module)
+            .and_then(|types| types.class(&class))
+            .unwrap_or_else(|| ice!("a class the check read to have a shape"));
+        let position = class_shape
+            .methods()
+            .iter()
+            .position(|method| method.member().name == member.name)
+            .unwrap_or_else(|| {
+                ice!(
+                    "the lowering met a call of the member `{}`, which the class does not \
+                     declare",
+                    member.name,
                 )
+            });
+        let index = class_shape.superclasses().len() as u32 + position as u32;
+        let Ty::Fn { params, ret } = class_shape.methods()[position].ty() else {
+            ice!("a class method whose type is not a function type")
+        };
+        let receiver_ty = Ty::Dict {
+            class: class.clone(),
+            args: receiver_args,
+        };
+        let mut all = Vec::with_capacity(1 + params.len());
+
+        all.push(receiver_ty);
+        all.extend(params.iter().cloned());
+
+        let mut dictionaries = vec![Operand::Local(receiver)];
+
+        dictionaries.extend(self.evidence(expr));
+
+        (
+            Callee::Dictionary {
+                class,
+                dictionary: Operand::Local(receiver),
+                index,
+                ty: Ty::function(all, ret.as_ref().clone()),
+            },
+            dictionaries,
+        )
+    }
+
+    /// Resolves a call of a member through a constraint binder ([ADR-0037]).
+    ///
+    /// The binder is a hidden dictionary parameter of the body, and the member is one field of
+    /// it; the dictionary is the first argument of the call, as it is for a sibling read in a
+    /// class body ([ADR-0040]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    fn binder_callee(
+        &mut self,
+        binder: usize,
+        member: mlkc_hir_def::MemberLoc,
+        expr: ExprId,
+    ) -> (Callee, Vec<Operand>) {
+        let applications = self.binder_applications();
+        let Some(application) = applications.get(binder) else {
+            ice!(
+                "the lowering met a call of the binder #{binder}, which the declaration does not \
+                 bind"
+            )
+        };
+        let class = application.class().clone();
+        let class_shape = self
+            .deps
+            .types(class.module)
+            .and_then(|types| types.class(&class))
+            .unwrap_or_else(|| ice!("a class a binder names to have a shape"));
+        let position = class_shape
+            .methods()
+            .iter()
+            .position(|method| method.member() == &member)
+            .unwrap_or_else(|| {
+                ice!(
+                    "the lowering met a call of the member `{}`, which the binder's class does \
+                     not declare",
+                    member.name,
+                )
+            });
+        let index = class_shape.superclasses().len() as u32 + position as u32;
+        let Ty::Fn { params, ret } = class_shape.methods()[position].ty() else {
+            ice!("a class method whose type is not a function type")
+        };
+        let receiver = Ty::Dict {
+            class: class.clone(),
+            args: application.args().to_vec(),
+        };
+        let mut all = Vec::with_capacity(1 + params.len());
+
+        all.push(receiver);
+        all.extend(params.iter().cloned());
+
+        let dictionary = *self.dictionaries.get(binder).unwrap_or_else(|| {
+            ice!("the lowering met a call of the binder #{binder}, which the body does not receive")
+        });
+        let mut hidden = vec![Operand::Local(dictionary)];
+
+        hidden.extend(self.evidence(expr));
+
+        (
+            Callee::Dictionary {
+                class,
+                dictionary: Operand::Local(dictionary),
+                index,
+                ty: Ty::function(all, ret.as_ref().clone()),
+            },
+            hidden,
+        )
+    }
+
+    /// The class applications the constraints of the body bind, in declaration order.
+    fn binder_applications(&self) -> Vec<ClassApplication> {
+        let Some(types) = self.deps.types(self.module) else {
+            return Vec::new();
+        };
+
+        match &self.origin.item {
+            BodyLoc::Function(loc) => {
+                types
+                    .constraints(&EntityLoc {
+                        module: self.module,
+                        item: mlkc_hir_def::ItemLoc::Function(loc.clone()),
+                    })
+                    .map(<[_]>::to_vec)
+                    .unwrap_or_default()
+            },
+            BodyLoc::Const(_) => Vec::new(),
+            BodyLoc::Member(member) => {
+                types
+                    .member_constraints(member)
+                    .map(<[_]>::to_vec)
+                    .unwrap_or_default()
             },
         }
     }

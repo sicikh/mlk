@@ -41,6 +41,6 @@ pub impl show-color : Show[Color] =
         end
 end
 
-pub fun describe[a]{show-a : Show[a]}(x: a): String = "described"
+pub fun describe[a]{show-a : Show[a]}(x: a): String = show-a::show(x)
 
 pub fun describe-red(): String = describe(Color::Red)

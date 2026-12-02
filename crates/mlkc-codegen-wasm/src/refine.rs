@@ -307,12 +307,18 @@ fn rvalue_refinement(
         Rvalue::Data { data, .. } => Refinement::Data(data.clone()),
         Rvalue::Dictionary { .. } => Refinement::Word,
         Rvalue::DictionaryField { .. } => of_ty(place_ty, layout.builtins()),
-        // A function value is a plain function reference, which is a word; it is not a closure
-        // of the source, and a call through a dictionary reads it as a function of the class
-        // ([ADR-0040]).
+        // A function value is a closure with no captures: a dictionary field is a word, and a
+        // function reference alone is not one ([ADR-0026], [ADR-0040]).
         //
+        // [ADR-0026]: ../../docs/adr/0026-closure-representation.md
         // [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
-        Rvalue::Function { .. } => Refinement::Word,
+        Rvalue::Function { function } => {
+            layout
+                .signature_of(function)
+                .map_or(Refinement::Word, |signature| {
+                    Refinement::Closure(signature.shape(layout.builtins()))
+                })
+        },
         Rvalue::Field { .. } => of_ty(place_ty, layout.builtins()),
         Rvalue::IsConstructor { .. } => Refinement::Bool,
     }

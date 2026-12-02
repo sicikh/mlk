@@ -9,7 +9,9 @@
 
 use std::sync::Arc;
 
-use mlkc_hir_def::{AdtLoc, BodyEntityLoc, ClassLoc, EntityLoc, LocalFunctionId, ModuleId, Name};
+use mlkc_hir_def::{
+    AdtLoc, BodyEntityLoc, BodyLoc, ClassLoc, EntityLoc, LocalFunctionId, ModuleId, Name,
+};
 use mlkc_hir_ty::Ty;
 use mlkc_intern::Interned;
 use mlkc_la_arena::{Arena, Idx};
@@ -78,6 +80,18 @@ pub enum FunctionLoc {
 }
 
 impl FunctionLoc {
+    /// Whether the function is the body of a class or impl member ([ADR-0038]).
+    ///
+    /// A member body is the code of a dictionary field, so it is entered as a closure is
+    /// ([ADR-0026]): the code takes the closure first, and the dictionary the member reads its
+    /// siblings through after it.
+    ///
+    /// [ADR-0026]: ../../docs/adr/0026-closure-representation.md
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    pub fn is_member(&self) -> bool {
+        matches!(self, Self::Entity(owner) if matches!(owner.item, BodyLoc::Member(_)))
+    }
+
     /// The entity whose body declared the function.
     pub fn origin(&self) -> &BodyEntityLoc {
         match self {

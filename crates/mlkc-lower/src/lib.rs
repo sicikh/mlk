@@ -213,15 +213,22 @@ pub fn lower_module(
     item::lower(module, root, prelude, projects, relative)
 }
 
-/// Lowers the body of a function, or nothing if the declaration declares no body.
+/// Lowers the body of a declaration, or nothing if the declaration declares no body.
 ///
 /// `tree` is the item tree of the module the function is declared in: a path of the body
 /// that names nothing inside the body is anchored against the names that module declares and
 /// the projects it may name, where a value belongs.
 ///
+/// `scoped` names what the declaration puts in scope without the module doing so: the members
+/// of the class or impl it belongs to, and its constraint binders. A bare name that is one of
+/// them is not a name the module is missing ([ADR-0036], [ADR-0037]).
+///
 /// A declaration that declares no body --- a function of a prelude, or an external one --- has
 /// none here: there is no body to hold, and [`LoweredModule::bodies`] is the list of the
 /// declarations that declare one.
-pub fn lower_body(tree: &ItemTree, decl: &FunDecl, members: &[Name]) -> Option<LoweredBody> {
-    body::lower(tree, decl, members)
+///
+/// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+/// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+pub fn lower_body(tree: &ItemTree, decl: &FunDecl, scoped: &[Name]) -> Option<LoweredBody> {
+    body::lower(tree, decl, scoped)
 }

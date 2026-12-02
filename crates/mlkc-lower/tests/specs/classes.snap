@@ -168,13 +168,18 @@ paths
 ```
 BODY fun describe in module #3
 
-root expr#0
+root expr#2
 params
   pat#0
 exprs
-  expr#0  literal "described"
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  call expr#0 (expr#1)
 pats
   pat#0  bind x
+paths
+  path#0  show-a::show -> unresolved
+  path#1  x -> binding pat#0
 ```
 
 `fun describe-red`

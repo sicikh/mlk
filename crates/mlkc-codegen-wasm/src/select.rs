@@ -614,25 +614,33 @@ impl<'a> Selector<'a> {
         (ty, dictionary)
     }
 
-    /// Selects a function of the module as a value: what a dictionary field holds ([ADR-0040]).
+    /// Selects a function of the module as a value: a closure with no captures, which is what
+    /// a dictionary field holds ([ADR-0026], [ADR-0040]).
     ///
+    /// [ADR-0026]: ../../docs/adr/0026-closure-representation.md
     /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
     fn function_value(&mut self, function: &FunctionLoc, span: Span) -> ValueId {
-        let layout = self.ctx.layout;
-        let index = layout.function_index(function).unwrap_or_else(|| {
-            panic!("a function value of a function the module does not declare")
-        });
-        let shape = layout
-            .signature_of(function)
-            .expect("a function with an index to have a signature")
-            .shape(layout.builtins());
-        let ty = layout.plain_type(&shape).unwrap_or_else(|| {
-            panic!("a function value to have a plain function type, and a lambda is a closure")
-        });
+        let plan = self
+            .ctx
+            .layout
+            .closure(function)
+            .unwrap_or_else(|| panic!("a function value of a function that is not a closure"));
+        let (index, fn_type, closure) = (plan.index, plan.types.fn_type, plan.types.closure);
+
+        debug_assert!(plan.env.is_none(), "a function value to capture nothing",);
+
+        let code = self.inst(
+            Op::RefFunc { function: index },
+            Ty::Ref(RefTy::Type(fn_type)),
+            span,
+        );
 
         self.inst(
-            Op::RefFunc { function: index },
-            Ty::Ref(RefTy::Type(ty)),
+            Op::StructNew {
+                ty: closure,
+                fields: vec![code],
+            },
+            Ty::Ref(RefTy::Type(closure)),
             span,
         )
     }
@@ -910,7 +918,7 @@ impl<'a> Selector<'a> {
                         .collect(),
                     ret: refine::of_ty(ret, builtins).abi(),
                 };
-                let plain = layout.plain_type(&shape).unwrap_or_else(|| {
+                let types = layout.closure_types(&shape).unwrap_or_else(|| {
                     panic!("the shape of a dictionary method to be in the type plan")
                 });
                 let (array, dictionary) = self.dictionary_value(class, dictionary, span);
@@ -923,11 +931,7 @@ impl<'a> Selector<'a> {
                     Ty::EQREF,
                     span,
                 );
-                let field = self.inst(
-                    Op::RefCast(RefTy::Type(plain), field),
-                    Ty::Ref(RefTy::Type(plain)),
-                    span,
-                );
+                let closure = self.closure_word(field, types.closure, span);
 
                 assert_eq!(
                     args.len(),
@@ -935,16 +939,30 @@ impl<'a> Selector<'a> {
                     "a call to pass one argument per parameter of its callee, the dictionary first",
                 );
 
-                let mut arguments = Vec::with_capacity(args.len());
+                let mut arguments = Vec::with_capacity(args.len() + 1);
+
+                // The environment of the code is the closure itself, and the dictionary is the
+                // first parameter the code reads.
+                arguments.push(closure);
 
                 for (argument, abi) in args.iter().zip(&shape.params) {
                     arguments.push(self.operand_into(argument, *abi, span));
                 }
 
+                let code = self.inst(
+                    Op::StructGet {
+                        ty: types.closure,
+                        field: 0,
+                        value: closure,
+                    },
+                    Ty::Ref(RefTy::Type(types.fn_type)),
+                    span,
+                );
+
                 self.inst(
                     Op::CallRef {
-                        signature: plain,
-                        callee: field,
+                        signature: types.fn_type,
+                        callee: code,
                         args: arguments,
                     },
                     ty_of(shape.ret),
@@ -1017,6 +1035,11 @@ impl<'a> Selector<'a> {
     fn closure_value(&mut self, operand: &Operand, closure: u32, span: Span) -> ValueId {
         let value = self.operand_word(operand, span);
 
+        self.closure_word(value, closure, span)
+    }
+
+    /// A value as the closure it is, casting a word where nothing more is known.
+    fn closure_word(&mut self, value: ValueId, closure: u32, span: Span) -> ValueId {
         if let Ty::Ref(RefTy::Type(index)) = self.builder.value_data(value).ty
             && self.ctx.layout.upcasts(index, closure)
         {

@@ -639,10 +639,13 @@ pub fn layout(module: &ModuleMir) -> ModuleLayout {
         by_function.insert(function.function.clone(), index);
 
         // A lambda is a closure: its shape's group is planned, and so is the environment of what
-        // it captured. Every other function crosses the ABI as its own plain type ([ADR-0026]).
+        // it captured. A member body is a closure too, because a dictionary field is a function
+        // value and a function reference is not a word ([ADR-0026], [ADR-0040]). Every other
+        // function crosses the ABI as its own plain type.
         //
         // [adr-0026]: ../../docs/adr/0026-closure-representation.md
-        if function.function.is_lambda() {
+        // [adr-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+        if function.function.is_lambda() || function.function.is_member() {
             let shape = function.signature.shape(&builtins);
             let captures: Vec<AbiType> = function
                 .body
@@ -849,23 +852,32 @@ impl Types {
         }
     }
 
-    /// The shapes of the calls through a closure in one piece of code.
+    /// The shapes of the calls through a closure, and of the calls of a dictionary method, in
+    /// one piece of code.
     fn calls(&mut self, code: CodeRef<'_>, builtins: &Builtins) {
         for (_, block) in code.blocks.iter() {
             for stmt in &block.stmts {
                 let StmtKind::Assign { rvalue, .. } = &stmt.kind;
-                let Rvalue::Call {
-                    callee: mlkc_mir::Callee::Indirect(operand),
-                    ..
-                } = rvalue
-                else {
-                    continue;
-                };
-                let Some(shape) = operand_shape(operand, code, builtins) else {
-                    continue;
-                };
 
-                self.shape(&shape);
+                match rvalue {
+                    Rvalue::Call {
+                        callee: mlkc_mir::Callee::Indirect(operand),
+                        ..
+                    } => {
+                        if let Some(shape) = operand_shape(operand, code, builtins) {
+                            self.shape(&shape);
+                        }
+                    },
+                    Rvalue::Call {
+                        callee: mlkc_mir::Callee::Dictionary { ty, .. },
+                        ..
+                    } => {
+                        if let Some(shape) = refine::closure_shape_of_ty(ty, builtins) {
+                            self.shape(&shape);
+                        }
+                    },
+                    _ => {},
+                }
             }
         }
     }
@@ -1316,12 +1328,13 @@ pub fn assemble_module(
         }
     }
 
-    // A function a `ref.func` names must be declared, and a lifted lambda is only ever named
-    // that way: the module declares every one of them in a declarative element segment.
+    // A function a `ref.func` names must be declared, and a lifted lambda and a member body are
+    // only ever named that way: the module declares every one of them in a declarative element
+    // segment.
     let declared: Vec<u32> = functions
         .iter()
         .enumerate()
-        .filter(|(_, function)| function.function.is_lambda())
+        .filter(|(_, function)| function.function.is_lambda() || function.function.is_member())
         .map(|(index, _)| offset + index as u32)
         .collect();
 

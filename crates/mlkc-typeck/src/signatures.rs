@@ -12,10 +12,10 @@
 
 use mlkc_hir_def::{
     AdtLoc, AssocLoc, ClassLoc, EntityData, EntityLoc, FunctionLoc, ImplLoc, ItemLoc, ItemTree,
-    Kind, MemberLoc, MemberOwner, Name, Resolution, TypeParameterData, TypeRef, TypeVarId,
-    TypeVarOwner,
+    Kind, MemberLoc, MemberOwner, Name, Namespace, PathData, Resolution, TypeParameterData,
+    TypeRef, TypeVarId, TypeVarOwner,
     dump::TypePlace as DeclaredType,
-    item_data::{ClassMember, ImplMember, RequiredFormulaData},
+    item_data::{ClassMember, ConstraintData, ImplMember, RequiredFormulaData},
 };
 use mlkc_hir_ty::{
     AssocEquation, AssocType, CheckDeps, ClassApplication, ClassMethodType, ClassType,
@@ -63,11 +63,23 @@ pub fn resolve_module_types(
                 };
 
                 let public = data.visibility.is_public();
-                let parameter_kinds: Vec<Kind> = data
+                let mut parameter_kinds: Vec<Kind> = data
                     .type_parameters
                     .iter()
                     .map(|parameter| parameter.kind.clone())
                     .collect();
+
+                // An `impl` argument's hidden parameter takes the kind of the class's first
+                // parameter, and the class is read before the positions that use it are
+                // ([ADR-0036] §8.2).
+                //
+                // [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+                impl_parameter_kinds(
+                    &mut resolver,
+                    &mut parameter_kinds,
+                    &data.constraints.binders,
+                );
+
                 let mut params = Vec::new();
 
                 for (index, param) in data.signature.params.iter().enumerate() {
@@ -331,10 +343,17 @@ pub fn resolve_module_types(
                             ));
                         },
                         ClassMember::Function(function) => {
-                            let (_, own_kinds) = parameters_of(
+                            let (_, mut own_kinds) = parameters_of(
                                 TypeVarOwner::Member(member_loc.clone()),
                                 &function.type_parameters,
                             );
+
+                            impl_parameter_kinds(
+                                &mut resolver,
+                                &mut own_kinds,
+                                &function.constraints.binders,
+                            );
+
                             let (ty, found) = member_type(
                                 &mut resolver,
                                 &function.signature,
@@ -476,10 +495,17 @@ pub fn resolve_module_types(
                                 equations.push(AssocEquation::new(assoc, own_vars, own_kinds, ty));
                             },
                             ImplMember::Function(function) => {
-                                let (_, own_kinds) = parameters_of(
+                                let (_, mut own_kinds) = parameters_of(
                                     TypeVarOwner::Member(member_loc.clone()),
                                     &function.type_parameters,
                                 );
+
+                                impl_parameter_kinds(
+                                    &mut resolver,
+                                    &mut own_kinds,
+                                    &function.constraints.binders,
+                                );
+
                                 let (ty, found) = member_type(
                                     &mut resolver,
                                     &function.signature,
@@ -858,6 +884,54 @@ fn elsewhere(errors: Vec<TypeError>, place: &TypePlace) -> Vec<TypeDiag> {
 }
 
 /// The parameters of an entity or of a member, as type variables and as kinds.
+/// Reads the kind of every hidden parameter an `impl` binder declares ([ADR-0036] §8.2).
+///
+/// An `impl` argument is sugar for a hidden type parameter and a binder, and the hidden type is
+/// the class's first parameter: its kind is the kind that parameter declares, which only the
+/// resolved class can say. A binder written as a plain constraint has no hidden parameter, and
+/// a class the resolver does not find leaves the kind the lowering wrote.
+///
+/// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+fn impl_parameter_kinds(
+    resolver: &mut PathResolver<'_>,
+    kinds: &mut [Kind],
+    binders: &[ConstraintData],
+) {
+    for binder in binders {
+        let Some(index) = binder.implicit else {
+            continue;
+        };
+        let TypeRef::Path(path) = &binder.ty else {
+            continue;
+        };
+        let Some(name) = path.root.name().cloned() else {
+            continue;
+        };
+        let root = PathData::ident(name, path.anchor.clone());
+        let (entity, _) = resolver.entity_of(&root, Namespace::Class);
+        let Some(entity) = entity else {
+            continue;
+        };
+        let Ok(class) = ClassLoc::try_from(entity.item.clone()) else {
+            continue;
+        };
+        let class = EntityLoc {
+            module: entity.module,
+            item: class,
+        };
+        let Some(found) = resolver.class_kinds(&class) else {
+            continue;
+        };
+        let Some(kind) = found.first().cloned() else {
+            continue;
+        };
+
+        if let Some(slot) = kinds.get_mut(index) {
+            *slot = kind;
+        }
+    }
+}
+
 fn parameters_of(owner: TypeVarOwner, parameters: &[TypeParameterData]) -> (Vec<Ty>, Vec<Kind>) {
     let variables = parameters
         .iter()

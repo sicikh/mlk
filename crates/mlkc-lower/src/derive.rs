@@ -130,7 +130,11 @@ impl Derived<'_> {
             let name = Name::new(&format!("{prefix}-{}", parameter.name.as_str()));
             let ty = self.applied(&ty);
 
-            binders.push(ConstraintData { name, ty });
+            binders.push(ConstraintData {
+                name,
+                ty,
+                implicit: None,
+            });
         }
 
         let mut field_binders: Vec<(TypeRef, Name)> = Vec::new();
@@ -150,7 +154,11 @@ impl Derived<'_> {
             let ty = self.applied(field);
 
             field_binders.push((field.clone(), name.clone()));
-            binders.push(ConstraintData { name, ty });
+            binders.push(ConstraintData {
+                name,
+                ty,
+                implicit: None,
+            });
         }
 
         binders

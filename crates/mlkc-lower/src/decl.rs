@@ -63,7 +63,11 @@ pub(crate) fn constraints_of(
                 let name = syntax::name(binder.name());
                 let ty = ty::type_ref(binder.ty().ok(), file, diagnostics);
 
-                data.binders.push(ConstraintData { name, ty });
+                data.binders.push(ConstraintData {
+                    name,
+                    ty,
+                    implicit: None,
+                });
             },
             Constraint::ConstraintEquation(equation) => {
                 let lhs = ty::type_ref(equation.lhs().ok(), file, diagnostics);
@@ -266,6 +270,8 @@ pub(crate) fn impl_arguments(
         };
 
         let hidden = Name::new(&format!("{name}$impl"));
+        let index = type_parameters.len();
+
         type_parameters.push(TypeParameterData {
             name: hidden.clone(),
             kind: Kind::Type,
@@ -277,6 +283,7 @@ pub(crate) fn impl_arguments(
         constraints.binders.push(ConstraintData {
             name,
             ty: TypeRef::Path(path),
+            implicit: Some(index),
         });
         param.ty = Some(hidden_ty);
     }

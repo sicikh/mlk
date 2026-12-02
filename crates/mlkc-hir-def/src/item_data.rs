@@ -515,6 +515,14 @@ pub struct ConstraintData {
     pub name: Name,
     /// The class application the binder is a dictionary of.
     pub ty: TypeRef,
+    /// The type parameter the binder hides, when it is written as an `impl` argument.
+    ///
+    /// An `impl` parameter is sugar for a hidden type parameter and a binder: the binder's
+    /// name is the parameter's name, and the hidden parameter takes the kind of the class's
+    /// first parameter, which only the resolved class can say ([ADR-0036] §8.2).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    pub implicit: Option<usize>,
 }
 
 /// One equation ascribing an associated type of a binder of the same block.

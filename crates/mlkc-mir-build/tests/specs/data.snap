@@ -687,3 +687,71 @@ fun count-down::count (entry b0)
     v3 = field data#0::1.#0 (v0)
     goto b5
 ```
+
+`fun local-show`
+
+CFG form:
+
+```
+fun local-show (entry b0)
+  b0:
+    l1 = impl#0::m#0 as a value
+    l2 = dictionary Show (l1)
+    l4 = data data#0::#0 ()
+    l3 = call Show#0.l2(l2, l4)
+    l0 = use l3
+    return l0
+fun local-show::show (entry b0)
+  params: v0: dict Show, v1: data#0
+  b0:
+    l0 = use v0
+    l1(x) = use v1
+    l3 = use l1
+    l4 = is-constructor data#0::#0 (l3)
+    branch l4 -> b3, b4
+  b1:
+    return l2
+  b2:
+    unreachable
+  b3:
+    l5 = const "Small"
+    l2 = use l5
+    goto b1
+  b4:
+    l6 = is-constructor data#0::#1 (l3)
+    branch l6 -> b5, b2
+  b5:
+    l7 = const "Large"
+    l2 = use l7
+    goto b1
+```
+
+SSA form:
+
+```
+fun local-show (entry b0)
+  b0:
+    v0 = impl#0::m#0 as a value
+    v1 = dictionary Show (v0)
+    v2 = data data#0::#0 ()
+    v3 = call Show#0.v1(v1, v2)
+    return v3
+fun local-show::show (entry b0)
+  params: v0: dict Show, v1: data#0
+  b0:
+    v2 = is-constructor data#0::#0 (v1)
+    branch v2 -> b3, b4
+  b1(v6):
+    return v6
+  b2:
+    unreachable
+  b3:
+    v5 = const "Small"
+    goto b1(v5)
+  b4:
+    v3 = is-constructor data#0::#1 (v1)
+    branch v3 -> b5, b2
+  b5:
+    v4 = const "Large"
+    goto b1(v4)
+```

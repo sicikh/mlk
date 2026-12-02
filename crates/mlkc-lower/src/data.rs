@@ -7,7 +7,9 @@
 //!
 //! [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
 
-use mlkc_hir_def::{FieldData, Name, Visibility};
+use mlkc_hir_def::{
+    FieldData, Name, PathAnchor, PathData, PathRoot, TypeParameterData, TypeRef, Visibility,
+};
 use mlkc_rowan::{AstNode, AstSeparatedList};
 use mlkc_span::Span;
 use mlkc_syntax::{AdtDecl, AdtField, AdtFields, Constructor as ConstructorSyntax};
@@ -124,6 +126,45 @@ pub(crate) fn shape(
         header,
         constructors,
     }
+}
+
+/// The head of the impl a `deriving` clause generates: the class applied to the data at its
+/// parameters ([ADR-0039]).
+///
+/// The path of the data is left unresolved: a data type of a module and one of a body are the
+/// same shape here, and the resolution of the declaration it is written in anchors it.
+///
+/// [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
+pub(crate) fn derive_head(
+    class: &TypeRef,
+    data: &Name,
+    parameters: &[TypeParameterData],
+) -> TypeRef {
+    let data_app = TypeRef::Path(PathData {
+        root: PathRoot::Named(data.clone()),
+        root_args: parameters
+            .iter()
+            .map(|parameter| {
+                TypeRef::Path(PathData::ident(
+                    parameter.name.clone(),
+                    PathAnchor::Unresolved,
+                ))
+            })
+            .collect(),
+        segments: Vec::new(),
+        anchor: PathAnchor::Unresolved,
+    });
+
+    let TypeRef::Path(mut path) = class.clone() else {
+        return TypeRef::Missing;
+    };
+
+    match path.segments.last_mut() {
+        Some(segment) => segment.args.push(data_app),
+        None => path.root_args.push(data_app),
+    }
+
+    TypeRef::Path(path)
 }
 
 /// Whether a name begins with an uppercase letter.

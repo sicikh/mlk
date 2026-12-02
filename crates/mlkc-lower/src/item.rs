@@ -5,8 +5,8 @@ use mlkc_hir_def::{
     ClassMember, ClassMemberData, ConstraintListData, ConstructorData, DeriveData, EntityData,
     EntityLoc, FunctionData, FunctionLoc, ImplBodyData, ImplData, ImplMember, ImplMemberData,
     ItemLoc, ItemSyntaxLoc, ItemTree, ItemTreeBuilder, Kind, LocalTarget, ModuleAttributes,
-    ModuleId, Name, PathAnchor, PathData, PathRoot, PlainPath, PlainPathId, Prelude, ProjectId,
-    RequiredFormulaData, TypeParameterData, TypeRef, UseData, UseLoc, Visibility,
+    ModuleId, Name, PathRoot, PlainPath, PlainPathId, Prelude, ProjectId, RequiredFormulaData,
+    TypeParameterData, UseData, UseLoc, Visibility,
 };
 use mlkc_rowan::{AstNode, AstSeparatedList};
 use mlkc_span::Span;
@@ -743,7 +743,7 @@ impl ItemLowering<'_> {
         let adt = AdtLoc::try_from(loc.item).expect("a data type is a data type");
 
         for (derive, constraints, members) in generated {
-            let head = derive_head(&derive.class, &data_name, &parameters);
+            let head = data::derive_head(&derive.class, &data_name, &parameters);
 
             self.entity(
                 decl.syntax(),
@@ -1577,38 +1577,6 @@ impl ItemLowering<'_> {
 
         declared.loc
     }
-}
-
-/// The head of a derived impl: the class the clause names, applied to the data at its own
-/// parameters, `Eq[Box[a]]` for a data `Box[a]` ([ADR-0039]).
-///
-/// [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
-fn derive_head(class: &TypeRef, data: &Name, parameters: &[TypeParameterData]) -> TypeRef {
-    let data_app = TypeRef::Path(PathData {
-        root: PathRoot::Named(data.clone()),
-        root_args: parameters
-            .iter()
-            .map(|parameter| {
-                TypeRef::Path(PathData::ident(
-                    parameter.name.clone(),
-                    PathAnchor::Unresolved,
-                ))
-            })
-            .collect(),
-        segments: Vec::new(),
-        anchor: PathAnchor::Unresolved,
-    });
-
-    let TypeRef::Path(mut path) = class.clone() else {
-        return TypeRef::Missing;
-    };
-
-    match path.segments.last_mut() {
-        Some(segment) => segment.args.push(data_app),
-        None => path.root_args.push(data_app),
-    }
-
-    TypeRef::Path(path)
 }
 
 #[cfg(test)]

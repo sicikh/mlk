@@ -171,33 +171,12 @@ impl Derived<'_> {
     /// and its imports the way a written body does, and [`BodyBuilder::finish`] anchors the
     /// names against it.
     pub(crate) fn body(&self, scope: &LocalScope) -> Option<LoweredBody> {
-        if !self.is_supported() {
-            return None;
-        }
-
         let mut builder = BodyBuilder::new();
-        let x = builder.alloc_pat(Pat::Bind(Name::new("x")));
+        let (root, params) = self.build(&mut builder)?;
 
-        builder.push_param(x);
-
-        let root = match self.class_name()?.as_str() {
-            "Show" => self.show_of(&mut builder, x),
-            "Eq" => {
-                let y = builder.alloc_pat(Pat::Bind(Name::new("y")));
-
-                builder.push_param(y);
-
-                self.eq_of(&mut builder, x, y)
-            },
-            "Ord" => {
-                let y = builder.alloc_pat(Pat::Bind(Name::new("y")));
-
-                builder.push_param(y);
-
-                self.compare_of(&mut builder, x, y)
-            },
-            _ => return None,
-        };
+        for pat in params {
+            builder.push_param(pat);
+        }
 
         builder.set_root(root);
 
@@ -206,6 +185,44 @@ impl Derived<'_> {
             diagnostics: Vec::new(),
             source_map: BodySourceMap::default(),
         })
+    }
+
+    /// Writes the generated body into `builder`, and gives back its root and the patterns of
+    /// its parameters.
+    ///
+    /// A local impl member is a function of the body that declares it, and the arena of that
+    /// body is the one its generated code lives in: the builder is the body's, and the caller
+    /// records the root against the member ([ADR-0039]).
+    ///
+    /// [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
+    pub(crate) fn build(&self, builder: &mut BodyBuilder) -> Option<(ExprId, Vec<PatId>)> {
+        if !self.is_supported() {
+            return None;
+        }
+
+        let x = builder.alloc_pat(Pat::Bind(Name::new("x")));
+        let mut params = vec![x];
+
+        let root = match self.class_name()?.as_str() {
+            "Show" => self.show_of(builder, x),
+            "Eq" => {
+                let y = builder.alloc_pat(Pat::Bind(Name::new("y")));
+
+                params.push(y);
+
+                self.eq_of(builder, x, y)
+            },
+            "Ord" => {
+                let y = builder.alloc_pat(Pat::Bind(Name::new("y")));
+
+                params.push(y);
+
+                self.compare_of(builder, x, y)
+            },
+            _ => return None,
+        };
+
+        Some((root, params))
     }
 
     /// The signature of the generated `show`: the data type, and the string it is shown as.

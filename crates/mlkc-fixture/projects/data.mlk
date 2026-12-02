@@ -109,3 +109,14 @@ pub fun count-down(from: Int): Int =
             end
     in
         count(Succ(Succ(Zero)))
+
+// A data type declared inside a body derives like one of a module: the impl the clause
+// generates is a local impl of the same block ([ADR-0039]).
+//
+// [adr-0039]: ../../../../docs/adr/0039-deriving-equality-ordering-and-show.md
+pub fun local-show(): String =
+    local
+        data Tiny = Small | Large
+            deriving tiny-show : Show
+    in
+        Show::show{tiny-show}(Small)

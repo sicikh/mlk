@@ -117,6 +117,9 @@ ITEM TREE
     visibility: public
     param: Int -> use Int
     ret: Int -> use Int
+  fun local-show  @2.25
+    visibility: public
+    ret: String -> use String
   use Int  prelude
     path: std::prelude::Int
     visibility: private
@@ -539,4 +542,31 @@ functions
     params pat#1
     param: Nat -> local data#0
     ret: Int -> use Int
+```
+
+`fun local-show`
+
+```
+BODY fun local-show in module #3
+
+root expr#7
+exprs
+  expr#0  path path#0
+  expr#1  literal "Small"
+  expr#2  literal "Large"
+  expr#3  match expr#0 with | pat#1 => expr#1 | pat#2 => expr#2
+  expr#4  path path#3
+  expr#5  path path#4
+  expr#6  call expr#4{tiny-show} (expr#5)
+  expr#7  local (data#0, impl#0) in expr#6
+pats
+  pat#0  bind x
+  pat#1  path path#1
+  pat#2  path path#2
+paths
+  path#0  x -> binding pat#0
+  path#1  Tiny::Small -> local data#0
+  path#2  Tiny::Large -> local data#0
+  path#3  Show::show -> use Show
+  path#4  Small -> local data#0
 ```

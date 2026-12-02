@@ -6,19 +6,19 @@
 //! against the names of the module.
 
 use mlkc_hir_def::{
-    Attributes, BinaryOp, BodyBuilder, BodySourceMap, ConstraintListData, ConstructorData, Expr,
-    ExprId, IfArm, ItemKind, ItemTree, LambdaParam, Literal, LocalAdtData, LocalAdtId, LocalDefId,
-    LocalFunctionData, LocalImplAssocData, LocalImplData, LocalImplId, LocalImplMemberData,
-    LocalMemberId, MatchArm, Name, Namespace, Pat, PatArg, PatId, PathAnchor, PathData,
-    TypeParameterData, TypeRef, UnaryOp, Visibility,
+    AdtData, Attributes, BinaryOp, BodyBuilder, BodySourceMap, ConstraintListData, ConstructorData,
+    DeriveData, Expr, ExprId, FieldData, IfArm, ItemKind, ItemTree, LambdaParam, Literal,
+    LocalAdtData, LocalAdtId, LocalDefId, LocalFunctionData, LocalImplAssocData, LocalImplData,
+    LocalImplId, LocalImplMemberData, LocalMemberId, MatchArm, Name, Namespace, Pat, PatArg, PatId,
+    PathAnchor, PathData, TypeParameterData, TypeRef, UnaryOp, Visibility,
 };
 use mlkc_intern::Interned;
 use mlkc_rowan::{AstNode, AstSeparatedList};
 use mlkc_span::Span;
 use mlkc_syntax::{
-    AdtDecl, AnyParameter, BinExpr, CallExpr, Expr as ExprSyntax, FieldExpr, FunDecl,
-    IfArm as IfArmSyntax, IfExpr as IfExprSyntax, ImplBody as ImplBodySyntax, ImplDecl,
-    ImplMember as ImplMemberSyntax, LambdaExpr as LambdaExprSyntax, LetExpr,
+    AdtDecl, AnyParameter, BinExpr, CallExpr, DeriveEntry, DerivingClause, Expr as ExprSyntax,
+    FieldExpr, FunDecl, IfArm as IfArmSyntax, IfExpr as IfExprSyntax, ImplBody as ImplBodySyntax,
+    ImplDecl, ImplMember as ImplMemberSyntax, LambdaExpr as LambdaExprSyntax, LetExpr,
     Literal as LiteralSyntax, LocalExpr as LocalExprSyntax, MatchArm as MatchArmSyntax,
     MatchExpr as MatchExprSyntax, ModuleItem, Pat as PatSyntax, Path as PathSyntax, PathExpr,
     PatternArgument, PipeExpr, PlaceholderExpr, SyntaxKind, SyntaxNode, SyntaxToken, TextRange,
@@ -775,8 +775,9 @@ impl BodyLowering<'_> {
             let decl = match item {
                 ModuleItem::FunDecl(decl) => decl,
                 ModuleItem::AdtDecl(decl) => {
-                    if let Some(id) = self.local_adt(&decl) {
+                    if let Some((id, generated)) = self.local_adt(&decl) {
                         items.push(LocalDefId::Data(id));
+                        items.extend(generated.into_iter().map(LocalDefId::Impl));
                     }
 
                     continue;
@@ -882,7 +883,7 @@ impl BodyLowering<'_> {
     ///
     /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
     /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
-    fn local_adt(&mut self, decl: &AdtDecl) -> Option<LocalAdtId> {
+    fn local_adt(&mut self, decl: &AdtDecl) -> Option<(LocalAdtId, Vec<LocalImplId>)> {
         let file = self.file();
         let data_name = name(decl.name());
 
@@ -890,26 +891,16 @@ impl BodyLowering<'_> {
 
         let parameters = self.local_data_parameters(decl, &data_name);
         let shape = data::shape(decl, Visibility::Public, true, file, &mut self.diagnostics);
-
-        // A derived impl of a local data type is a local impl of the same block, and the
-        // lowering does not generate one yet ([ADR-0039]).
-        //
-        // [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
-        if decl.deriving().is_some() {
-            let error = LoweringError::LocalDeriveNotRead {
-                data: data_name.clone(),
-            };
-            let diagnostic = LoweringDiag::new(error, span(file, decl.syntax()));
-
-            self.diagnostics.push(diagnostic);
-        }
+        let derives = decl
+            .deriving()
+            .map_or_else(Vec::new, |clause| self.local_derives(&clause, &data_name));
 
         let constructor_names: Vec<Name> = shape
             .constructors
             .iter()
             .map(|constructor| constructor.name.clone())
             .collect();
-        let constructors = shape
+        let constructors: Vec<ConstructorData> = shape
             .constructors
             .iter()
             .map(|constructor| {
@@ -926,12 +917,13 @@ impl BodyLowering<'_> {
             })
             .collect();
 
+        let header: Vec<FieldData> = shape.header.into_iter().map(|field| field.data).collect();
         let data = LocalAdtData {
             name: data_name.clone(),
-            parameters,
-            fields: shape.header.into_iter().map(|field| field.data).collect(),
-            constructors,
-            derives: Vec::new(),
+            parameters: parameters.clone(),
+            fields: header.clone(),
+            constructors: constructors.clone(),
+            derives: derives.clone(),
         };
 
         let id = self.builder.declare_local_adt(data);
@@ -951,7 +943,134 @@ impl BodyLowering<'_> {
             }
         }
 
-        Some(id)
+        // A derived impl of a local data type is a local impl of the same block: its body is
+        // written into the arena of the body that declares it, and its name is a name of the
+        // block ([ADR-0039]).
+        //
+        // [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
+        let declaration = AdtData {
+            attributes: Attributes::default(),
+            visibility: Visibility::Private,
+            parameters: parameters.clone(),
+            fields: header,
+            constructors,
+            open: false,
+            type_pattern: false,
+            derives: derives.clone(),
+        };
+        let mut generated = Vec::new();
+
+        for derive in &derives {
+            let shape = crate::derive::Derived {
+                name: &data_name,
+                data: &declaration,
+                class: &derive.class,
+                explicit: &derive.constraints.binders,
+            };
+
+            if !shape.is_supported() {
+                if let Some(class) = shape.class_name() {
+                    let error = LoweringError::UnsupportedDerive { class };
+                    let diagnostic = LoweringDiag::new(error, span(file, decl.syntax()));
+
+                    self.diagnostics.push(diagnostic);
+                }
+
+                continue;
+            }
+
+            let Some(member) = shape.member() else {
+                continue;
+            };
+            let mlkc_hir_def::ImplMember::Function(function) = member.data else {
+                continue;
+            };
+            let Some((root, params)) = shape.build(&mut self.builder) else {
+                continue;
+            };
+            let mut constraints = ConstraintListData {
+                binders: shape.context(),
+                equations: derive.constraints.equations.clone(),
+            };
+
+            constraints
+                .binders
+                .extend(derive.constraints.binders.iter().cloned());
+
+            let head = data::derive_head(&derive.class, &data_name, &parameters);
+            let implementation = self.builder.declare_local_impl(LocalImplData {
+                name: derive.name.clone(),
+                parameters: parameters.clone(),
+                head,
+                constraints,
+                associates: Vec::new(),
+                members: vec![LocalImplMemberData {
+                    index: 0,
+                    name: member.name.clone(),
+                    parameters: function.type_parameters.clone(),
+                    signature: function.signature.clone(),
+                    constraints: function.constraints.clone(),
+                    params,
+                }],
+            });
+
+            self.builder
+                .set_local_member_root(LocalMemberId::new(implementation, 0), root);
+            self.names.push((
+                derive.name.clone(),
+                PathAnchor::Local(LocalDefId::Impl(implementation)),
+            ));
+            generated.push(implementation);
+        }
+
+        Some((id, generated))
+    }
+
+    /// The deriving entries of a data type declared inside a body ([ADR-0039]).
+    ///
+    /// A derived impl of a local data type is a local impl of the same block, so a visibility
+    /// on an entry says nothing and is a warning ([ADR-0039]).
+    ///
+    /// [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
+    fn local_derives(&mut self, clause: &DerivingClause, data: &Name) -> Vec<DeriveData> {
+        let file = self.file();
+        let mut derives = Vec::new();
+
+        for entry in clause
+            .entries()
+            .syntax()
+            .children()
+            .filter_map(DeriveEntry::cast)
+        {
+            let implementation = name(entry.name());
+
+            if let Some(token) = entry.visibility() {
+                let error = LoweringError::LocalDeriveVisibility {
+                    data: data.clone(),
+                    implementation: implementation.clone(),
+                };
+                let diagnostic =
+                    LoweringDiag::new(error, Span::new(file, token.text_trimmed_range()));
+
+                self.diagnostics.push(diagnostic);
+            }
+
+            let class = ty::type_ref(entry.class().ok(), file, &mut self.diagnostics);
+            let constraints = entry
+                .constraints()
+                .map_or_else(ConstraintListData::default, |list| {
+                    decl::constraints_of(&list, file, &mut self.diagnostics)
+                });
+
+            derives.push(DeriveData {
+                visibility: Visibility::Private,
+                name: implementation,
+                class,
+                constraints,
+            });
+        }
+
+        derives
     }
 
     /// Reports the attributes and the visibility a data type declared inside a body carries.

@@ -58,6 +58,8 @@ SCOPE
     value: fun boxed-sum in module #3 (public)
   count-down
     value: fun count-down in module #3 (public)
+  local-show
+    value: fun local-show in module #3 (public)
   Int
     ty: data Int in module #0 (private)
   Unit

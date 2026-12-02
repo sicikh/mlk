@@ -918,10 +918,24 @@ impl BodyBuilder {
                 && !path.segments.is_empty()
                 && let Some(name) = path.root.name()
             {
-                let anchor = scope.anchor(name, Namespace::Module);
+                // A generated body of a data type of the body names its constructors through
+                // the data type, and a local data type is a name of the body, not of the module
+                // ([ADR-0035], [ADR-0039]).
+                //
+                // [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+                // [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
+                let local = locals.iter().rev().find(|(declared, anchor)| {
+                    declared == name && matches!(anchor, PathAnchor::Local(_))
+                });
 
-                if !matches!(anchor, PathAnchor::Unresolved) {
-                    path.anchor = anchor;
+                if let Some((_, anchor)) = local {
+                    path.anchor = anchor.clone();
+                } else {
+                    let anchor = scope.anchor(name, Namespace::Module);
+
+                    if !matches!(anchor, PathAnchor::Unresolved) {
+                        path.anchor = anchor;
+                    }
                 }
             }
         }

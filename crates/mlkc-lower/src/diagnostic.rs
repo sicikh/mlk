@@ -247,15 +247,17 @@ pub enum LoweringError {
         /// The constructor.
         constructor: Name,
     },
-    /// A data type declared inside a body writes a `deriving` clause.
+    /// A `deriving` entry of a data type declared inside a body is written with a visibility.
     ///
-    /// A derived impl of a local data type is a local impl of the same block, and the lowering
-    /// does not generate one yet ([ADR-0039]).
+    /// A derived impl of a local data type is a local impl of the same block, which has no
+    /// interface: the modifier says nothing ([ADR-0039]).
     ///
     /// [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
-    LocalDeriveNotRead {
+    LocalDeriveVisibility {
         /// The data type.
         data: Name,
+        /// The impl the entry writes.
+        implementation: Name,
     },
     /// An integer literal does not fit the value the HIR holds it in.
     IntegerLiteralTooLarge {
@@ -591,10 +593,13 @@ impl LoweringError {
                      `local`, and every constructor of the block is visible"
                 )
             },
-            Self::LocalDeriveNotRead { data } => {
+            Self::LocalDeriveVisibility {
+                data,
+                implementation,
+            } => {
                 format!(
-                    "`{data:?}` is a data type declared in a `local`, and a derived impl of it is \
-                     not read yet"
+                    "`{implementation:?}` is a derived impl of the data type `{data:?}` declared \
+                     in a `local`, and every impl of the block is visible there"
                 )
             },
             Self::UnresolvedName { name } => {
@@ -867,7 +872,9 @@ impl DiagKind for LoweringError {
         //
         // [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
         match self {
-            Self::LocalPrivateConstructor { .. } => Level::Warning,
+            Self::LocalPrivateConstructor { .. } | Self::LocalDeriveVisibility { .. } => {
+                Level::Warning
+            },
             _ => Level::Error,
         }
     }
@@ -935,7 +942,7 @@ impl DiagKind for LoweringError {
             Self::LocalDataAttribute { .. } => "50",
             Self::LocalDataVisibility { .. } => "51",
             Self::LocalPrivateConstructor { .. } => "52",
-            Self::LocalDeriveNotRead { .. } => "53",
+            Self::LocalDeriveVisibility { .. } => "53",
         }
     }
 }

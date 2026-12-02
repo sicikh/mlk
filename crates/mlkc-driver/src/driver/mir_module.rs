@@ -20,7 +20,8 @@ use std::{
 
 use mlkc_codegen_wasm::{FnSignature, ModuleFunction, ModuleImport, ModuleMir};
 use mlkc_hir_def::{
-    AdtLoc, BodyLoc, EntityData, EntityLoc, FunctionLoc, ItemLoc, ItemLocLike, ModuleId, Name,
+    AdtLoc, BodyLoc, EntityData, EntityLoc, FunctionLoc, ItemLoc, ItemLocLike, MemberOwner,
+    ModuleId, Name,
 };
 use mlkc_hir_ty::{DataTypes, Ty};
 use mlkc_mir::{Callee, FunctionLoc as MirFunctionLoc, Rvalue, StmtKind};
@@ -65,23 +66,43 @@ impl Driver {
 
         for body in lowered.bodies() {
             let owner = body.owner();
-            let BodyLoc::Function(_) = &owner.item else {
+
+            // A member of a class or of an impl is a function of the module too, though nothing
+            // of the module's surface names it: a dictionary holds it ([ADR-0040]).
+            //
+            // [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+            let (function_name, public) = match &owner.item {
+                BodyLoc::Function(_) => {
+                    let Some(entity) = owner.entity() else {
+                        continue;
+                    };
+                    let Some(EntityData::Function(data)) =
+                        lowered.item_tree().entity_data(entity.item.clone())
+                    else {
+                        return None;
+                    };
+                    let Some(function_name) = owner.item.name().map(ToString::to_string) else {
+                        continue;
+                    };
+
+                    (function_name, data.visibility.is_public())
+                },
+                BodyLoc::Member(member) => {
+                    let owner_name = match &member.owner {
+                        MemberOwner::Class(class) => class.item.name(),
+                        MemberOwner::Impl(implementation) => implementation.item.name(),
+                    };
+                    let Some(owner_name) = owner_name else {
+                        continue;
+                    };
+
+                    (format!("{owner_name}::{}", member.name), false)
+                },
                 // A constant's body is a body, but it has no function ABI and nothing calls it:
                 // it is not a function of the module, and neither is a function lifted out of it.
-                continue;
+                BodyLoc::Const(_) => continue,
             };
 
-            let Some(entity) = owner.entity() else {
-                continue;
-            };
-            let Some(EntityData::Function(data)) =
-                lowered.item_tree().entity_data(entity.item.clone())
-            else {
-                return None;
-            };
-            let Some(function_name) = owner.item.name().map(ToString::to_string) else {
-                continue;
-            };
             let lifted = self.mir_ssa(owner)?;
 
             for mir_body in lifted.iter() {
@@ -99,8 +120,7 @@ impl Driver {
                     param_names.insert(0, None);
                 }
 
-                let exported = matches!(mir_body.function, MirFunctionLoc::Entity(_))
-                    && data.visibility.is_public();
+                let exported = matches!(mir_body.function, MirFunctionLoc::Entity(_)) && public;
 
                 bodies.push(Arc::clone(mir_body));
                 functions.push(ModuleFunction {

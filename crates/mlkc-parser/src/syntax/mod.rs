@@ -20,6 +20,7 @@
 
 pub(crate) mod attribute;
 pub(crate) mod auxiliary;
+pub(crate) mod class;
 pub(crate) mod expr;
 pub(crate) mod module;
 pub(crate) mod parse_error;

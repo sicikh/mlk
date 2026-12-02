@@ -24,6 +24,8 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@4..8 "main" [] [],
             },
+            type_parameters: missing (optional),
+            constraints: missing (optional),
             parameters: Parameters {
                 l_paren_token: L_PAREN@8..9 "(" [] [],
                 items: ParameterList [],
@@ -85,11 +87,13 @@ ModuleRoot {
       2: FUN_KW@0..4 "fun" [] [Whitespace(" ")]
       3: NAME@4..8
         0: IDENT@4..8 "main" [] []
-      4: PARAMETERS@8..10
+      4: (empty)
+      5: (empty)
+      6: PARAMETERS@8..10
         0: L_PAREN@8..9 "(" [] []
         1: PARAMETER_LIST@9..9
         2: R_PAREN@9..10 ")" [] []
-      5: FUN_RETURN_TYPE_ANNOTATION@10..17
+      7: FUN_RETURN_TYPE_ANNOTATION@10..17
         0: COLON@10..12 ":" [] [Whitespace(" ")]
         1: PATH_TYPE@12..17
           0: PATH@12..17
@@ -98,7 +102,7 @@ ModuleRoot {
               0: NAME@12..17
                 0: IDENT@12..17 "Unit" [] [Whitespace(" ")]
               1: (empty)
-      6: FUN_BODY@17..32
+      8: FUN_BODY@17..32
         0: EQ@17..18 "=" [] []
         1: LET_EXPR@18..32
           0: LET_KW@18..27 "let" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")]

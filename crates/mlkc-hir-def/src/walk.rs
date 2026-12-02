@@ -28,6 +28,10 @@ pub struct Target {
     pub(crate) ty: Option<EntityLoc>,
     /// The entity the path denotes, where a value belongs.
     pub(crate) value: Option<EntityLoc>,
+    /// The entity the path denotes, where a class belongs.
+    pub(crate) class: Option<EntityLoc>,
+    /// The entity the path denotes, where an impl belongs.
+    pub(crate) implementation: Option<EntityLoc>,
     /// The module, or the prefix of a module path, the path denotes.
     pub(crate) module: Option<ModuleLocator>,
     /// Where a module the path names stands: the project, and the segments it is called by.
@@ -44,6 +48,16 @@ impl Target {
     /// The entity the path denotes, where a value belongs.
     pub fn value(&self) -> Option<&EntityLoc> {
         self.value.as_ref()
+    }
+
+    /// The entity the path denotes, where a class belongs.
+    pub fn class(&self) -> Option<&EntityLoc> {
+        self.class.as_ref()
+    }
+
+    /// The entity the path denotes, where an impl belongs.
+    pub fn implementation(&self) -> Option<&EntityLoc> {
+        self.implementation.as_ref()
     }
 
     /// A target that denotes an entity, in the namespaces it denotes it in.
@@ -70,7 +84,11 @@ impl Target {
 
     /// Whether the path denotes nothing at all.
     pub fn is_empty(&self) -> bool {
-        self.ty.is_none() && self.value.is_none() && self.module.is_none()
+        self.ty.is_none()
+            && self.value.is_none()
+            && self.class.is_none()
+            && self.implementation.is_none()
+            && self.module.is_none()
     }
 }
 
@@ -80,6 +98,8 @@ impl Target {
         Self {
             ty: export.ty.clone(),
             value: export.value.clone(),
+            class: export.class.clone(),
+            implementation: export.implementation.clone(),
             ..Self::default()
         }
     }
@@ -818,6 +838,8 @@ fn take(
     let entity = match namespace {
         Namespace::Ty => target.ty(),
         Namespace::Value => target.value(),
+        Namespace::Class => target.class(),
+        Namespace::Impl => target.implementation(),
         Namespace::Module => None,
     };
 

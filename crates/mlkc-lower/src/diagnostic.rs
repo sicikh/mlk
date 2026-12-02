@@ -283,6 +283,90 @@ pub enum LoweringError {
         /// The kind of the item.
         kind: ItemKind,
     },
+    /// A class declares the same member name twice.
+    ///
+    /// The members of a class are its namespace, and a name of it is one name: the same rule
+    /// the module's own names follow ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    DuplicateClassMember {
+        /// The class.
+        class: Name,
+        /// The name the members share.
+        name: Name,
+    },
+    /// An impl declares the same member name twice.
+    DuplicateImplMember {
+        /// The impl, as it is written.
+        implementation: Name,
+        /// The name the members share.
+        name: Name,
+    },
+    /// A declaration writes the same type parameter twice.
+    ///
+    /// A type parameter names one type variable, and two parameters written under one name
+    /// are two variables a reader cannot tell apart ([ADR-0034]).
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    DuplicateTypeParameter {
+        /// The declaration, as it is written.
+        declaration: Name,
+        /// The name the parameters share.
+        name: Name,
+    },
+    /// A member of a class or of an impl carries a visibility of its own.
+    ///
+    /// A member is as visible as its owner: what a module shows of a class or an impl is the
+    /// class or the impl, and the names inside it are the names of that one thing
+    /// ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    MemberVisibility {
+        /// The class or the impl.
+        owner: Name,
+        /// The member.
+        member: Name,
+    },
+    /// The body of a member of a class or of an impl is not read yet.
+    ///
+    /// A body of a member is a body of its own, and the identity it is checked under is not
+    /// part of the HIR yet. What the declaration says of the member --- its signature --- is
+    /// read all the same.
+    MemberBodyNotRead {
+        /// The class or the impl.
+        owner: Name,
+        /// The member.
+        member: Name,
+    },
+    /// A method of an impl declares no body.
+    ///
+    /// A member of a class may be a declaration; a member of an impl is the implementation of
+    /// one, and an impl that writes none implements nothing ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    ImplMemberWithoutBody {
+        /// The impl, as it is written.
+        implementation: Name,
+        /// The method.
+        member: Name,
+    },
+    /// An associated type of an impl declares no equation.
+    ///
+    /// The class declares an associated type and the impl provides what it stands for; an
+    /// equation without a right side is a declaration of nothing ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    ImplAssocWithoutEquation {
+        /// The impl, as it is written.
+        implementation: Name,
+        /// The associated type.
+        member: Name,
+    },
+    /// A class declares the formula of its required members twice.
+    DuplicateRequired {
+        /// The class.
+        class: Name,
+    },
 }
 
 impl LoweringError {
@@ -528,6 +612,47 @@ impl LoweringError {
                     kind.keyword(),
                 )
             },
+            Self::DuplicateClassMember { class, name } => {
+                format!("the class `{class:?}` declares the member `{name:?}` more than once")
+            },
+            Self::DuplicateImplMember {
+                implementation,
+                name,
+            } => {
+                format!(
+                    "the impl `{implementation:?}` declares the member `{name:?}` more than once"
+                )
+            },
+            Self::DuplicateTypeParameter { declaration, name } => {
+                format!("`{declaration:?}` declares the type parameter `{name:?}` more than once")
+            },
+            Self::MemberVisibility { owner, member } => {
+                format!(
+                    "the member `{member:?}` of `{owner:?}` carries a visibility: a member is as \
+                     visible as its owner"
+                )
+            },
+            Self::MemberBodyNotRead { owner, member } => {
+                format!("the body of `{member:?}` of `{owner:?}` is not read yet")
+            },
+            Self::ImplMemberWithoutBody {
+                implementation,
+                member,
+            } => {
+                format!("the method `{member:?}` of the impl `{implementation:?}` declares no body")
+            },
+            Self::ImplAssocWithoutEquation {
+                implementation,
+                member,
+            } => {
+                format!(
+                    "the associated type `{member:?}` of the impl `{implementation:?}` declares \
+                     no equation"
+                )
+            },
+            Self::DuplicateRequired { class } => {
+                format!("the class `{class:?}` declares its required members more than once")
+            },
         }
     }
 }
@@ -580,6 +705,14 @@ impl DiagKind for LoweringError {
             Self::DuplicateDataParameter { .. } => "29",
             Self::NotAKind { .. } => "30",
             Self::DuplicateAliasParameter { .. } => "31",
+            Self::DuplicateClassMember { .. } => "32",
+            Self::DuplicateImplMember { .. } => "33",
+            Self::DuplicateTypeParameter { .. } => "34",
+            Self::MemberVisibility { .. } => "35",
+            Self::MemberBodyNotRead { .. } => "36",
+            Self::ImplMemberWithoutBody { .. } => "37",
+            Self::ImplAssocWithoutEquation { .. } => "38",
+            Self::DuplicateRequired { .. } => "39",
         }
     }
 }

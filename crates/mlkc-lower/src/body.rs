@@ -64,9 +64,22 @@ pub(crate) fn lower(tree: &ItemTree, decl: &FunDecl) -> Option<LoweredBody> {
 
     // The names the types written in the body are rooted at: a type is read where a type belongs,
     // so a name of the module, an import of it, or a project is what one may be rooted at, and
-    // a name that is none of them is what the module is told about ([`path::unresolved`]).
+    // a name that is none of them is what the module is told about ([`path::unresolved`]). A
+    // name the function binds as a type parameter is a type variable, not a name of the module.
     let mut names = Vec::new();
-    path::written_names(body.syntax(), &mut names);
+    let mut bound = Vec::new();
+
+    if let Some(parameters) = decl.type_parameters() {
+        for parameter in parameters
+            .parameters()
+            .iter()
+            .filter_map(|parameter| parameter.ok())
+        {
+            bound.push(name(parameter.name()));
+        }
+    }
+
+    path::written_names(body.syntax(), &bound, &mut names);
     diagnostics.extend(path::unresolved(&names, tree, tree.module().0));
 
     // A reader reads a body from its top, and what lowering found is read the same way: the
@@ -693,6 +706,14 @@ impl BodyLowering<'_> {
                 ModuleItem::FunDecl(decl) => decl,
                 ModuleItem::AdtDecl(decl) => {
                     self.report_unread_local_item(ItemKind::Adt, decl.syntax());
+                    continue;
+                },
+                ModuleItem::ClassDecl(decl) => {
+                    self.report_unread_local_item(ItemKind::Class, decl.syntax());
+                    continue;
+                },
+                ModuleItem::ImplDecl(decl) => {
+                    self.report_unread_local_item(ItemKind::Impl, decl.syntax());
                     continue;
                 },
                 ModuleItem::TypeAliasDecl(decl) => {

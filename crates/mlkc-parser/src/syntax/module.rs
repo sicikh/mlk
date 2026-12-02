@@ -24,6 +24,10 @@ use crate::{
     syntax::{
         attribute::{is_at_declaration, parse_attribute_list, parse_visibility},
         auxiliary::parse_name,
+        class::{
+            is_at_deriving, is_at_impl, parse_class_decl, parse_constraint_list,
+            parse_deriving_clause, parse_impl_decl,
+        },
         expr::parse_expr,
         parse_error::{
             alias_after_a_group, expected_constructor, expected_declaration, expected_expr,
@@ -37,8 +41,16 @@ use crate::{
 
 /// The tokens a broken module item is recovered at: the start of the next declaration or
 /// import, which is `#`, `pub`, or the keyword of one of the items the language has.
-const MODULE_ITEM_RECOVERY_SET: TokenSet<SyntaxKind> =
-    token_set![T![#], T![pub], T![fun], T![data], T![type], T![use]];
+const MODULE_ITEM_RECOVERY_SET: TokenSet<SyntaxKind> = token_set![
+    T![#],
+    T![pub],
+    T![fun],
+    T![data],
+    T![type],
+    T![class],
+    T![impl],
+    T![use]
+];
 
 /// The tokens a broken parameter is recovered at: the end of the parameter it was written
 /// in, or the end of the list it belongs to.
@@ -58,8 +70,17 @@ const ADT_FIELD_RECOVERY_SET: TokenSet<SyntaxKind> = token_set![T![,], T![')']];
 
 /// The tokens after a list of constructors: the declaration ends where the next item starts,
 /// which is an item of a module or the `in` of a `local`.
-const CONSTRUCTOR_END_SET: TokenSet<SyntaxKind> =
-    token_set![T![in], T![#], T![pub], T![fun], T![data], T![type], T![use]];
+const CONSTRUCTOR_END_SET: TokenSet<SyntaxKind> = token_set![
+    T![in],
+    T![#],
+    T![pub],
+    T![fun],
+    T![data],
+    T![type],
+    T![class],
+    T![impl],
+    T![use]
+];
 
 /// The tokens a broken constructor is recovered at: the constructor that follows it, or the
 /// end of the declaration it belongs to.
@@ -71,6 +92,8 @@ const CONSTRUCTOR_RECOVERY_SET: TokenSet<SyntaxKind> = token_set![
     T![fun],
     T![data],
     T![type],
+    T![class],
+    T![impl],
     T![use]
 ];
 
@@ -189,6 +212,10 @@ pub(crate) fn parse_module_item(p: &mut MlkParser) -> ParsedSyntax {
         parse_adt_decl(p)
     } else if is_at_declaration(p, TYPE_KW) {
         parse_type_alias_decl(p)
+    } else if is_at_declaration(p, T![class]) {
+        parse_class_decl(p)
+    } else if is_at_impl(p) {
+        parse_impl_decl(p)
     } else {
         ParsedSyntax::Absent
     }
@@ -375,6 +402,8 @@ pub(crate) fn parse_fun_decl(p: &mut MlkParser) -> ParsedSyntax {
     parse_visibility(p);
     p.expect(T![fun]);
     parse_name(p).or_add_diagnostic(p, expected_name);
+    parse_type_parameters(p).ok();
+    parse_constraint_list(p).ok();
     parse_parameters(p).or_add_diagnostic(p, expected_parameters);
     parse_fun_return_type_annotation(p).ok();
     parse_fun_body(p).ok();
@@ -429,6 +458,7 @@ fn parse_adt_decl(p: &mut MlkParser) -> ParsedSyntax {
     parse_type_parameters(p).ok();
     parse_adt_fields(p).ok();
     parse_adt_constructors(p).ok();
+    parse_deriving_clause(p).ok();
 
     Present(m.complete(p, ADT_DECL))
 }
@@ -647,7 +677,7 @@ impl ParseSeparatedList for ConstructorListParse {
     }
 
     fn is_at_list_end(&self, p: &mut MlkParser) -> bool {
-        p.at_ts(CONSTRUCTOR_END_SET)
+        p.at_ts(CONSTRUCTOR_END_SET) || is_at_deriving(p)
     }
 
     fn recover(&mut self, p: &mut MlkParser, parsed_element: ParsedSyntax) -> RecoveryResult {

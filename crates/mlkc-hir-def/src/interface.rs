@@ -52,6 +52,10 @@ pub struct Export {
     pub ty: Option<EntityLoc>,
     /// The entity the module declares under this name, where a value belongs.
     pub value: Option<EntityLoc>,
+    /// The entity the module declares under this name, where a class belongs.
+    pub class: Option<EntityLoc>,
+    /// The entity the module declares under this name, where an impl belongs.
+    pub implementation: Option<EntityLoc>,
     /// The path a public `use` of the name wrote, as it wrote it: unresolved.
     pub reexport: Option<PlainPathId>,
 }
@@ -62,6 +66,8 @@ impl Export {
         match namespace {
             Namespace::Ty => self.ty.as_ref(),
             Namespace::Value => self.value.as_ref(),
+            Namespace::Class => self.class.as_ref(),
+            Namespace::Impl => self.implementation.as_ref(),
             // An entity of the module is never in the module namespace: only a name an import
             // brings in is, and what it is is what the import resolves to.
             Namespace::Module => None,
@@ -70,7 +76,11 @@ impl Export {
 
     /// Whether the name denotes nothing at all.
     pub fn is_empty(&self) -> bool {
-        self.ty.is_none() && self.value.is_none() && self.reexport.is_none()
+        self.ty.is_none()
+            && self.value.is_none()
+            && self.class.is_none()
+            && self.implementation.is_none()
+            && self.reexport.is_none()
     }
 }
 
@@ -290,6 +300,10 @@ impl Interface {
                         match namespace {
                             Namespace::Ty => export.ty.get_or_insert_with(|| entity.clone()),
                             Namespace::Value => export.value.get_or_insert_with(|| entity.clone()),
+                            Namespace::Class => export.class.get_or_insert_with(|| entity.clone()),
+                            Namespace::Impl => {
+                                export.implementation.get_or_insert_with(|| entity.clone())
+                            },
                             Namespace::Module => continue,
                         };
                     }
@@ -414,6 +428,7 @@ mod tests {
             constructors,
             open,
             type_pattern,
+            ..AdtData::default()
         })
     }
 
@@ -505,6 +520,7 @@ mod tests {
                 attributes: Attributes::default(),
                 visibility: Visibility::Public,
                 signature: Signature::default(),
+                ..FunctionData::default()
             }),
             ItemSyntaxLoc::root().child(1),
         );

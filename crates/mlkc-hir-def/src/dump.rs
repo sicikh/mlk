@@ -26,7 +26,11 @@ use crate::{
     body::{Body, Expr, ExprId, Literal, Pat, PatArg, PatId},
     def_map::{ModuleScope, PerNs, ProjectDefMap},
     id::{BodyEntityLoc, EntityLoc, ItemLoc, LocalConstId, LocalFunctionId, ModuleId},
-    item_data::{Attributes, EntityData, FieldData, ModuleAttributes, Signature, Visibility},
+    item_data::{
+        AssocData, Attributes, ClassMember, ConstraintListData, DictionaryEntryData, EntityData,
+        EntryData, FieldData, ImplBodyData, ImplMember, ModuleAttributes, RequiredFormulaData,
+        Signature, Visibility,
+    },
     item_tree::{Entity, ItemTree},
     name::Name,
     path::{PathAnchor, PathData, PathId, PathSegmentData},
@@ -789,11 +793,55 @@ fn entity_data_lines(data: &EntityData, module: ModuleId, item: &ItemLoc) -> Vec
             }
         },
         EntityData::Impl(data) => {
-            if let Some(ty_class) = &data.ty_class {
-                lines.push(type_line("ty_class", Some(ty_class), None, module));
+            lines.push(visibility_line(data.visibility));
+            if data.explicit {
+                lines.push(field_node("explicit"));
             }
-            if let Some(ty) = &data.ty {
-                lines.push(type_line("ty", Some(ty), None, module));
+
+            for parameter in &data.parameters {
+                lines.push(field_node(format!(
+                    "parameter {}: {}",
+                    parameter.name, parameter.kind,
+                )));
+            }
+
+            lines.extend(constraint_lines(&data.constraints, module));
+
+            if let Some(head) = &data.head {
+                lines.push(type_line("head", Some(head), None, module));
+            }
+
+            match &data.body {
+                ImplBodyData::Members(members) => {
+                    for member in members {
+                        lines.extend(member_lines(&member.name, &member.data, module));
+                    }
+                },
+                ImplBodyData::Entry(entry) => {
+                    lines.push(field_node(format!("entry: {}", entry_text(entry, module))));
+                },
+            }
+        },
+        EntityData::Class(data) => {
+            lines.push(visibility_line(data.visibility));
+
+            for parameter in &data.parameters {
+                lines.push(field_node(format!(
+                    "parameter {}: {}",
+                    parameter.name, parameter.kind,
+                )));
+            }
+
+            for superclass in &data.superclasses {
+                lines.push(type_line("superclass", Some(superclass), None, module));
+            }
+
+            for member in &data.members {
+                lines.extend(class_member_lines(&member.name, &member.data, module));
+            }
+
+            if let Some(required) = &data.required {
+                lines.push(field_node(format!("required: {}", required_text(required))));
             }
         },
         EntityData::Use(data) => {
@@ -820,6 +868,145 @@ fn entity_data_lines(data: &EntityData, module: ModuleId, item: &ItemLoc) -> Vec
     }
 
     lines
+}
+
+/// The lines of one member of a class.
+fn class_member_lines(name: &Name, member: &ClassMember, module: ModuleId) -> Vec<Node> {
+    let mut lines = vec![field_node(format!("member {name}:"))];
+
+    match member {
+        ClassMember::Assoc(data) => lines.extend(assoc_lines(data, module)),
+        ClassMember::Function(data) => lines.extend(function_member_lines(data, module)),
+    }
+
+    lines
+}
+
+/// The lines of one member of an impl.
+fn member_lines(name: &Name, member: &ImplMember, module: ModuleId) -> Vec<Node> {
+    let mut lines = vec![field_node(format!("member {name}:"))];
+
+    match member {
+        ImplMember::Assoc(data) => lines.extend(assoc_lines(data, module)),
+        ImplMember::Function(data) => lines.extend(function_member_lines(data, module)),
+    }
+
+    lines
+}
+
+/// The lines of an associated type or a class alias.
+fn assoc_lines(data: &AssocData, module: ModuleId) -> Vec<Node> {
+    let mut lines = Vec::new();
+
+    for parameter in &data.parameters {
+        lines.push(field_node(format!(
+            "binder {}: {}",
+            parameter.name, parameter.kind,
+        )));
+    }
+
+    match &data.ty {
+        Some(ty) => lines.push(type_line("equation", Some(ty), None, module)),
+        None => lines.push(field_node("associated type")),
+    }
+
+    lines
+}
+
+/// The lines of a method of a class or of an impl.
+fn function_member_lines(data: &crate::item_data::FunctionData, module: ModuleId) -> Vec<Node> {
+    let mut lines = Vec::new();
+
+    for parameter in &data.type_parameters {
+        lines.push(field_node(format!(
+            "parameter {}: {}",
+            parameter.name, parameter.kind,
+        )));
+    }
+
+    lines.extend(constraint_lines(&data.constraints, module));
+    lines.extend(signature_lines(&data.signature, module, None));
+
+    lines
+}
+
+/// The lines of the constraints a declaration binds.
+fn constraint_lines(constraints: &ConstraintListData, module: ModuleId) -> Vec<Node> {
+    let mut lines = Vec::new();
+
+    for binder in &constraints.binders {
+        lines.push(type_line(
+            &format!("constraint {}: class", binder.name),
+            Some(&binder.ty),
+            None,
+            module,
+        ));
+    }
+
+    for equation in &constraints.equations {
+        lines.push(type_line("equation", Some(&equation.lhs), None, module));
+        lines.push(type_line("reduces-to", Some(&equation.rhs), None, module));
+    }
+
+    lines
+}
+
+/// A dictionary expression as a reader of a dump reads it.
+fn entry_text(entry: &EntryData, module: ModuleId) -> String {
+    let mut text = format!("{}", entry.name);
+
+    if !entry.type_args.is_empty() {
+        text.push('[');
+
+        for (index, arg) in entry.type_args.iter().enumerate() {
+            if index > 0 {
+                text.push_str(", ");
+            }
+
+            text.push_str(&type_ref(arg, module));
+        }
+
+        text.push(']');
+    }
+
+    if !entry.dictionaries.is_empty() {
+        text.push('{');
+
+        for (index, dictionary) in entry.dictionaries.iter().enumerate() {
+            if index > 0 {
+                text.push_str(", ");
+            }
+
+            text.push_str(&dictionary_text(dictionary, module));
+        }
+
+        text.push('}');
+    }
+
+    text
+}
+
+/// One dictionary of a list, as a reader of a dump reads it.
+fn dictionary_text(dictionary: &DictionaryEntryData, module: ModuleId) -> String {
+    match dictionary {
+        DictionaryEntryData::Plain(entry) => entry_text(entry, module),
+        DictionaryEntryData::Named { binder, entry } => {
+            format!("{} = {}", binder, entry_text(entry, module))
+        },
+    }
+}
+
+/// A required formula as a reader of a dump reads it.
+fn required_text(formula: &RequiredFormulaData) -> String {
+    match formula {
+        RequiredFormulaData::Name(name) => format!("{name}"),
+        RequiredFormulaData::And(left, right) => {
+            format!("({}, {})", required_text(left), required_text(right))
+        },
+        RequiredFormulaData::Or(left, right) => {
+            format!("({} | {})", required_text(left), required_text(right))
+        },
+    }
 }
 
 /// The lines of a signature, parameters first.
@@ -1026,6 +1213,9 @@ fn anchor_text(anchor: &PathAnchor, module: ModuleId) -> String {
         PathAnchor::TypeVar(var) => {
             let owner = match &var.owner {
                 TypeVarOwner::Entity(entity) => item_text(entity, module),
+                TypeVarOwner::Member(member) => {
+                    format!("member {}#{}", member.name, member.disambiguator)
+                },
                 TypeVarOwner::Local(local) => format!("local {local:?}"),
             };
 
@@ -1381,6 +1571,7 @@ mod tests {
                     }],
                     ret: Some(type_path("Unit", PathAnchor::Unresolved)),
                 },
+                ..FunctionData::default()
             }),
             ItemSyntaxLoc::root().child(1),
         );
@@ -1440,6 +1631,7 @@ ITEM TREE
                     }],
                     ret: Some(type_path("Unit", PathAnchor::Unresolved)),
                 },
+                ..FunctionData::default()
             }),
             ItemSyntaxLoc::root().child(1),
         );
@@ -1472,10 +1664,7 @@ ITEM TREE
         // the second of the two is not the same entity as the first, and a dump says so.
         builder.declare(
             None,
-            EntityData::Impl(ImplData {
-                ty_class: None,
-                ty: None,
-            }),
+            EntityData::Impl(ImplData::default()),
             ItemSyntaxLoc::root().child(0),
         );
 
@@ -1486,6 +1675,7 @@ ITEM TREE
                     attributes: Attributes::default(),
                     visibility: Visibility::Private,
                     signature: Signature::default(),
+                    ..FunctionData::default()
                 }),
                 ItemSyntaxLoc::root().child(slot),
             );
@@ -1500,6 +1690,7 @@ MODULE #0 project::main
 
 ITEM TREE
   impl <anon>#0  @0
+    visibility: private
   fun <missing>  @1
     visibility: private
   fun <missing>#1  @2
@@ -1752,6 +1943,7 @@ BODY fun f in module #0
                 }],
                 ret: Some(TypeRef::Infer),
             },
+            ..FunctionData::default()
         });
 
         let lines = entity_data_lines(&data, module(), &ItemLoc::Function(function.clone()));
@@ -1876,6 +2068,8 @@ BODY fun f in module #0
             ty: Some((entity("Point", ItemKind::Adt), Visibility::Public)),
             value: Some((entity("Point", ItemKind::Function), Visibility::Private)),
             module: None,
+            class: None,
+            implementation: None,
         });
         scope.insert(Name::new("data"), PerNs {
             module: Some((

@@ -1,17 +1,21 @@
 //! The surface of one module: the items it declares, and the bodies they own.
 
 use mlkc_hir_def::{
-    AdtData, AdtLoc, AliasData, Attributes, BodyEntityLoc, ConstructorData, EntityData, EntityLoc,
-    FieldData, FunctionData, FunctionLoc, ItemLoc, ItemSyntaxLoc, ItemTree, ItemTreeBuilder, Kind,
-    LocalTarget, ModuleAttributes, ModuleId, Name, PathRoot, PlainPath, PlainPathId, Prelude,
-    ProjectId, TypeParameterData, UseData, UseLoc, Visibility,
+    AdtData, AdtLoc, AliasData, AssocData, Attributes, BodyEntityLoc, ClassData, ClassMember,
+    ClassMemberData, ConstraintListData, ConstructorData, DeriveData, EntityData, EntityLoc,
+    FieldData, FunctionData, FunctionLoc, ImplBodyData, ImplData, ImplMember, ImplMemberData,
+    ItemLoc, ItemSyntaxLoc, ItemTree, ItemTreeBuilder, Kind, LocalTarget, ModuleAttributes,
+    ModuleId, Name, PathRoot, PlainPath, PlainPathId, Prelude, ProjectId, RequiredFormulaData,
+    TypeParameterData, UseData, UseLoc, Visibility,
 };
 use mlkc_rowan::{AstNode, AstSeparatedList};
 use mlkc_span::Span;
 use mlkc_syntax::{
-    AdtDecl, AdtField, AdtFields, AttributeList, Constructor as ConstructorSyntax, FunDecl,
-    ModuleItem, ModuleRoot, SyntaxNode, TypeAliasDecl, TypeParameters, UseDecl, UseGroupItem,
-    UseTree,
+    AdtDecl, AdtField, AdtFields, AssocTypeDecl, AttributeList, ClassDecl,
+    ClassMember as ClassMemberSyntax, Constructor as ConstructorSyntax, DeriveEntry,
+    DerivingClause, FunDecl, ImplBody as ImplBodySyntax, ImplDecl, ImplMember as ImplMemberSyntax,
+    ModuleItem, ModuleRoot, RequiredFormula as RequiredFormulaSyntax, SyntaxNode,
+    Type as TypeSyntax, TypeAliasDecl, TypeParameters, UseDecl, UseGroupItem, UseTree,
 };
 use mlkc_vfs::{FileId, RelPath};
 
@@ -52,6 +56,43 @@ struct LoweredTypeParameter {
 /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
 fn is_cased(name: &Name) -> bool {
     name.as_str().chars().next().is_some_and(char::is_uppercase)
+}
+
+/// A formula over the members of a class, as the `required` declaration writes it.
+///
+/// The tree follows the precedence of the language: `,` is conjunction and binds tighter than
+/// `|`, which is disjunction ([ADR-0036]).
+///
+/// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+fn required_formula(formula: &RequiredFormulaSyntax) -> RequiredFormulaData {
+    match formula {
+        RequiredFormulaSyntax::RequiredName(name) => {
+            RequiredFormulaData::Name(syntax::name(name.name()))
+        },
+        RequiredFormulaSyntax::RequiredGroup(group) => required_operand(group.formula()),
+        RequiredFormulaSyntax::RequiredConjunction(and) => {
+            RequiredFormulaData::And(
+                Box::new(required_operand(and.lhs())),
+                Box::new(required_operand(and.rhs())),
+            )
+        },
+        RequiredFormulaSyntax::RequiredDisjunction(or) => {
+            RequiredFormulaData::Or(
+                Box::new(required_operand(or.lhs())),
+                Box::new(required_operand(or.rhs())),
+            )
+        },
+    }
+}
+
+/// One operand of a formula, which a mistake leaves as the name that is not there.
+fn required_operand(
+    formula: mlkc_rowan::SyntaxResult<RequiredFormulaSyntax>,
+) -> RequiredFormulaData {
+    formula.map_or_else(
+        |_| RequiredFormulaData::Name(Name::missing()),
+        |formula| required_formula(&formula),
+    )
 }
 
 /// Lowers the items of `root` into the item tree of `module`.
@@ -335,6 +376,8 @@ impl ItemLowering<'_> {
                 Some(ModuleItem::FunDecl(decl)) => self.function(&decl, position),
                 Some(ModuleItem::AdtDecl(decl)) => self.adt(&decl, position),
                 Some(ModuleItem::TypeAliasDecl(decl)) => self.alias(&decl, position),
+                Some(ModuleItem::ClassDecl(decl)) => self.class(&decl, position),
+                Some(ModuleItem::ImplDecl(decl)) => self.implementation(&decl, position),
                 Some(ModuleItem::UseDecl(decl)) => self.import(&decl, position),
                 Some(ModuleItem::BogusDecl(_)) | None => {},
             }
@@ -346,21 +389,24 @@ impl ItemLowering<'_> {
         let attributes = self.attributes(&decl.attributes());
         let visibility = decl::visibility(decl.visibility_token());
         let signature = decl::signature(decl, self.file, &mut self.diagnostics);
+        let parameters = self.type_parameters(decl.type_parameters());
+        let name = syntax::name(decl.name());
 
+        self.repeated_type_parameters(&name, &parameters);
         self.written_names(decl);
 
         let data = EntityData::Function(FunctionData {
             attributes,
             visibility,
             signature,
+            type_parameters: parameters
+                .into_iter()
+                .map(|parameter| parameter.data)
+                .collect(),
+            constraints: decl::constraints(decl, self.file, &mut self.diagnostics),
         });
 
-        let loc = self.entity(
-            decl.syntax(),
-            position,
-            Some(syntax::name(decl.name())),
-            data,
-        );
+        let loc = self.entity(decl.syntax(), position, Some(name), data);
         let function = FunctionLoc::try_from(loc.item.clone()).expect("a function is a function");
 
         self.function_rules(decl, &function, attributes, visibility);
@@ -383,6 +429,18 @@ impl ItemLowering<'_> {
     /// at are what the module has to know: what it knows of them is read once the module is
     /// whole ([`unresolved`]).
     fn written_names(&mut self, decl: &FunDecl) {
+        let mut bound = Vec::new();
+
+        if let Some(parameters) = decl.type_parameters() {
+            for parameter in parameters
+                .parameters()
+                .iter()
+                .filter_map(|parameter| parameter.ok())
+            {
+                bound.push(syntax::name(parameter.name()));
+            }
+        }
+
         for parameter in decl::parameters(decl).into_iter().flatten() {
             let Some(ty) = parameter
                 .type_annotation()
@@ -391,14 +449,14 @@ impl ItemLowering<'_> {
                 continue;
             };
 
-            path::written_names(ty.syntax(), &mut self.names);
+            path::written_names(ty.syntax(), &bound, &mut self.names);
         }
 
         if let Some(ty) = decl
             .return_type_annotation()
             .and_then(|annotation| annotation.return_type().ok())
         {
-            path::written_names(ty.syntax(), &mut self.names);
+            path::written_names(ty.syntax(), &bound, &mut self.names);
         }
     }
 
@@ -620,6 +678,9 @@ impl ItemLowering<'_> {
         let sole_private = constructors.len() == 1 && any_private;
         let type_pattern = visibility.is_public() && sole_private && is_cased(&data_name);
         let open = visibility.is_public() && any_private && !type_pattern;
+        let derives = decl
+            .deriving()
+            .map_or_else(Vec::new, |clause| self.derives(&clause, visibility));
 
         let data = EntityData::Adt(AdtData {
             attributes,
@@ -646,6 +707,7 @@ impl ItemLowering<'_> {
                 .collect(),
             open,
             type_pattern,
+            derives,
         });
 
         let loc = self.entity(decl.syntax(), position, Some(data_name), data);
@@ -706,6 +768,404 @@ impl ItemLowering<'_> {
         });
 
         self.entity(decl.syntax(), position, Some(name), data);
+    }
+
+    /// Declares one class and its members ([ADR-0036]).
+    ///
+    /// A member is a name of the class's namespace, so its identity is the class and the name
+    /// it is written under ([ADR-0038]). A body of a member is not read yet: the identity a
+    /// body is checked under is not part of the HIR, and the member is read as its declaration.
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    fn class(&mut self, decl: &ClassDecl, position: ItemSyntaxLoc) {
+        let attributes = self.attributes(&decl.attributes());
+        let visibility = decl::visibility(decl.visibility_token());
+        let name = syntax::name(decl.name());
+        let parameters = self.type_parameters(decl.parameters());
+
+        self.repeated_type_parameters(&name, &parameters);
+
+        let superclasses = decl.superclasses().map_or_else(Vec::new, |list| {
+            list.types()
+                .syntax()
+                .children()
+                .filter_map(TypeSyntax::cast)
+                .map(|ty| ty::type_of(ty, self.file, &mut self.diagnostics))
+                .collect()
+        });
+
+        let mut members = Vec::new();
+        let mut seen = Vec::new();
+        let mut required = None;
+        let mut required_written = false;
+
+        let list = decl.members();
+
+        for node in list.syntax().children() {
+            let Some(member) = ClassMemberSyntax::cast(node) else {
+                continue;
+            };
+
+            match member {
+                ClassMemberSyntax::AssocTypeDecl(assoc) => {
+                    let member_name = syntax::name(assoc.name());
+                    let disambiguator =
+                        self.class_member_name(&name, &member_name, assoc.syntax(), &mut seen);
+
+                    members.push(ClassMemberData {
+                        name: member_name,
+                        disambiguator,
+                        data: ClassMember::Assoc(self.assoc_type(&assoc)),
+                    });
+                },
+                ClassMemberSyntax::FunDecl(function) => {
+                    let member_name = syntax::name(function.name());
+                    let disambiguator =
+                        self.class_member_name(&name, &member_name, function.syntax(), &mut seen);
+
+                    if function.body().is_some() {
+                        let error = LoweringError::MemberBodyNotRead {
+                            owner: name.clone(),
+                            member: member_name.clone(),
+                        };
+                        let diagnostic =
+                            LoweringDiag::new(error, syntax::span(self.file, function.syntax()));
+
+                        self.diagnostics.push(diagnostic);
+                    }
+
+                    let data = self.function_data(&function, visibility, &name, &member_name);
+
+                    members.push(ClassMemberData {
+                        name: member_name,
+                        disambiguator,
+                        data: ClassMember::Function(data),
+                    });
+                },
+                ClassMemberSyntax::RequiredDecl(required_decl) => {
+                    if required_written {
+                        let error = LoweringError::DuplicateRequired {
+                            class: name.clone(),
+                        };
+                        let diagnostic = LoweringDiag::new(
+                            error,
+                            syntax::span(self.file, required_decl.syntax()),
+                        );
+
+                        self.diagnostics.push(diagnostic);
+                    }
+
+                    required_written = true;
+                    required = required_decl
+                        .formula()
+                        .ok()
+                        .map(|formula| required_formula(&formula));
+                },
+                ClassMemberSyntax::BogusClassMember(_) => {},
+            }
+        }
+
+        let data = EntityData::Class(ClassData {
+            attributes,
+            visibility,
+            parameters: parameters
+                .into_iter()
+                .map(|parameter| parameter.data)
+                .collect(),
+            superclasses,
+            members,
+            required,
+        });
+
+        self.entity(decl.syntax(), position, Some(name), data);
+    }
+
+    /// Declares one impl and its members, or the entry it is another name for ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    fn implementation(&mut self, decl: &ImplDecl, position: ItemSyntaxLoc) {
+        let attributes = self.attributes(&decl.attributes());
+        let visibility = decl::visibility(decl.visibility_token());
+        let explicit = decl.explicit_token().is_some();
+        let name = syntax::name(decl.name());
+        let parameters = self.type_parameters(decl.parameters());
+
+        self.repeated_type_parameters(&name, &parameters);
+
+        let constraints = decl
+            .constraints()
+            .map_or_else(ConstraintListData::default, |list| {
+                decl::constraints_of(&list, self.file, &mut self.diagnostics)
+            });
+        let head = Some(ty::type_ref(
+            decl.head().ok(),
+            self.file,
+            &mut self.diagnostics,
+        ));
+
+        let body = match decl.body() {
+            Ok(ImplBodySyntax::ImplMembers(members)) => {
+                let mut data = Vec::new();
+                let mut seen = Vec::new();
+
+                for node in members.members().syntax().children() {
+                    let Some(member) = ImplMemberSyntax::cast(node.clone()) else {
+                        continue;
+                    };
+
+                    match member {
+                        ImplMemberSyntax::AssocTypeDecl(assoc) => {
+                            let member_name = syntax::name(assoc.name());
+                            let disambiguator = self.impl_member_name(
+                                &name,
+                                &member_name,
+                                assoc.syntax(),
+                                &mut seen,
+                            );
+                            let assoc = self.assoc_type(&assoc);
+
+                            if assoc.ty.is_none() {
+                                let error = LoweringError::ImplAssocWithoutEquation {
+                                    implementation: name.clone(),
+                                    member: member_name.clone(),
+                                };
+                                let diagnostic =
+                                    LoweringDiag::new(error, syntax::span(self.file, &node));
+
+                                self.diagnostics.push(diagnostic);
+                            }
+
+                            data.push(ImplMemberData {
+                                name: member_name,
+                                disambiguator,
+                                data: ImplMember::Assoc(assoc),
+                            });
+                        },
+                        ImplMemberSyntax::FunDecl(function) => {
+                            let member_name = syntax::name(function.name());
+                            let disambiguator = self.impl_member_name(
+                                &name,
+                                &member_name,
+                                function.syntax(),
+                                &mut seen,
+                            );
+
+                            let error = if function.body().is_none() {
+                                Some(LoweringError::ImplMemberWithoutBody {
+                                    implementation: name.clone(),
+                                    member: member_name.clone(),
+                                })
+                            } else {
+                                Some(LoweringError::MemberBodyNotRead {
+                                    owner: name.clone(),
+                                    member: member_name.clone(),
+                                })
+                            };
+
+                            if let Some(error) = error {
+                                let diagnostic = LoweringDiag::new(
+                                    error,
+                                    syntax::span(self.file, function.syntax()),
+                                );
+
+                                self.diagnostics.push(diagnostic);
+                            }
+
+                            let member_data =
+                                self.function_data(&function, visibility, &name, &member_name);
+
+                            data.push(ImplMemberData {
+                                name: member_name,
+                                disambiguator,
+                                data: ImplMember::Function(member_data),
+                            });
+                        },
+                        ImplMemberSyntax::BogusImplMember(_) => {},
+                    }
+                }
+
+                ImplBodyData::Members(data)
+            },
+            Ok(ImplBodySyntax::ImplEntry(entry)) => {
+                ImplBodyData::Entry(decl::entry(
+                    entry.name(),
+                    entry.type_args(),
+                    entry.dictionaries(),
+                    self.file,
+                    &mut self.diagnostics,
+                ))
+            },
+            Err(_) => ImplBodyData::Members(Vec::new()),
+        };
+
+        let data = EntityData::Impl(ImplData {
+            attributes,
+            visibility,
+            explicit,
+            parameters: parameters
+                .into_iter()
+                .map(|parameter| parameter.data)
+                .collect(),
+            constraints,
+            head,
+            body,
+        });
+
+        self.entity(decl.syntax(), position, Some(name), data);
+    }
+
+    /// Lowers an associated type, or the alias the class's namespace gives a type.
+    fn assoc_type(&mut self, decl: &AssocTypeDecl) -> AssocData {
+        let parameters = self.type_parameters(decl.parameters());
+
+        AssocData {
+            parameters: parameters
+                .into_iter()
+                .map(|parameter| parameter.data)
+                .collect(),
+            ty: decl
+                .equation()
+                .map(|equation| ty::type_ref(equation.ty().ok(), self.file, &mut self.diagnostics)),
+        }
+    }
+
+    /// Lowers a method of a class or of an impl, and reports what a member may not carry.
+    fn function_data(
+        &mut self,
+        decl: &FunDecl,
+        visibility: Visibility,
+        owner: &Name,
+        member: &Name,
+    ) -> FunctionData {
+        if decl.visibility_token().is_some() {
+            let error = LoweringError::MemberVisibility {
+                owner: owner.clone(),
+                member: member.clone(),
+            };
+            let diagnostic = LoweringDiag::new(error, syntax::span(self.file, decl.syntax()));
+
+            self.diagnostics.push(diagnostic);
+        }
+
+        let parameters = self.type_parameters(decl.type_parameters());
+        self.repeated_type_parameters(member, &parameters);
+
+        FunctionData {
+            attributes: self.attributes(&decl.attributes()),
+            visibility,
+            signature: decl::signature(decl, self.file, &mut self.diagnostics),
+            type_parameters: parameters
+                .into_iter()
+                .map(|parameter| parameter.data)
+                .collect(),
+            constraints: decl::constraints(decl, self.file, &mut self.diagnostics),
+        }
+    }
+
+    /// Lowers the impls a data declaration derives ([ADR-0039]).
+    ///
+    /// [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
+    fn derives(&mut self, clause: &DerivingClause, data_visibility: Visibility) -> Vec<DeriveData> {
+        clause
+            .entries()
+            .syntax()
+            .children()
+            .filter_map(DeriveEntry::cast)
+            .map(|entry| {
+                let visibility = if entry.visibility_token().is_some() {
+                    Visibility::Private
+                } else {
+                    data_visibility
+                };
+                let name = syntax::name(entry.name());
+                let class = ty::type_ref(entry.class().ok(), self.file, &mut self.diagnostics);
+                let constraints = entry
+                    .constraints()
+                    .map_or_else(ConstraintListData::default, |list| {
+                        decl::constraints_of(&list, self.file, &mut self.diagnostics)
+                    });
+
+                DeriveData {
+                    visibility,
+                    name,
+                    class,
+                    constraints,
+                }
+            })
+            .collect()
+    }
+
+    /// The name of a member of a class, and which member of that name it is.
+    fn class_member_name(
+        &mut self,
+        class: &Name,
+        member: &Name,
+        node: &SyntaxNode,
+        seen: &mut Vec<Name>,
+    ) -> u32 {
+        let disambiguator = seen.iter().filter(|seen| *seen == member).count() as u32;
+
+        if disambiguator > 0 {
+            let error = LoweringError::DuplicateClassMember {
+                class: class.clone(),
+                name: member.clone(),
+            };
+            let diagnostic = LoweringDiag::new(error, syntax::span(self.file, node));
+
+            self.diagnostics.push(diagnostic);
+        }
+
+        seen.push(member.clone());
+        disambiguator
+    }
+
+    /// The name of a member of an impl, and which member of that name it is.
+    fn impl_member_name(
+        &mut self,
+        implementation: &Name,
+        member: &Name,
+        node: &SyntaxNode,
+        seen: &mut Vec<Name>,
+    ) -> u32 {
+        let disambiguator = seen.iter().filter(|seen| *seen == member).count() as u32;
+
+        if disambiguator > 0 {
+            let error = LoweringError::DuplicateImplMember {
+                implementation: implementation.clone(),
+                name: member.clone(),
+            };
+            let diagnostic = LoweringDiag::new(error, syntax::span(self.file, node));
+
+            self.diagnostics.push(diagnostic);
+        }
+
+        seen.push(member.clone());
+        disambiguator
+    }
+
+    /// Reports a type parameter name another parameter of the same declaration is written with.
+    fn repeated_type_parameters(
+        &mut self,
+        declaration: &Name,
+        parameters: &[LoweredTypeParameter],
+    ) {
+        let mut seen: Vec<Name> = Vec::new();
+
+        for parameter in parameters {
+            if !seen.contains(&parameter.data.name) {
+                seen.push(parameter.data.name.clone());
+                continue;
+            }
+
+            let error = LoweringError::DuplicateTypeParameter {
+                declaration: declaration.clone(),
+                name: parameter.data.name.clone(),
+            };
+            let diagnostic = LoweringDiag::new(error, parameter.name_span);
+
+            self.diagnostics.push(diagnostic);
+        }
     }
 
     /// Lowers the parameters a declaration takes, in the order they are written.

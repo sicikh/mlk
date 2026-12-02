@@ -8,8 +8,7 @@
 
 use mlkc_hir_def::{
     Attributes, BodyEntityLoc, BodyLoc, EntityData, EntityLoc, FunctionData, ItemLoc,
-    ItemSyntaxLoc, ItemTreeBuilder, ModuleId, Name, PathRoot, PlainPath, PlainPathId, Signature,
-    Visibility,
+    ItemSyntaxLoc, ItemTreeBuilder, ModuleId, Name, PathRoot, PlainPath, PlainPathId, Visibility,
 };
 use mlkc_vfs::FileId;
 
@@ -23,8 +22,8 @@ pub(crate) fn owner() -> BodyEntityLoc {
         Some(Name::new("main")),
         EntityData::Function(FunctionData {
             attributes: Attributes::default(),
-            visibility: Visibility::Public,
-            signature: Signature::default(),
+            visibility: Visibility::Private,
+            ..FunctionData::default()
         }),
         ItemSyntaxLoc::root().child(0),
     );

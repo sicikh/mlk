@@ -22,6 +22,7 @@ macro_rules! for_each_item_kind {
             Impl(ImplData, ImplLoc, ModuleImplId, "impl"),
             Use(UseData, UseLoc, ModuleUseId, "use"),
             Alias(AliasData, AliasLoc, ModuleAliasId, "type"),
+            Class(ClassData, ClassLoc, ModuleClassId, "class"),
         }
     };
 }

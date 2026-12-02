@@ -320,47 +320,7 @@ impl<'w, 'a> Resolver<'w, 'a> {
         let tree = self.tree;
 
         for (item, id) in tree.entities() {
-            let types: Vec<(Option<TypePlace>, &'a TypeRef)> = match tree.entity(id).data() {
-                EntityData::Function(data) => {
-                    data.signature
-                        .params
-                        .iter()
-                        .enumerate()
-                        .filter_map(|(index, parameter)| {
-                            Some((Some(TypePlace::Parameter(index)), parameter.ty.as_ref()?))
-                        })
-                        .chain(
-                            data.signature
-                                .ret
-                                .iter()
-                                .map(|ty| (Some(TypePlace::Result), ty)),
-                        )
-                        .collect()
-                },
-                EntityData::Const(data) => data.ty.iter().map(|ty| (None, ty)).collect(),
-                EntityData::Alias(data) => data.ty.iter().map(|ty| (None, ty)).collect(),
-                EntityData::Impl(data) => {
-                    data.ty_class
-                        .iter()
-                        .chain(data.ty.iter())
-                        .map(|ty| (None, ty))
-                        .collect()
-                },
-                EntityData::Adt(data) => {
-                    data.fields
-                        .iter()
-                        .chain(
-                            data.constructors
-                                .iter()
-                                .flat_map(|constructor| constructor.fields.iter()),
-                        )
-                        .map(|field| (None, &field.ty))
-                        .collect()
-                },
-                EntityData::Use(_) => Vec::new(),
-            };
-
-            for (place, ty) in types {
+            for (place, ty) in crate::graph::declared_types(tree, id) {
                 self.check_type(&item, place, ty);
             }
         }
@@ -533,6 +493,8 @@ impl<'w, 'a> Resolver<'w, 'a> {
                 match namespace {
                     Namespace::Ty => per_ns.ty = Some((entity.clone(), visibility)),
                     Namespace::Value => per_ns.value = Some((entity.clone(), visibility)),
+                    Namespace::Class => per_ns.class = Some((entity.clone(), visibility)),
+                    Namespace::Impl => per_ns.implementation = Some((entity.clone(), visibility)),
                     Namespace::Module => {},
                 }
             }
@@ -589,6 +551,18 @@ fn fill(per_ns: &mut PerNs, target: &Target, visibility: Visibility) {
         && per_ns.value.is_none()
     {
         per_ns.value = Some((entity.clone(), visibility));
+    }
+
+    if let Some(entity) = target.class()
+        && per_ns.class.is_none()
+    {
+        per_ns.class = Some((entity.clone(), visibility));
+    }
+
+    if let Some(entity) = target.implementation()
+        && per_ns.implementation.is_none()
+    {
+        per_ns.implementation = Some((entity.clone(), visibility));
     }
 
     if let Some(module) = target.module()

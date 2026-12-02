@@ -50,6 +50,8 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@182..187 "calls" [] [],
             },
+            type_parameters: missing (optional),
+            constraints: missing (optional),
             parameters: Parameters {
                 l_paren_token: L_PAREN@187..188 "(" [] [],
                 items: ParameterList [],
@@ -84,6 +86,7 @@ ModuleRoot {
                                 },
                             },
                         },
+                        dictionaries: missing (optional),
                         l_paren_token: L_PAREN@202..203 "(" [] [],
                         arguments: ArgumentList [
                             IntLiteral {
@@ -92,6 +95,7 @@ ModuleRoot {
                         ],
                         r_paren_token: R_PAREN@204..205 ")" [] [],
                     },
+                    dictionaries: missing (optional),
                     l_paren_token: L_PAREN@205..206 "(" [] [],
                     arguments: ArgumentList [
                         IntLiteral {
@@ -109,6 +113,8 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@214..220 "passed" [] [],
             },
+            type_parameters: missing (optional),
+            constraints: missing (optional),
             parameters: Parameters {
                 l_paren_token: L_PAREN@220..221 "(" [] [],
                 items: ParameterList [],
@@ -152,6 +158,7 @@ ModuleRoot {
                             type_args: missing (optional),
                         },
                     },
+                    dictionaries: missing (optional),
                     l_paren_token: L_PAREN@249..250 "(" [] [],
                     arguments: ArgumentList [
                         IntLiteral {
@@ -173,6 +180,8 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@261..268 "chained" [] [],
             },
+            type_parameters: missing (optional),
+            constraints: missing (optional),
             parameters: Parameters {
                 l_paren_token: L_PAREN@268..269 "(" [] [],
                 items: ParameterList [],
@@ -217,6 +226,7 @@ ModuleRoot {
                                 type_args: missing (optional),
                             },
                         },
+                        dictionaries: missing (optional),
                         l_paren_token: L_PAREN@293..294 "(" [] [],
                         arguments: ArgumentList [],
                         r_paren_token: R_PAREN@294..295 ")" [] [],
@@ -231,6 +241,7 @@ ModuleRoot {
                             type_args: missing (optional),
                         },
                     },
+                    dictionaries: missing (optional),
                     l_paren_token: L_PAREN@305..306 "(" [] [],
                     arguments: ArgumentList [],
                     r_paren_token: R_PAREN@306..307 ")" [] [],
@@ -244,6 +255,8 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@313..342 "a_step_may_be_named_by_a_path" [] [],
             },
+            type_parameters: missing (optional),
+            constraints: missing (optional),
             parameters: Parameters {
                 l_paren_token: L_PAREN@342..343 "(" [] [],
                 items: ParameterList [],
@@ -309,6 +322,7 @@ ModuleRoot {
                             type_args: missing (optional),
                         },
                     },
+                    dictionaries: missing (optional),
                     l_paren_token: L_PAREN@381..382 "(" [] [],
                     arguments: ArgumentList [
                         IntLiteral {
@@ -326,6 +340,8 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@390..396 "fields" [] [],
             },
+            type_parameters: missing (optional),
+            constraints: missing (optional),
             parameters: Parameters {
                 l_paren_token: L_PAREN@396..397 "(" [] [],
                 items: ParameterList [],
@@ -379,6 +395,8 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@433..450 "a_field_of_a_call" [] [],
             },
+            type_parameters: missing (optional),
+            constraints: missing (optional),
             parameters: Parameters {
                 l_paren_token: L_PAREN@450..451 "(" [] [],
                 items: ParameterList [],
@@ -413,6 +431,7 @@ ModuleRoot {
                                 },
                             },
                         },
+                        dictionaries: missing (optional),
                         l_paren_token: L_PAREN@465..466 "(" [] [],
                         arguments: ArgumentList [
                             IntLiteral {
@@ -435,6 +454,8 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@480..497 "a_field_of_a_step" [] [],
             },
+            type_parameters: missing (optional),
+            constraints: missing (optional),
             parameters: Parameters {
                 l_paren_token: L_PAREN@497..498 "(" [] [],
                 items: ParameterList [],
@@ -479,6 +500,7 @@ ModuleRoot {
                                 type_args: missing (optional),
                             },
                         },
+                        dictionaries: missing (optional),
                         l_paren_token: L_PAREN@523..524 "(" [] [],
                         arguments: ArgumentList [],
                         r_paren_token: R_PAREN@524..525 ")" [] [],
@@ -497,6 +519,8 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@647..676 "a_field_that_holds_a_function" [] [],
             },
+            type_parameters: missing (optional),
+            constraints: missing (optional),
             parameters: Parameters {
                 l_paren_token: L_PAREN@676..677 "(" [] [],
                 items: ParameterList [],
@@ -536,6 +560,7 @@ ModuleRoot {
                             value_token: IDENT@697..704 "handler" [] [],
                         },
                     },
+                    dictionaries: missing (optional),
                     l_paren_token: L_PAREN@704..705 "(" [] [],
                     arguments: ArgumentList [
                         IntLiteral {
@@ -564,11 +589,13 @@ ModuleRoot {
       2: FUN_KW@0..182 "fun" [Comments("// What a value may b ..."), Newline("\n"), Comments("// and a field read.  ..."), Newline("\n"), Newline("\n")] [Whitespace(" ")]
       3: NAME@182..187
         0: IDENT@182..187 "calls" [] []
-      4: PARAMETERS@187..189
+      4: (empty)
+      5: (empty)
+      6: PARAMETERS@187..189
         0: L_PAREN@187..188 "(" [] []
         1: PARAMETER_LIST@188..188
         2: R_PAREN@188..189 ")" [] []
-      5: FUN_RETURN_TYPE_ANNOTATION@189..195
+      7: FUN_RETURN_TYPE_ANNOTATION@189..195
         0: COLON@189..191 ":" [] [Whitespace(" ")]
         1: PATH_TYPE@191..195
           0: PATH@191..195
@@ -577,7 +604,7 @@ ModuleRoot {
               0: NAME@191..195
                 0: IDENT@191..195 "Int" [] [Whitespace(" ")]
               1: (empty)
-      6: FUN_BODY@195..208
+      8: FUN_BODY@195..208
         0: EQ@195..196 "=" [] []
         1: CALL_EXPR@196..208
           0: CALL_EXPR@196..205
@@ -588,27 +615,31 @@ ModuleRoot {
                   0: NAME@196..202
                     0: IDENT@196..202 "f" [Newline("\n"), Whitespace("    ")] []
                   1: (empty)
-            1: L_PAREN@202..203 "(" [] []
-            2: ARGUMENT_LIST@203..204
+            1: (empty)
+            2: L_PAREN@202..203 "(" [] []
+            3: ARGUMENT_LIST@203..204
               0: INT_LITERAL@203..204
                 0: INT_LITERAL@203..204 "1" [] []
-            3: R_PAREN@204..205 ")" [] []
-          1: L_PAREN@205..206 "(" [] []
-          2: ARGUMENT_LIST@206..207
+            4: R_PAREN@204..205 ")" [] []
+          1: (empty)
+          2: L_PAREN@205..206 "(" [] []
+          3: ARGUMENT_LIST@206..207
             0: INT_LITERAL@206..207
               0: INT_LITERAL@206..207 "2" [] []
-          3: R_PAREN@207..208 ")" [] []
+          4: R_PAREN@207..208 ")" [] []
     1: FUN_DECL@208..255
       0: ATTRIBUTE_LIST@208..208
       1: (empty)
       2: FUN_KW@208..214 "fun" [Newline("\n"), Newline("\n")] [Whitespace(" ")]
       3: NAME@214..220
         0: IDENT@214..220 "passed" [] []
-      4: PARAMETERS@220..222
+      4: (empty)
+      5: (empty)
+      6: PARAMETERS@220..222
         0: L_PAREN@220..221 "(" [] []
         1: PARAMETER_LIST@221..221
         2: R_PAREN@221..222 ")" [] []
-      5: FUN_RETURN_TYPE_ANNOTATION@222..228
+      7: FUN_RETURN_TYPE_ANNOTATION@222..228
         0: COLON@222..224 ":" [] [Whitespace(" ")]
         1: PATH_TYPE@224..228
           0: PATH@224..228
@@ -617,7 +648,7 @@ ModuleRoot {
               0: NAME@224..228
                 0: IDENT@224..228 "Int" [] [Whitespace(" ")]
               1: (empty)
-      6: FUN_BODY@228..255
+      8: FUN_BODY@228..255
         0: EQ@228..229 "=" [] []
         1: UFCS_CALL@229..255
           0: PATH_EXPR@229..239
@@ -634,25 +665,28 @@ ModuleRoot {
               0: NAME@241..249
                 0: IDENT@241..249 "function" [] []
               1: (empty)
-          3: L_PAREN@249..250 "(" [] []
-          4: ARGUMENT_LIST@250..254
+          3: (empty)
+          4: L_PAREN@249..250 "(" [] []
+          5: ARGUMENT_LIST@250..254
             0: INT_LITERAL@250..251
               0: INT_LITERAL@250..251 "1" [] []
             1: COMMA@251..253 "," [] [Whitespace(" ")]
             2: INT_LITERAL@253..254
               0: INT_LITERAL@253..254 "2" [] []
-          5: R_PAREN@254..255 ")" [] []
+          6: R_PAREN@254..255 ")" [] []
     2: FUN_DECL@255..307
       0: ATTRIBUTE_LIST@255..255
       1: (empty)
       2: FUN_KW@255..261 "fun" [Newline("\n"), Newline("\n")] [Whitespace(" ")]
       3: NAME@261..268
         0: IDENT@261..268 "chained" [] []
-      4: PARAMETERS@268..270
+      4: (empty)
+      5: (empty)
+      6: PARAMETERS@268..270
         0: L_PAREN@268..269 "(" [] []
         1: PARAMETER_LIST@269..269
         2: R_PAREN@269..270 ")" [] []
-      5: FUN_RETURN_TYPE_ANNOTATION@270..276
+      7: FUN_RETURN_TYPE_ANNOTATION@270..276
         0: COLON@270..272 ":" [] [Whitespace(" ")]
         1: PATH_TYPE@272..276
           0: PATH@272..276
@@ -661,7 +695,7 @@ ModuleRoot {
               0: NAME@272..276
                 0: IDENT@272..276 "Int" [] [Whitespace(" ")]
               1: (empty)
-      6: FUN_BODY@276..307
+      8: FUN_BODY@276..307
         0: EQ@276..277 "=" [] []
         1: UFCS_CALL@277..307
           0: UFCS_CALL@277..295
@@ -679,9 +713,10 @@ ModuleRoot {
                 0: NAME@289..293
                   0: IDENT@289..293 "load" [] []
                 1: (empty)
-            3: L_PAREN@293..294 "(" [] []
-            4: ARGUMENT_LIST@294..294
-            5: R_PAREN@294..295 ")" [] []
+            3: (empty)
+            4: L_PAREN@293..294 "(" [] []
+            5: ARGUMENT_LIST@294..294
+            6: R_PAREN@294..295 ")" [] []
           1: ARROW@295..297 "->" [] []
           2: PATH@297..305
             0: (empty)
@@ -689,20 +724,23 @@ ModuleRoot {
               0: NAME@297..305
                 0: IDENT@297..305 "validate" [] []
               1: (empty)
-          3: L_PAREN@305..306 "(" [] []
-          4: ARGUMENT_LIST@306..306
-          5: R_PAREN@306..307 ")" [] []
+          3: (empty)
+          4: L_PAREN@305..306 "(" [] []
+          5: ARGUMENT_LIST@306..306
+          6: R_PAREN@306..307 ")" [] []
     3: FUN_DECL@307..384
       0: ATTRIBUTE_LIST@307..307
       1: (empty)
       2: FUN_KW@307..313 "fun" [Newline("\n"), Newline("\n")] [Whitespace(" ")]
       3: NAME@313..342
         0: IDENT@313..342 "a_step_may_be_named_by_a_path" [] []
-      4: PARAMETERS@342..344
+      4: (empty)
+      5: (empty)
+      6: PARAMETERS@342..344
         0: L_PAREN@342..343 "(" [] []
         1: PARAMETER_LIST@343..343
         2: R_PAREN@343..344 ")" [] []
-      5: FUN_RETURN_TYPE_ANNOTATION@344..350
+      7: FUN_RETURN_TYPE_ANNOTATION@344..350
         0: COLON@344..346 ":" [] [Whitespace(" ")]
         1: PATH_TYPE@346..350
           0: PATH@346..350
@@ -711,7 +749,7 @@ ModuleRoot {
               0: NAME@346..350
                 0: IDENT@346..350 "Int" [] [Whitespace(" ")]
               1: (empty)
-      6: FUN_BODY@350..384
+      8: FUN_BODY@350..384
         0: EQ@350..351 "=" [] []
         1: UFCS_CALL@351..384
           0: PATH_EXPR@351..361
@@ -742,22 +780,25 @@ ModuleRoot {
               0: NAME@375..381
                 0: IDENT@375..381 "insert" [] []
               1: (empty)
-          3: L_PAREN@381..382 "(" [] []
-          4: ARGUMENT_LIST@382..383
+          3: (empty)
+          4: L_PAREN@381..382 "(" [] []
+          5: ARGUMENT_LIST@382..383
             0: INT_LITERAL@382..383
               0: INT_LITERAL@382..383 "1" [] []
-          5: R_PAREN@383..384 ")" [] []
+          6: R_PAREN@383..384 ")" [] []
     4: FUN_DECL@384..427
       0: ATTRIBUTE_LIST@384..384
       1: (empty)
       2: FUN_KW@384..390 "fun" [Newline("\n"), Newline("\n")] [Whitespace(" ")]
       3: NAME@390..396
         0: IDENT@390..396 "fields" [] []
-      4: PARAMETERS@396..398
+      4: (empty)
+      5: (empty)
+      6: PARAMETERS@396..398
         0: L_PAREN@396..397 "(" [] []
         1: PARAMETER_LIST@397..397
         2: R_PAREN@397..398 ")" [] []
-      5: FUN_RETURN_TYPE_ANNOTATION@398..404
+      7: FUN_RETURN_TYPE_ANNOTATION@398..404
         0: COLON@398..400 ":" [] [Whitespace(" ")]
         1: PATH_TYPE@400..404
           0: PATH@400..404
@@ -766,7 +807,7 @@ ModuleRoot {
               0: NAME@400..404
                 0: IDENT@400..404 "Int" [] [Whitespace(" ")]
               1: (empty)
-      6: FUN_BODY@404..427
+      8: FUN_BODY@404..427
         0: EQ@404..405 "=" [] []
         1: FIELD_EXPR@405..427
           0: FIELD_EXPR@405..422
@@ -789,11 +830,13 @@ ModuleRoot {
       2: FUN_KW@427..433 "fun" [Newline("\n"), Newline("\n")] [Whitespace(" ")]
       3: NAME@433..450
         0: IDENT@433..450 "a_field_of_a_call" [] []
-      4: PARAMETERS@450..452
+      4: (empty)
+      5: (empty)
+      6: PARAMETERS@450..452
         0: L_PAREN@450..451 "(" [] []
         1: PARAMETER_LIST@451..451
         2: R_PAREN@451..452 ")" [] []
-      5: FUN_RETURN_TYPE_ANNOTATION@452..458
+      7: FUN_RETURN_TYPE_ANNOTATION@452..458
         0: COLON@452..454 ":" [] [Whitespace(" ")]
         1: PATH_TYPE@454..458
           0: PATH@454..458
@@ -802,7 +845,7 @@ ModuleRoot {
               0: NAME@454..458
                 0: IDENT@454..458 "Int" [] [Whitespace(" ")]
               1: (empty)
-      6: FUN_BODY@458..474
+      8: FUN_BODY@458..474
         0: EQ@458..459 "=" [] []
         1: FIELD_EXPR@459..474
           0: CALL_EXPR@459..468
@@ -813,11 +856,12 @@ ModuleRoot {
                   0: NAME@459..465
                     0: IDENT@459..465 "f" [Newline("\n"), Whitespace("    ")] []
                   1: (empty)
-            1: L_PAREN@465..466 "(" [] []
-            2: ARGUMENT_LIST@466..467
+            1: (empty)
+            2: L_PAREN@465..466 "(" [] []
+            3: ARGUMENT_LIST@466..467
               0: INT_LITERAL@466..467
                 0: INT_LITERAL@466..467 "1" [] []
-            3: R_PAREN@467..468 ")" [] []
+            4: R_PAREN@467..468 ")" [] []
           1: DOT@468..469 "." [] []
           2: NAME@469..474
             0: IDENT@469..474 "field" [] []
@@ -827,11 +871,13 @@ ModuleRoot {
       2: FUN_KW@474..480 "fun" [Newline("\n"), Newline("\n")] [Whitespace(" ")]
       3: NAME@480..497
         0: IDENT@480..497 "a_field_of_a_step" [] []
-      4: PARAMETERS@497..499
+      4: (empty)
+      5: (empty)
+      6: PARAMETERS@497..499
         0: L_PAREN@497..498 "(" [] []
         1: PARAMETER_LIST@498..498
         2: R_PAREN@498..499 ")" [] []
-      5: FUN_RETURN_TYPE_ANNOTATION@499..505
+      7: FUN_RETURN_TYPE_ANNOTATION@499..505
         0: COLON@499..501 ":" [] [Whitespace(" ")]
         1: PATH_TYPE@501..505
           0: PATH@501..505
@@ -840,7 +886,7 @@ ModuleRoot {
               0: NAME@501..505
                 0: IDENT@501..505 "Int" [] [Whitespace(" ")]
               1: (empty)
-      6: FUN_BODY@505..531
+      8: FUN_BODY@505..531
         0: EQ@505..506 "=" [] []
         1: FIELD_EXPR@506..531
           0: UFCS_CALL@506..525
@@ -858,9 +904,10 @@ ModuleRoot {
                 0: NAME@519..523
                   0: IDENT@519..523 "load" [] []
                 1: (empty)
-            3: L_PAREN@523..524 "(" [] []
-            4: ARGUMENT_LIST@524..524
-            5: R_PAREN@524..525 ")" [] []
+            3: (empty)
+            4: L_PAREN@523..524 "(" [] []
+            5: ARGUMENT_LIST@524..524
+            6: R_PAREN@524..525 ")" [] []
           1: DOT@525..526 "." [] []
           2: NAME@526..531
             0: IDENT@526..531 "state" [] []
@@ -870,11 +917,13 @@ ModuleRoot {
       2: FUN_KW@531..647 "fun" [Newline("\n"), Newline("\n"), Comments("// A field is a value ..."), Newline("\n"), Comments("// what it holds."), Newline("\n")] [Whitespace(" ")]
       3: NAME@647..676
         0: IDENT@647..676 "a_field_that_holds_a_function" [] []
-      4: PARAMETERS@676..678
+      4: (empty)
+      5: (empty)
+      6: PARAMETERS@676..678
         0: L_PAREN@676..677 "(" [] []
         1: PARAMETER_LIST@677..677
         2: R_PAREN@677..678 ")" [] []
-      5: FUN_RETURN_TYPE_ANNOTATION@678..684
+      7: FUN_RETURN_TYPE_ANNOTATION@678..684
         0: COLON@678..680 ":" [] [Whitespace(" ")]
         1: PATH_TYPE@680..684
           0: PATH@680..684
@@ -883,7 +932,7 @@ ModuleRoot {
               0: NAME@680..684
                 0: IDENT@680..684 "Int" [] [Whitespace(" ")]
               1: (empty)
-      6: FUN_BODY@684..707
+      8: FUN_BODY@684..707
         0: EQ@684..685 "=" [] []
         1: CALL_EXPR@685..707
           0: FIELD_EXPR@685..704
@@ -897,11 +946,12 @@ ModuleRoot {
             1: DOT@696..697 "." [] []
             2: NAME@697..704
               0: IDENT@697..704 "handler" [] []
-          1: L_PAREN@704..705 "(" [] []
-          2: ARGUMENT_LIST@705..706
+          1: (empty)
+          2: L_PAREN@704..705 "(" [] []
+          3: ARGUMENT_LIST@705..706
             0: INT_LITERAL@705..706
               0: INT_LITERAL@705..706 "1" [] []
-          3: R_PAREN@706..707 ")" [] []
+          4: R_PAREN@706..707 ")" [] []
   3: EOF@707..708 "" [Newline("\n")] []
 
 ```

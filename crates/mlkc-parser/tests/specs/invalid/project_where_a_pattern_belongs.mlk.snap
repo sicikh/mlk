@@ -28,6 +28,8 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@184..190 "broken" [] [],
             },
+            type_parameters: missing (optional),
+            constraints: missing (optional),
             parameters: Parameters {
                 l_paren_token: L_PAREN@190..191 "(" [] [],
                 items: ParameterList [
@@ -119,7 +121,9 @@ ModuleRoot {
       2: FUN_KW@0..184 "fun" [Comments("// A keyword written  ..."), Newline("\n"), Comments("// follows the mistak ..."), Newline("\n"), Newline("\n")] [Whitespace(" ")]
       3: NAME@184..190
         0: IDENT@184..190 "broken" [] []
-      4: PARAMETERS@190..204
+      4: (empty)
+      5: (empty)
+      6: PARAMETERS@190..204
         0: L_PAREN@190..191 "(" [] []
         1: PARAMETER_LIST@191..203
           0: PARAMETER@191..203
@@ -140,7 +144,7 @@ ModuleRoot {
                       0: IDENT@200..203 "Int" [] []
                     1: (empty)
         2: R_PAREN@203..204 ")" [] []
-      5: FUN_RETURN_TYPE_ANNOTATION@204..210
+      7: FUN_RETURN_TYPE_ANNOTATION@204..210
         0: COLON@204..206 ":" [] [Whitespace(" ")]
         1: PATH_TYPE@206..210
           0: PATH@206..210
@@ -149,7 +153,7 @@ ModuleRoot {
               0: NAME@206..210
                 0: IDENT@206..210 "Int" [] [Whitespace(" ")]
               1: (empty)
-      6: FUN_BODY@210..240
+      8: FUN_BODY@210..240
         0: EQ@210..211 "=" [] []
         1: LET_EXPR@211..240
           0: LET_KW@211..220 "let" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")]

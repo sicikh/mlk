@@ -37,6 +37,14 @@ macro_rules! map_syntax_node {
                         let $pattern = unsafe { $crate::ArrowType::new_unchecked(node) };
                         $body
                     },
+                    $crate::SyntaxKind::ASSOC_TYPE_DECL => {
+                        let $pattern = unsafe { $crate::AssocTypeDecl::new_unchecked(node) };
+                        $body
+                    },
+                    $crate::SyntaxKind::ASSOC_TYPE_EQUATION => {
+                        let $pattern = unsafe { $crate::AssocTypeEquation::new_unchecked(node) };
+                        $body
+                    },
                     $crate::SyntaxKind::ATTRIBUTE => {
                         let $pattern = unsafe { $crate::Attribute::new_unchecked(node) };
                         $body
@@ -53,6 +61,22 @@ macro_rules! map_syntax_node {
                         let $pattern = unsafe { $crate::CallExpr::new_unchecked(node) };
                         $body
                     },
+                    $crate::SyntaxKind::CLASS_DECL => {
+                        let $pattern = unsafe { $crate::ClassDecl::new_unchecked(node) };
+                        $body
+                    },
+                    $crate::SyntaxKind::CONSTRAINT_BINDER => {
+                        let $pattern = unsafe { $crate::ConstraintBinder::new_unchecked(node) };
+                        $body
+                    },
+                    $crate::SyntaxKind::CONSTRAINT_EQUATION => {
+                        let $pattern = unsafe { $crate::ConstraintEquation::new_unchecked(node) };
+                        $body
+                    },
+                    $crate::SyntaxKind::CONSTRAINT_LIST => {
+                        let $pattern = unsafe { $crate::ConstraintList::new_unchecked(node) };
+                        $body
+                    },
                     $crate::SyntaxKind::CONSTRUCTOR => {
                         let $pattern = unsafe { $crate::Constructor::new_unchecked(node) };
                         $body
@@ -61,8 +85,28 @@ macro_rules! map_syntax_node {
                         let $pattern = unsafe { $crate::ConstructorPat::new_unchecked(node) };
                         $body
                     },
+                    $crate::SyntaxKind::DERIVE_ENTRY => {
+                        let $pattern = unsafe { $crate::DeriveEntry::new_unchecked(node) };
+                        $body
+                    },
+                    $crate::SyntaxKind::DERIVING_CLAUSE => {
+                        let $pattern = unsafe { $crate::DerivingClause::new_unchecked(node) };
+                        $body
+                    },
+                    $crate::SyntaxKind::DICTIONARY_ENTRY_NAMED => {
+                        let $pattern = unsafe { $crate::DictionaryEntryNamed::new_unchecked(node) };
+                        $body
+                    },
+                    $crate::SyntaxKind::DICTIONARY_LIST => {
+                        let $pattern = unsafe { $crate::DictionaryList::new_unchecked(node) };
+                        $body
+                    },
                     $crate::SyntaxKind::ELSE_BRANCH => {
                         let $pattern = unsafe { $crate::ElseBranch::new_unchecked(node) };
+                        $body
+                    },
+                    $crate::SyntaxKind::ENTRY => {
+                        let $pattern = unsafe { $crate::Entry::new_unchecked(node) };
                         $body
                     },
                     $crate::SyntaxKind::FIELD_EXPR => {
@@ -88,6 +132,18 @@ macro_rules! map_syntax_node {
                     },
                     $crate::SyntaxKind::IF_EXPR => {
                         let $pattern = unsafe { $crate::IfExpr::new_unchecked(node) };
+                        $body
+                    },
+                    $crate::SyntaxKind::IMPL_DECL => {
+                        let $pattern = unsafe { $crate::ImplDecl::new_unchecked(node) };
+                        $body
+                    },
+                    $crate::SyntaxKind::IMPL_ENTRY => {
+                        let $pattern = unsafe { $crate::ImplEntry::new_unchecked(node) };
+                        $body
+                    },
+                    $crate::SyntaxKind::IMPL_MEMBERS => {
+                        let $pattern = unsafe { $crate::ImplMembers::new_unchecked(node) };
                         $body
                     },
                     $crate::SyntaxKind::INFER_TYPE => {
@@ -202,8 +258,32 @@ macro_rules! map_syntax_node {
                         let $pattern = unsafe { $crate::Project::new_unchecked(node) };
                         $body
                     },
+                    $crate::SyntaxKind::REQUIRED_CONJUNCTION => {
+                        let $pattern = unsafe { $crate::RequiredConjunction::new_unchecked(node) };
+                        $body
+                    },
+                    $crate::SyntaxKind::REQUIRED_DECL => {
+                        let $pattern = unsafe { $crate::RequiredDecl::new_unchecked(node) };
+                        $body
+                    },
+                    $crate::SyntaxKind::REQUIRED_DISJUNCTION => {
+                        let $pattern = unsafe { $crate::RequiredDisjunction::new_unchecked(node) };
+                        $body
+                    },
+                    $crate::SyntaxKind::REQUIRED_GROUP => {
+                        let $pattern = unsafe { $crate::RequiredGroup::new_unchecked(node) };
+                        $body
+                    },
+                    $crate::SyntaxKind::REQUIRED_NAME => {
+                        let $pattern = unsafe { $crate::RequiredName::new_unchecked(node) };
+                        $body
+                    },
                     $crate::SyntaxKind::STRING_LITERAL => {
                         let $pattern = unsafe { $crate::StringLiteral::new_unchecked(node) };
+                        $body
+                    },
+                    $crate::SyntaxKind::SUPERCLASS_LIST => {
+                        let $pattern = unsafe { $crate::SuperclassList::new_unchecked(node) };
                         $body
                     },
                     $crate::SyntaxKind::TUPLE_TYPE => {
@@ -274,12 +354,20 @@ macro_rules! map_syntax_node {
                         let $pattern = unsafe { $crate::Bogus::new_unchecked(node) };
                         $body
                     },
+                    $crate::SyntaxKind::BOGUS_CLASS_MEMBER => {
+                        let $pattern = unsafe { $crate::BogusClassMember::new_unchecked(node) };
+                        $body
+                    },
                     $crate::SyntaxKind::BOGUS_DECL => {
                         let $pattern = unsafe { $crate::BogusDecl::new_unchecked(node) };
                         $body
                     },
                     $crate::SyntaxKind::BOGUS_EXPR => {
                         let $pattern = unsafe { $crate::BogusExpr::new_unchecked(node) };
+                        $body
+                    },
+                    $crate::SyntaxKind::BOGUS_IMPL_MEMBER => {
+                        let $pattern = unsafe { $crate::BogusImplMember::new_unchecked(node) };
                         $body
                     },
                     $crate::SyntaxKind::BOGUS_PARAMETER => {
@@ -310,12 +398,32 @@ macro_rules! map_syntax_node {
                         let $pattern = unsafe { $crate::AttributeList::new_unchecked(node) };
                         $body
                     },
+                    $crate::SyntaxKind::CLASS_MEMBER_LIST => {
+                        let $pattern = unsafe { $crate::ClassMemberList::new_unchecked(node) };
+                        $body
+                    },
+                    $crate::SyntaxKind::CONSTRAINT_LIST_INNER => {
+                        let $pattern = unsafe { $crate::ConstraintListInner::new_unchecked(node) };
+                        $body
+                    },
                     $crate::SyntaxKind::CONSTRUCTOR_LIST => {
                         let $pattern = unsafe { $crate::ConstructorList::new_unchecked(node) };
                         $body
                     },
+                    $crate::SyntaxKind::DERIVING_LIST => {
+                        let $pattern = unsafe { $crate::DerivingList::new_unchecked(node) };
+                        $body
+                    },
+                    $crate::SyntaxKind::DICTIONARY_ENTRY_LIST => {
+                        let $pattern = unsafe { $crate::DictionaryEntryList::new_unchecked(node) };
+                        $body
+                    },
                     $crate::SyntaxKind::IF_ARM_LIST => {
                         let $pattern = unsafe { $crate::IfArmList::new_unchecked(node) };
+                        $body
+                    },
+                    $crate::SyntaxKind::IMPL_MEMBER_LIST => {
+                        let $pattern = unsafe { $crate::ImplMemberList::new_unchecked(node) };
                         $body
                     },
                     $crate::SyntaxKind::LAMBDA_PARAMETER_LIST => {

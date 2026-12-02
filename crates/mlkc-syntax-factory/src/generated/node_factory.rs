@@ -52,6 +52,7 @@ pub(crate) fn adt_decl(
         parameters: None,
         fields: None,
         constructors: None,
+        deriving: None,
     }
 }
 pub(crate) struct AdtDeclBuilder {
@@ -62,6 +63,7 @@ pub(crate) struct AdtDeclBuilder {
     parameters: Option<TypeParameters>,
     fields: Option<AdtFields>,
     constructors: Option<AdtConstructors>,
+    deriving: Option<DerivingClause>,
 }
 impl AdtDeclBuilder {
     pub(crate) fn with_visibility_token(mut self, visibility_token: SyntaxToken) -> Self {
@@ -80,6 +82,10 @@ impl AdtDeclBuilder {
         self.constructors = Some(constructors);
         self
     }
+    pub(crate) fn with_deriving(mut self, deriving: DerivingClause) -> Self {
+        self.deriving = Some(deriving);
+        self
+    }
     pub(crate) fn build(self) -> AdtDecl {
         AdtDecl::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::ADT_DECL, [
             Some(SyntaxElement::Node(self.attributes.into_syntax())),
@@ -92,6 +98,8 @@ impl AdtDeclBuilder {
             self.fields
                 .map(|token| SyntaxElement::Node(token.into_syntax())),
             self.constructors
+                .map(|token| SyntaxElement::Node(token.into_syntax())),
+            self.deriving
                 .map(|token| SyntaxElement::Node(token.into_syntax())),
         ]))
     }
@@ -121,6 +129,46 @@ pub(crate) fn arrow_type(
         Some(SyntaxElement::Node(parameters.into_syntax())),
         Some(SyntaxElement::Token(arrow_token)),
         Some(SyntaxElement::Node(result.into_syntax())),
+    ]))
+}
+pub(crate) fn assoc_type_decl(type_token: SyntaxToken, name: Name) -> AssocTypeDeclBuilder {
+    AssocTypeDeclBuilder {
+        type_token,
+        name,
+        parameters: None,
+        equation: None,
+    }
+}
+pub(crate) struct AssocTypeDeclBuilder {
+    type_token: SyntaxToken,
+    name: Name,
+    parameters: Option<TypeParameters>,
+    equation: Option<AssocTypeEquation>,
+}
+impl AssocTypeDeclBuilder {
+    pub(crate) fn with_parameters(mut self, parameters: TypeParameters) -> Self {
+        self.parameters = Some(parameters);
+        self
+    }
+    pub(crate) fn with_equation(mut self, equation: AssocTypeEquation) -> Self {
+        self.equation = Some(equation);
+        self
+    }
+    pub(crate) fn build(self) -> AssocTypeDecl {
+        AssocTypeDecl::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::ASSOC_TYPE_DECL, [
+            Some(SyntaxElement::Token(self.type_token)),
+            Some(SyntaxElement::Node(self.name.into_syntax())),
+            self.parameters
+                .map(|token| SyntaxElement::Node(token.into_syntax())),
+            self.equation
+                .map(|token| SyntaxElement::Node(token.into_syntax())),
+        ]))
+    }
+}
+pub(crate) fn assoc_type_equation(eq_token: SyntaxToken, ty: Type) -> AssocTypeEquation {
+    AssocTypeEquation::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::ASSOC_TYPE_EQUATION, [
+        Some(SyntaxElement::Token(eq_token)),
+        Some(SyntaxElement::Node(ty.into_syntax())),
     ]))
 }
 pub(crate) fn attribute(
@@ -153,12 +201,130 @@ pub(crate) fn call_expr(
     l_paren_token: SyntaxToken,
     arguments: ArgumentList,
     r_paren_token: SyntaxToken,
-) -> CallExpr {
-    CallExpr::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::CALL_EXPR, [
-        Some(SyntaxElement::Node(function.into_syntax())),
-        Some(SyntaxElement::Token(l_paren_token)),
-        Some(SyntaxElement::Node(arguments.into_syntax())),
-        Some(SyntaxElement::Token(r_paren_token)),
+) -> CallExprBuilder {
+    CallExprBuilder {
+        function,
+        l_paren_token,
+        arguments,
+        r_paren_token,
+        dictionaries: None,
+    }
+}
+pub(crate) struct CallExprBuilder {
+    function: Expr,
+    l_paren_token: SyntaxToken,
+    arguments: ArgumentList,
+    r_paren_token: SyntaxToken,
+    dictionaries: Option<DictionaryList>,
+}
+impl CallExprBuilder {
+    pub(crate) fn with_dictionaries(mut self, dictionaries: DictionaryList) -> Self {
+        self.dictionaries = Some(dictionaries);
+        self
+    }
+    pub(crate) fn build(self) -> CallExpr {
+        CallExpr::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::CALL_EXPR, [
+            Some(SyntaxElement::Node(self.function.into_syntax())),
+            self.dictionaries
+                .map(|token| SyntaxElement::Node(token.into_syntax())),
+            Some(SyntaxElement::Token(self.l_paren_token)),
+            Some(SyntaxElement::Node(self.arguments.into_syntax())),
+            Some(SyntaxElement::Token(self.r_paren_token)),
+        ]))
+    }
+}
+pub(crate) fn class_decl(
+    attributes: AttributeList,
+    class_token: SyntaxToken,
+    name: Name,
+    eq_token: SyntaxToken,
+    members: ClassMemberList,
+    end_token: SyntaxToken,
+) -> ClassDeclBuilder {
+    ClassDeclBuilder {
+        attributes,
+        class_token,
+        name,
+        eq_token,
+        members,
+        end_token,
+        visibility_token: None,
+        parameters: None,
+        superclasses: None,
+    }
+}
+pub(crate) struct ClassDeclBuilder {
+    attributes: AttributeList,
+    class_token: SyntaxToken,
+    name: Name,
+    eq_token: SyntaxToken,
+    members: ClassMemberList,
+    end_token: SyntaxToken,
+    visibility_token: Option<SyntaxToken>,
+    parameters: Option<TypeParameters>,
+    superclasses: Option<SuperclassList>,
+}
+impl ClassDeclBuilder {
+    pub(crate) fn with_visibility_token(mut self, visibility_token: SyntaxToken) -> Self {
+        self.visibility_token = Some(visibility_token);
+        self
+    }
+    pub(crate) fn with_parameters(mut self, parameters: TypeParameters) -> Self {
+        self.parameters = Some(parameters);
+        self
+    }
+    pub(crate) fn with_superclasses(mut self, superclasses: SuperclassList) -> Self {
+        self.superclasses = Some(superclasses);
+        self
+    }
+    pub(crate) fn build(self) -> ClassDecl {
+        ClassDecl::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::CLASS_DECL, [
+            Some(SyntaxElement::Node(self.attributes.into_syntax())),
+            self.visibility_token
+                .map(|token| SyntaxElement::Token(token)),
+            Some(SyntaxElement::Token(self.class_token)),
+            Some(SyntaxElement::Node(self.name.into_syntax())),
+            self.parameters
+                .map(|token| SyntaxElement::Node(token.into_syntax())),
+            self.superclasses
+                .map(|token| SyntaxElement::Node(token.into_syntax())),
+            Some(SyntaxElement::Token(self.eq_token)),
+            Some(SyntaxElement::Node(self.members.into_syntax())),
+            Some(SyntaxElement::Token(self.end_token)),
+        ]))
+    }
+}
+pub(crate) fn constraint_binder(
+    name: Name,
+    colon_token: SyntaxToken,
+    ty: Type,
+) -> ConstraintBinder {
+    ConstraintBinder::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::CONSTRAINT_BINDER, [
+        Some(SyntaxElement::Node(name.into_syntax())),
+        Some(SyntaxElement::Token(colon_token)),
+        Some(SyntaxElement::Node(ty.into_syntax())),
+    ]))
+}
+pub(crate) fn constraint_equation(
+    lhs: Type,
+    eq_token: SyntaxToken,
+    rhs: Type,
+) -> ConstraintEquation {
+    ConstraintEquation::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::CONSTRAINT_EQUATION, [
+        Some(SyntaxElement::Node(lhs.into_syntax())),
+        Some(SyntaxElement::Token(eq_token)),
+        Some(SyntaxElement::Node(rhs.into_syntax())),
+    ]))
+}
+pub(crate) fn constraint_list(
+    l_curly_token: SyntaxToken,
+    constraints: ConstraintListInner,
+    r_curly_token: SyntaxToken,
+) -> ConstraintList {
+    ConstraintList::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::CONSTRAINT_LIST, [
+        Some(SyntaxElement::Token(l_curly_token)),
+        Some(SyntaxElement::Node(constraints.into_syntax())),
+        Some(SyntaxElement::Token(r_curly_token)),
     ]))
 }
 pub(crate) fn constructor(name: Name) -> ConstructorBuilder {
@@ -205,11 +371,114 @@ pub(crate) fn constructor_pat(
         Some(SyntaxElement::Token(r_paren_token)),
     ]))
 }
+pub(crate) fn derive_entry(
+    name: Name,
+    colon_token: SyntaxToken,
+    class: Type,
+) -> DeriveEntryBuilder {
+    DeriveEntryBuilder {
+        name,
+        colon_token,
+        class,
+        visibility_token: None,
+        constraints: None,
+    }
+}
+pub(crate) struct DeriveEntryBuilder {
+    name: Name,
+    colon_token: SyntaxToken,
+    class: Type,
+    visibility_token: Option<SyntaxToken>,
+    constraints: Option<ConstraintList>,
+}
+impl DeriveEntryBuilder {
+    pub(crate) fn with_visibility_token(mut self, visibility_token: SyntaxToken) -> Self {
+        self.visibility_token = Some(visibility_token);
+        self
+    }
+    pub(crate) fn with_constraints(mut self, constraints: ConstraintList) -> Self {
+        self.constraints = Some(constraints);
+        self
+    }
+    pub(crate) fn build(self) -> DeriveEntry {
+        DeriveEntry::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::DERIVE_ENTRY, [
+            self.visibility_token
+                .map(|token| SyntaxElement::Token(token)),
+            Some(SyntaxElement::Node(self.name.into_syntax())),
+            Some(SyntaxElement::Token(self.colon_token)),
+            Some(SyntaxElement::Node(self.class.into_syntax())),
+            self.constraints
+                .map(|token| SyntaxElement::Node(token.into_syntax())),
+        ]))
+    }
+}
+pub(crate) fn deriving_clause(keyword: Name, entries: DerivingList) -> DerivingClause {
+    DerivingClause::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::DERIVING_CLAUSE, [
+        Some(SyntaxElement::Node(keyword.into_syntax())),
+        Some(SyntaxElement::Node(entries.into_syntax())),
+    ]))
+}
+pub(crate) fn dictionary_entry_named(
+    binder: Name,
+    eq_token: SyntaxToken,
+    entry: Entry,
+) -> DictionaryEntryNamed {
+    DictionaryEntryNamed::unwrap_cast(SyntaxNode::new_detached(
+        SyntaxKind::DICTIONARY_ENTRY_NAMED,
+        [
+            Some(SyntaxElement::Node(binder.into_syntax())),
+            Some(SyntaxElement::Token(eq_token)),
+            Some(SyntaxElement::Node(entry.into_syntax())),
+        ],
+    ))
+}
+pub(crate) fn dictionary_list(
+    l_curly_token: SyntaxToken,
+    entries: DictionaryEntryList,
+    r_curly_token: SyntaxToken,
+) -> DictionaryList {
+    DictionaryList::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::DICTIONARY_LIST, [
+        Some(SyntaxElement::Token(l_curly_token)),
+        Some(SyntaxElement::Node(entries.into_syntax())),
+        Some(SyntaxElement::Token(r_curly_token)),
+    ]))
+}
 pub(crate) fn else_branch(else_token: SyntaxToken, expr: Expr) -> ElseBranch {
     ElseBranch::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::ELSE_BRANCH, [
         Some(SyntaxElement::Token(else_token)),
         Some(SyntaxElement::Node(expr.into_syntax())),
     ]))
+}
+pub(crate) fn entry(name: Name) -> EntryBuilder {
+    EntryBuilder {
+        name,
+        type_args: None,
+        dictionaries: None,
+    }
+}
+pub(crate) struct EntryBuilder {
+    name: Name,
+    type_args: Option<TypeArgs>,
+    dictionaries: Option<DictionaryList>,
+}
+impl EntryBuilder {
+    pub(crate) fn with_type_args(mut self, type_args: TypeArgs) -> Self {
+        self.type_args = Some(type_args);
+        self
+    }
+    pub(crate) fn with_dictionaries(mut self, dictionaries: DictionaryList) -> Self {
+        self.dictionaries = Some(dictionaries);
+        self
+    }
+    pub(crate) fn build(self) -> Entry {
+        Entry::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::ENTRY, [
+            Some(SyntaxElement::Node(self.name.into_syntax())),
+            self.type_args
+                .map(|token| SyntaxElement::Node(token.into_syntax())),
+            self.dictionaries
+                .map(|token| SyntaxElement::Node(token.into_syntax())),
+        ]))
+    }
 }
 pub(crate) fn field_expr(receiver: Expr, dot_token: SyntaxToken, field: Name) -> FieldExpr {
     FieldExpr::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::FIELD_EXPR, [
@@ -236,6 +505,8 @@ pub(crate) fn fun_decl(
         name,
         parameters,
         visibility_token: None,
+        type_parameters: None,
+        constraints: None,
         return_type_annotation: None,
         body: None,
     }
@@ -246,12 +517,22 @@ pub(crate) struct FunDeclBuilder {
     name: Name,
     parameters: Parameters,
     visibility_token: Option<SyntaxToken>,
+    type_parameters: Option<TypeParameters>,
+    constraints: Option<ConstraintList>,
     return_type_annotation: Option<FunReturnTypeAnnotation>,
     body: Option<FunBody>,
 }
 impl FunDeclBuilder {
     pub(crate) fn with_visibility_token(mut self, visibility_token: SyntaxToken) -> Self {
         self.visibility_token = Some(visibility_token);
+        self
+    }
+    pub(crate) fn with_type_parameters(mut self, type_parameters: TypeParameters) -> Self {
+        self.type_parameters = Some(type_parameters);
+        self
+    }
+    pub(crate) fn with_constraints(mut self, constraints: ConstraintList) -> Self {
+        self.constraints = Some(constraints);
         self
     }
     pub(crate) fn with_return_type_annotation(
@@ -272,6 +553,10 @@ impl FunDeclBuilder {
                 .map(|token| SyntaxElement::Token(token)),
             Some(SyntaxElement::Token(self.fun_token)),
             Some(SyntaxElement::Node(self.name.into_syntax())),
+            self.type_parameters
+                .map(|token| SyntaxElement::Node(token.into_syntax())),
+            self.constraints
+                .map(|token| SyntaxElement::Node(token.into_syntax())),
             Some(SyntaxElement::Node(self.parameters.into_syntax())),
             self.return_type_annotation
                 .map(|token| SyntaxElement::Node(token.into_syntax())),
@@ -345,6 +630,115 @@ impl IfExprBuilder {
                 .map(|token| SyntaxElement::Node(token.into_syntax())),
         ]))
     }
+}
+pub(crate) fn impl_decl(
+    attributes: AttributeList,
+    impl_token: SyntaxToken,
+    name: Name,
+    colon_token: SyntaxToken,
+    head: Type,
+    eq_token: SyntaxToken,
+    body: ImplBody,
+) -> ImplDeclBuilder {
+    ImplDeclBuilder {
+        attributes,
+        impl_token,
+        name,
+        colon_token,
+        head,
+        eq_token,
+        body,
+        visibility_token: None,
+        explicit_token: None,
+        parameters: None,
+        constraints: None,
+    }
+}
+pub(crate) struct ImplDeclBuilder {
+    attributes: AttributeList,
+    impl_token: SyntaxToken,
+    name: Name,
+    colon_token: SyntaxToken,
+    head: Type,
+    eq_token: SyntaxToken,
+    body: ImplBody,
+    visibility_token: Option<SyntaxToken>,
+    explicit_token: Option<SyntaxToken>,
+    parameters: Option<TypeParameters>,
+    constraints: Option<ConstraintList>,
+}
+impl ImplDeclBuilder {
+    pub(crate) fn with_visibility_token(mut self, visibility_token: SyntaxToken) -> Self {
+        self.visibility_token = Some(visibility_token);
+        self
+    }
+    pub(crate) fn with_explicit_token(mut self, explicit_token: SyntaxToken) -> Self {
+        self.explicit_token = Some(explicit_token);
+        self
+    }
+    pub(crate) fn with_parameters(mut self, parameters: TypeParameters) -> Self {
+        self.parameters = Some(parameters);
+        self
+    }
+    pub(crate) fn with_constraints(mut self, constraints: ConstraintList) -> Self {
+        self.constraints = Some(constraints);
+        self
+    }
+    pub(crate) fn build(self) -> ImplDecl {
+        ImplDecl::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::IMPL_DECL, [
+            Some(SyntaxElement::Node(self.attributes.into_syntax())),
+            self.visibility_token
+                .map(|token| SyntaxElement::Token(token)),
+            self.explicit_token.map(|token| SyntaxElement::Token(token)),
+            Some(SyntaxElement::Token(self.impl_token)),
+            Some(SyntaxElement::Node(self.name.into_syntax())),
+            self.parameters
+                .map(|token| SyntaxElement::Node(token.into_syntax())),
+            self.constraints
+                .map(|token| SyntaxElement::Node(token.into_syntax())),
+            Some(SyntaxElement::Token(self.colon_token)),
+            Some(SyntaxElement::Node(self.head.into_syntax())),
+            Some(SyntaxElement::Token(self.eq_token)),
+            Some(SyntaxElement::Node(self.body.into_syntax())),
+        ]))
+    }
+}
+pub(crate) fn impl_entry(name: Name) -> ImplEntryBuilder {
+    ImplEntryBuilder {
+        name,
+        type_args: None,
+        dictionaries: None,
+    }
+}
+pub(crate) struct ImplEntryBuilder {
+    name: Name,
+    type_args: Option<TypeArgs>,
+    dictionaries: Option<DictionaryList>,
+}
+impl ImplEntryBuilder {
+    pub(crate) fn with_type_args(mut self, type_args: TypeArgs) -> Self {
+        self.type_args = Some(type_args);
+        self
+    }
+    pub(crate) fn with_dictionaries(mut self, dictionaries: DictionaryList) -> Self {
+        self.dictionaries = Some(dictionaries);
+        self
+    }
+    pub(crate) fn build(self) -> ImplEntry {
+        ImplEntry::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::IMPL_ENTRY, [
+            Some(SyntaxElement::Node(self.name.into_syntax())),
+            self.type_args
+                .map(|token| SyntaxElement::Node(token.into_syntax())),
+            self.dictionaries
+                .map(|token| SyntaxElement::Node(token.into_syntax())),
+        ]))
+    }
+}
+pub(crate) fn impl_members(members: ImplMemberList, end_token: SyntaxToken) -> ImplMembers {
+    ImplMembers::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::IMPL_MEMBERS, [
+        Some(SyntaxElement::Node(members.into_syntax())),
+        Some(SyntaxElement::Token(end_token)),
+    ]))
 }
 pub(crate) fn infer_type(underscore_token: SyntaxToken) -> InferType {
     InferType::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::INFER_TYPE, [Some(
@@ -678,9 +1072,65 @@ pub(crate) fn project(project_token: SyntaxToken) -> Project {
         SyntaxElement::Token(project_token),
     )]))
 }
+pub(crate) fn required_conjunction(
+    lhs: RequiredFormula,
+    comma_token: SyntaxToken,
+    rhs: RequiredFormula,
+) -> RequiredConjunction {
+    RequiredConjunction::unwrap_cast(SyntaxNode::new_detached(
+        SyntaxKind::REQUIRED_CONJUNCTION,
+        [
+            Some(SyntaxElement::Node(lhs.into_syntax())),
+            Some(SyntaxElement::Token(comma_token)),
+            Some(SyntaxElement::Node(rhs.into_syntax())),
+        ],
+    ))
+}
+pub(crate) fn required_decl(required_token: SyntaxToken, formula: RequiredFormula) -> RequiredDecl {
+    RequiredDecl::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::REQUIRED_DECL, [
+        Some(SyntaxElement::Token(required_token)),
+        Some(SyntaxElement::Node(formula.into_syntax())),
+    ]))
+}
+pub(crate) fn required_disjunction(
+    lhs: RequiredFormula,
+    bitwise_or_token: SyntaxToken,
+    rhs: RequiredFormula,
+) -> RequiredDisjunction {
+    RequiredDisjunction::unwrap_cast(SyntaxNode::new_detached(
+        SyntaxKind::REQUIRED_DISJUNCTION,
+        [
+            Some(SyntaxElement::Node(lhs.into_syntax())),
+            Some(SyntaxElement::Token(bitwise_or_token)),
+            Some(SyntaxElement::Node(rhs.into_syntax())),
+        ],
+    ))
+}
+pub(crate) fn required_group(
+    l_paren_token: SyntaxToken,
+    formula: RequiredFormula,
+    r_paren_token: SyntaxToken,
+) -> RequiredGroup {
+    RequiredGroup::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::REQUIRED_GROUP, [
+        Some(SyntaxElement::Token(l_paren_token)),
+        Some(SyntaxElement::Node(formula.into_syntax())),
+        Some(SyntaxElement::Token(r_paren_token)),
+    ]))
+}
+pub(crate) fn required_name(name: Name) -> RequiredName {
+    RequiredName::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::REQUIRED_NAME, [Some(
+        SyntaxElement::Node(name.into_syntax()),
+    )]))
+}
 pub(crate) fn string_literal(value_token: SyntaxToken) -> StringLiteral {
     StringLiteral::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::STRING_LITERAL, [
         Some(SyntaxElement::Token(value_token)),
+    ]))
+}
+pub(crate) fn superclass_list(colon_token: SyntaxToken, types: TypeList) -> SuperclassList {
+    SuperclassList::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::SUPERCLASS_LIST, [
+        Some(SyntaxElement::Token(colon_token)),
+        Some(SyntaxElement::Node(types.into_syntax())),
     ]))
 }
 pub(crate) fn tuple_type(
@@ -817,15 +1267,43 @@ pub(crate) fn ufcs_call(
     l_paren_token: SyntaxToken,
     arguments: ArgumentList,
     r_paren_token: SyntaxToken,
-) -> UfcsCall {
-    UfcsCall::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::UFCS_CALL, [
-        Some(SyntaxElement::Node(receiver.into_syntax())),
-        Some(SyntaxElement::Token(arrow_token)),
-        Some(SyntaxElement::Node(callee.into_syntax())),
-        Some(SyntaxElement::Token(l_paren_token)),
-        Some(SyntaxElement::Node(arguments.into_syntax())),
-        Some(SyntaxElement::Token(r_paren_token)),
-    ]))
+) -> UfcsCallBuilder {
+    UfcsCallBuilder {
+        receiver,
+        arrow_token,
+        callee,
+        l_paren_token,
+        arguments,
+        r_paren_token,
+        dictionaries: None,
+    }
+}
+pub(crate) struct UfcsCallBuilder {
+    receiver: Expr,
+    arrow_token: SyntaxToken,
+    callee: Path,
+    l_paren_token: SyntaxToken,
+    arguments: ArgumentList,
+    r_paren_token: SyntaxToken,
+    dictionaries: Option<DictionaryList>,
+}
+impl UfcsCallBuilder {
+    pub(crate) fn with_dictionaries(mut self, dictionaries: DictionaryList) -> Self {
+        self.dictionaries = Some(dictionaries);
+        self
+    }
+    pub(crate) fn build(self) -> UfcsCall {
+        UfcsCall::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::UFCS_CALL, [
+            Some(SyntaxElement::Node(self.receiver.into_syntax())),
+            Some(SyntaxElement::Token(self.arrow_token)),
+            Some(SyntaxElement::Node(self.callee.into_syntax())),
+            self.dictionaries
+                .map(|token| SyntaxElement::Node(token.into_syntax())),
+            Some(SyntaxElement::Token(self.l_paren_token)),
+            Some(SyntaxElement::Node(self.arguments.into_syntax())),
+            Some(SyntaxElement::Token(self.r_paren_token)),
+        ]))
+    }
 }
 pub(crate) fn unary_expr(operator_token_token: SyntaxToken, operand: Expr) -> UnaryExpr {
     UnaryExpr::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::UNARY_EXPR, [
@@ -991,6 +1469,39 @@ where
             .map(|item| Some(item.into_syntax().into())),
     ))
 }
+pub(crate) fn class_member_list<I>(items: I) -> ClassMemberList
+where
+    I: IntoIterator<Item = ClassMember>,
+    I::IntoIter: ExactSizeIterator,
+{
+    ClassMemberList::unwrap_cast(SyntaxNode::new_detached(
+        SyntaxKind::CLASS_MEMBER_LIST,
+        items
+            .into_iter()
+            .map(|item| Some(item.into_syntax().into())),
+    ))
+}
+pub(crate) fn constraint_list_inner<I, S>(items: I, separators: S) -> ConstraintListInner
+where
+    I: IntoIterator<Item = Constraint>,
+    I::IntoIter: ExactSizeIterator,
+    S: IntoIterator<Item = SyntaxToken>,
+    S::IntoIter: ExactSizeIterator,
+{
+    let mut items = items.into_iter();
+    let mut separators = separators.into_iter();
+    let length = items.len() + separators.len();
+    ConstraintListInner::unwrap_cast(SyntaxNode::new_detached(
+        SyntaxKind::CONSTRAINT_LIST_INNER,
+        (0..length).map(|index| {
+            if index % 2 == 0 {
+                Some(items.next()?.into_syntax().into())
+            } else {
+                Some(separators.next()?.into())
+            }
+        }),
+    ))
+}
 pub(crate) fn constructor_list<I, S>(items: I, separators: S) -> ConstructorList
 where
     I: IntoIterator<Item = Constructor>,
@@ -1012,6 +1523,48 @@ where
         }),
     ))
 }
+pub(crate) fn deriving_list<I, S>(items: I, separators: S) -> DerivingList
+where
+    I: IntoIterator<Item = DeriveEntry>,
+    I::IntoIter: ExactSizeIterator,
+    S: IntoIterator<Item = SyntaxToken>,
+    S::IntoIter: ExactSizeIterator,
+{
+    let mut items = items.into_iter();
+    let mut separators = separators.into_iter();
+    let length = items.len() + separators.len();
+    DerivingList::unwrap_cast(SyntaxNode::new_detached(
+        SyntaxKind::DERIVING_LIST,
+        (0..length).map(|index| {
+            if index % 2 == 0 {
+                Some(items.next()?.into_syntax().into())
+            } else {
+                Some(separators.next()?.into())
+            }
+        }),
+    ))
+}
+pub(crate) fn dictionary_entry_list<I, S>(items: I, separators: S) -> DictionaryEntryList
+where
+    I: IntoIterator<Item = DictionaryEntry>,
+    I::IntoIter: ExactSizeIterator,
+    S: IntoIterator<Item = SyntaxToken>,
+    S::IntoIter: ExactSizeIterator,
+{
+    let mut items = items.into_iter();
+    let mut separators = separators.into_iter();
+    let length = items.len() + separators.len();
+    DictionaryEntryList::unwrap_cast(SyntaxNode::new_detached(
+        SyntaxKind::DICTIONARY_ENTRY_LIST,
+        (0..length).map(|index| {
+            if index % 2 == 0 {
+                Some(items.next()?.into_syntax().into())
+            } else {
+                Some(separators.next()?.into())
+            }
+        }),
+    ))
+}
 pub(crate) fn if_arm_list<I>(items: I) -> IfArmList
 where
     I: IntoIterator<Item = IfArm>,
@@ -1019,6 +1572,18 @@ where
 {
     IfArmList::unwrap_cast(SyntaxNode::new_detached(
         SyntaxKind::IF_ARM_LIST,
+        items
+            .into_iter()
+            .map(|item| Some(item.into_syntax().into())),
+    ))
+}
+pub(crate) fn impl_member_list<I>(items: I) -> ImplMemberList
+where
+    I: IntoIterator<Item = ImplMember>,
+    I::IntoIter: ExactSizeIterator,
+{
+    ImplMemberList::unwrap_cast(SyntaxNode::new_detached(
+        SyntaxKind::IMPL_MEMBER_LIST,
         items
             .into_iter()
             .map(|item| Some(item.into_syntax().into())),
@@ -1202,6 +1767,16 @@ where
 {
     Bogus::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::BOGUS, slots))
 }
+pub(crate) fn bogus_class_member<I>(slots: I) -> BogusClassMember
+where
+    I: IntoIterator<Item = Option<SyntaxElement>>,
+    I::IntoIter: ExactSizeIterator,
+{
+    BogusClassMember::unwrap_cast(SyntaxNode::new_detached(
+        SyntaxKind::BOGUS_CLASS_MEMBER,
+        slots,
+    ))
+}
 pub(crate) fn bogus_decl<I>(slots: I) -> BogusDecl
 where
     I: IntoIterator<Item = Option<SyntaxElement>>,
@@ -1215,6 +1790,16 @@ where
     I::IntoIter: ExactSizeIterator,
 {
     BogusExpr::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::BOGUS_EXPR, slots))
+}
+pub(crate) fn bogus_impl_member<I>(slots: I) -> BogusImplMember
+where
+    I: IntoIterator<Item = Option<SyntaxElement>>,
+    I::IntoIter: ExactSizeIterator,
+{
+    BogusImplMember::unwrap_cast(SyntaxNode::new_detached(
+        SyntaxKind::BOGUS_IMPL_MEMBER,
+        slots,
+    ))
 }
 pub(crate) fn bogus_parameter<I>(slots: I) -> BogusParameter
 where

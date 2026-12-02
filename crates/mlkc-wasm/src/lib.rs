@@ -3419,6 +3419,7 @@ mod tests {
                 attributes: Attributes::default(),
                 visibility: Visibility::Public,
                 signature: Signature::default(),
+                ..FunctionData::default()
             }),
             ItemSyntaxLoc::root().child(0),
         );

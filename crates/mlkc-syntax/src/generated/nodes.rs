@@ -108,6 +108,7 @@ impl AdtDecl {
             parameters: self.parameters(),
             fields: self.fields(),
             constructors: self.constructors(),
+            deriving: self.deriving(),
         }
     }
     pub fn attributes(&self) -> AttributeList {
@@ -131,6 +132,9 @@ impl AdtDecl {
     pub fn constructors(&self) -> Option<AdtConstructors> {
         support::node(&self.syntax, 6usize)
     }
+    pub fn deriving(&self) -> Option<DerivingClause> {
+        support::node(&self.syntax, 7usize)
+    }
 }
 impl Serialize for AdtDecl {
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
@@ -152,6 +156,7 @@ pub struct AdtDeclFields {
     pub parameters: Option<TypeParameters>,
     pub fields: Option<AdtFields>,
     pub constructors: Option<AdtConstructors>,
+    pub deriving: Option<DerivingClause>,
 }
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct AdtFields {
@@ -284,6 +289,102 @@ pub struct ArrowTypeFields {
     pub parameters: SyntaxResult<ArrowParameterList>,
     pub arrow_token: SyntaxResult<SyntaxToken>,
     pub result: SyntaxResult<Type>,
+}
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct AssocTypeDecl {
+    pub(crate) syntax: SyntaxNode,
+}
+impl AssocTypeDecl {
+    #[doc = r" Create an `AstNode` from a `SyntaxNode` without checking its kind"]
+    #[doc = r""]
+    #[doc = r" # Safety"]
+    #[doc = r" This function must be guarded with a call to [`AstNode::can_cast`]"]
+    #[doc = r" or a match on [`SyntaxNode::kind`]"]
+    #[inline]
+    pub const unsafe fn new_unchecked(syntax: SyntaxNode) -> Self {
+        Self { syntax }
+    }
+    pub fn as_fields(&self) -> AssocTypeDeclFields {
+        AssocTypeDeclFields {
+            type_token: self.type_token(),
+            name: self.name(),
+            parameters: self.parameters(),
+            equation: self.equation(),
+        }
+    }
+    pub fn type_token(&self) -> SyntaxResult<SyntaxToken> {
+        support::required_token(&self.syntax, 0usize)
+    }
+    pub fn name(&self) -> SyntaxResult<Name> {
+        support::required_node(&self.syntax, 1usize)
+    }
+    pub fn parameters(&self) -> Option<TypeParameters> {
+        support::node(&self.syntax, 2usize)
+    }
+    pub fn equation(&self) -> Option<AssocTypeEquation> {
+        support::node(&self.syntax, 3usize)
+    }
+}
+impl Serialize for AssocTypeDecl {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut state = serializer.serialize_map(Some(2))?;
+        state.serialize_entry("kind", "AssocTypeDecl")?;
+        state.serialize_entry("fields", &self.as_fields())?;
+        state.end()
+    }
+}
+#[derive(Serialize)]
+pub struct AssocTypeDeclFields {
+    pub type_token: SyntaxResult<SyntaxToken>,
+    pub name: SyntaxResult<Name>,
+    pub parameters: Option<TypeParameters>,
+    pub equation: Option<AssocTypeEquation>,
+}
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct AssocTypeEquation {
+    pub(crate) syntax: SyntaxNode,
+}
+impl AssocTypeEquation {
+    #[doc = r" Create an `AstNode` from a `SyntaxNode` without checking its kind"]
+    #[doc = r""]
+    #[doc = r" # Safety"]
+    #[doc = r" This function must be guarded with a call to [`AstNode::can_cast`]"]
+    #[doc = r" or a match on [`SyntaxNode::kind`]"]
+    #[inline]
+    pub const unsafe fn new_unchecked(syntax: SyntaxNode) -> Self {
+        Self { syntax }
+    }
+    pub fn as_fields(&self) -> AssocTypeEquationFields {
+        AssocTypeEquationFields {
+            eq_token: self.eq_token(),
+            ty: self.ty(),
+        }
+    }
+    pub fn eq_token(&self) -> SyntaxResult<SyntaxToken> {
+        support::required_token(&self.syntax, 0usize)
+    }
+    pub fn ty(&self) -> SyntaxResult<Type> {
+        support::required_node(&self.syntax, 1usize)
+    }
+}
+impl Serialize for AssocTypeEquation {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut state = serializer.serialize_map(Some(2))?;
+        state.serialize_entry("kind", "AssocTypeEquation")?;
+        state.serialize_entry("fields", &self.as_fields())?;
+        state.end()
+    }
+}
+#[derive(Serialize)]
+pub struct AssocTypeEquationFields {
+    pub eq_token: SyntaxResult<SyntaxToken>,
+    pub ty: SyntaxResult<Type>,
 }
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct Attribute {
@@ -441,6 +542,7 @@ impl CallExpr {
     pub fn as_fields(&self) -> CallExprFields {
         CallExprFields {
             function: self.function(),
+            dictionaries: self.dictionaries(),
             l_paren_token: self.l_paren_token(),
             arguments: self.arguments(),
             r_paren_token: self.r_paren_token(),
@@ -449,14 +551,17 @@ impl CallExpr {
     pub fn function(&self) -> SyntaxResult<Expr> {
         support::required_node(&self.syntax, 0usize)
     }
+    pub fn dictionaries(&self) -> Option<DictionaryList> {
+        support::node(&self.syntax, 1usize)
+    }
     pub fn l_paren_token(&self) -> SyntaxResult<SyntaxToken> {
-        support::required_token(&self.syntax, 1usize)
+        support::required_token(&self.syntax, 2usize)
     }
     pub fn arguments(&self) -> ArgumentList {
-        support::list(&self.syntax, 2usize)
+        support::list(&self.syntax, 3usize)
     }
     pub fn r_paren_token(&self) -> SyntaxResult<SyntaxToken> {
-        support::required_token(&self.syntax, 3usize)
+        support::required_token(&self.syntax, 4usize)
     }
 }
 impl Serialize for CallExpr {
@@ -473,9 +578,232 @@ impl Serialize for CallExpr {
 #[derive(Serialize)]
 pub struct CallExprFields {
     pub function: SyntaxResult<Expr>,
+    pub dictionaries: Option<DictionaryList>,
     pub l_paren_token: SyntaxResult<SyntaxToken>,
     pub arguments: ArgumentList,
     pub r_paren_token: SyntaxResult<SyntaxToken>,
+}
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct ClassDecl {
+    pub(crate) syntax: SyntaxNode,
+}
+impl ClassDecl {
+    #[doc = r" Create an `AstNode` from a `SyntaxNode` without checking its kind"]
+    #[doc = r""]
+    #[doc = r" # Safety"]
+    #[doc = r" This function must be guarded with a call to [`AstNode::can_cast`]"]
+    #[doc = r" or a match on [`SyntaxNode::kind`]"]
+    #[inline]
+    pub const unsafe fn new_unchecked(syntax: SyntaxNode) -> Self {
+        Self { syntax }
+    }
+    pub fn as_fields(&self) -> ClassDeclFields {
+        ClassDeclFields {
+            attributes: self.attributes(),
+            visibility_token: self.visibility_token(),
+            class_token: self.class_token(),
+            name: self.name(),
+            parameters: self.parameters(),
+            superclasses: self.superclasses(),
+            eq_token: self.eq_token(),
+            members: self.members(),
+            end_token: self.end_token(),
+        }
+    }
+    pub fn attributes(&self) -> AttributeList {
+        support::list(&self.syntax, 0usize)
+    }
+    pub fn visibility_token(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, 1usize)
+    }
+    pub fn class_token(&self) -> SyntaxResult<SyntaxToken> {
+        support::required_token(&self.syntax, 2usize)
+    }
+    pub fn name(&self) -> SyntaxResult<Name> {
+        support::required_node(&self.syntax, 3usize)
+    }
+    pub fn parameters(&self) -> Option<TypeParameters> {
+        support::node(&self.syntax, 4usize)
+    }
+    pub fn superclasses(&self) -> Option<SuperclassList> {
+        support::node(&self.syntax, 5usize)
+    }
+    pub fn eq_token(&self) -> SyntaxResult<SyntaxToken> {
+        support::required_token(&self.syntax, 6usize)
+    }
+    pub fn members(&self) -> ClassMemberList {
+        support::list(&self.syntax, 7usize)
+    }
+    pub fn end_token(&self) -> SyntaxResult<SyntaxToken> {
+        support::required_token(&self.syntax, 8usize)
+    }
+}
+impl Serialize for ClassDecl {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut state = serializer.serialize_map(Some(2))?;
+        state.serialize_entry("kind", "ClassDecl")?;
+        state.serialize_entry("fields", &self.as_fields())?;
+        state.end()
+    }
+}
+#[derive(Serialize)]
+pub struct ClassDeclFields {
+    pub attributes: AttributeList,
+    pub visibility_token: Option<SyntaxToken>,
+    pub class_token: SyntaxResult<SyntaxToken>,
+    pub name: SyntaxResult<Name>,
+    pub parameters: Option<TypeParameters>,
+    pub superclasses: Option<SuperclassList>,
+    pub eq_token: SyntaxResult<SyntaxToken>,
+    pub members: ClassMemberList,
+    pub end_token: SyntaxResult<SyntaxToken>,
+}
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct ConstraintBinder {
+    pub(crate) syntax: SyntaxNode,
+}
+impl ConstraintBinder {
+    #[doc = r" Create an `AstNode` from a `SyntaxNode` without checking its kind"]
+    #[doc = r""]
+    #[doc = r" # Safety"]
+    #[doc = r" This function must be guarded with a call to [`AstNode::can_cast`]"]
+    #[doc = r" or a match on [`SyntaxNode::kind`]"]
+    #[inline]
+    pub const unsafe fn new_unchecked(syntax: SyntaxNode) -> Self {
+        Self { syntax }
+    }
+    pub fn as_fields(&self) -> ConstraintBinderFields {
+        ConstraintBinderFields {
+            name: self.name(),
+            colon_token: self.colon_token(),
+            ty: self.ty(),
+        }
+    }
+    pub fn name(&self) -> SyntaxResult<Name> {
+        support::required_node(&self.syntax, 0usize)
+    }
+    pub fn colon_token(&self) -> SyntaxResult<SyntaxToken> {
+        support::required_token(&self.syntax, 1usize)
+    }
+    pub fn ty(&self) -> SyntaxResult<Type> {
+        support::required_node(&self.syntax, 2usize)
+    }
+}
+impl Serialize for ConstraintBinder {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut state = serializer.serialize_map(Some(2))?;
+        state.serialize_entry("kind", "ConstraintBinder")?;
+        state.serialize_entry("fields", &self.as_fields())?;
+        state.end()
+    }
+}
+#[derive(Serialize)]
+pub struct ConstraintBinderFields {
+    pub name: SyntaxResult<Name>,
+    pub colon_token: SyntaxResult<SyntaxToken>,
+    pub ty: SyntaxResult<Type>,
+}
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct ConstraintEquation {
+    pub(crate) syntax: SyntaxNode,
+}
+impl ConstraintEquation {
+    #[doc = r" Create an `AstNode` from a `SyntaxNode` without checking its kind"]
+    #[doc = r""]
+    #[doc = r" # Safety"]
+    #[doc = r" This function must be guarded with a call to [`AstNode::can_cast`]"]
+    #[doc = r" or a match on [`SyntaxNode::kind`]"]
+    #[inline]
+    pub const unsafe fn new_unchecked(syntax: SyntaxNode) -> Self {
+        Self { syntax }
+    }
+    pub fn as_fields(&self) -> ConstraintEquationFields {
+        ConstraintEquationFields {
+            lhs: self.lhs(),
+            eq_token: self.eq_token(),
+            rhs: self.rhs(),
+        }
+    }
+    pub fn lhs(&self) -> SyntaxResult<Type> {
+        support::required_node(&self.syntax, 0usize)
+    }
+    pub fn eq_token(&self) -> SyntaxResult<SyntaxToken> {
+        support::required_token(&self.syntax, 1usize)
+    }
+    pub fn rhs(&self) -> SyntaxResult<Type> {
+        support::required_node(&self.syntax, 2usize)
+    }
+}
+impl Serialize for ConstraintEquation {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut state = serializer.serialize_map(Some(2))?;
+        state.serialize_entry("kind", "ConstraintEquation")?;
+        state.serialize_entry("fields", &self.as_fields())?;
+        state.end()
+    }
+}
+#[derive(Serialize)]
+pub struct ConstraintEquationFields {
+    pub lhs: SyntaxResult<Type>,
+    pub eq_token: SyntaxResult<SyntaxToken>,
+    pub rhs: SyntaxResult<Type>,
+}
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct ConstraintList {
+    pub(crate) syntax: SyntaxNode,
+}
+impl ConstraintList {
+    #[doc = r" Create an `AstNode` from a `SyntaxNode` without checking its kind"]
+    #[doc = r""]
+    #[doc = r" # Safety"]
+    #[doc = r" This function must be guarded with a call to [`AstNode::can_cast`]"]
+    #[doc = r" or a match on [`SyntaxNode::kind`]"]
+    #[inline]
+    pub const unsafe fn new_unchecked(syntax: SyntaxNode) -> Self {
+        Self { syntax }
+    }
+    pub fn as_fields(&self) -> ConstraintListFields {
+        ConstraintListFields {
+            l_curly_token: self.l_curly_token(),
+            constraints: self.constraints(),
+            r_curly_token: self.r_curly_token(),
+        }
+    }
+    pub fn l_curly_token(&self) -> SyntaxResult<SyntaxToken> {
+        support::required_token(&self.syntax, 0usize)
+    }
+    pub fn constraints(&self) -> ConstraintListInner {
+        support::list(&self.syntax, 1usize)
+    }
+    pub fn r_curly_token(&self) -> SyntaxResult<SyntaxToken> {
+        support::required_token(&self.syntax, 2usize)
+    }
+}
+impl Serialize for ConstraintList {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut state = serializer.serialize_map(Some(2))?;
+        state.serialize_entry("kind", "ConstraintList")?;
+        state.serialize_entry("fields", &self.as_fields())?;
+        state.end()
+    }
+}
+#[derive(Serialize)]
+pub struct ConstraintListFields {
+    pub l_curly_token: SyntaxResult<SyntaxToken>,
+    pub constraints: ConstraintListInner,
+    pub r_curly_token: SyntaxResult<SyntaxToken>,
 }
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct Constructor {
@@ -579,6 +907,203 @@ pub struct ConstructorPatFields {
     pub r_paren_token: SyntaxResult<SyntaxToken>,
 }
 #[derive(Clone, PartialEq, Eq, Hash)]
+pub struct DeriveEntry {
+    pub(crate) syntax: SyntaxNode,
+}
+impl DeriveEntry {
+    #[doc = r" Create an `AstNode` from a `SyntaxNode` without checking its kind"]
+    #[doc = r""]
+    #[doc = r" # Safety"]
+    #[doc = r" This function must be guarded with a call to [`AstNode::can_cast`]"]
+    #[doc = r" or a match on [`SyntaxNode::kind`]"]
+    #[inline]
+    pub const unsafe fn new_unchecked(syntax: SyntaxNode) -> Self {
+        Self { syntax }
+    }
+    pub fn as_fields(&self) -> DeriveEntryFields {
+        DeriveEntryFields {
+            visibility_token: self.visibility_token(),
+            name: self.name(),
+            colon_token: self.colon_token(),
+            class: self.class(),
+            constraints: self.constraints(),
+        }
+    }
+    pub fn visibility_token(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, 0usize)
+    }
+    pub fn name(&self) -> SyntaxResult<Name> {
+        support::required_node(&self.syntax, 1usize)
+    }
+    pub fn colon_token(&self) -> SyntaxResult<SyntaxToken> {
+        support::required_token(&self.syntax, 2usize)
+    }
+    pub fn class(&self) -> SyntaxResult<Type> {
+        support::required_node(&self.syntax, 3usize)
+    }
+    pub fn constraints(&self) -> Option<ConstraintList> {
+        support::node(&self.syntax, 4usize)
+    }
+}
+impl Serialize for DeriveEntry {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut state = serializer.serialize_map(Some(2))?;
+        state.serialize_entry("kind", "DeriveEntry")?;
+        state.serialize_entry("fields", &self.as_fields())?;
+        state.end()
+    }
+}
+#[derive(Serialize)]
+pub struct DeriveEntryFields {
+    pub visibility_token: Option<SyntaxToken>,
+    pub name: SyntaxResult<Name>,
+    pub colon_token: SyntaxResult<SyntaxToken>,
+    pub class: SyntaxResult<Type>,
+    pub constraints: Option<ConstraintList>,
+}
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct DerivingClause {
+    pub(crate) syntax: SyntaxNode,
+}
+impl DerivingClause {
+    #[doc = r" Create an `AstNode` from a `SyntaxNode` without checking its kind"]
+    #[doc = r""]
+    #[doc = r" # Safety"]
+    #[doc = r" This function must be guarded with a call to [`AstNode::can_cast`]"]
+    #[doc = r" or a match on [`SyntaxNode::kind`]"]
+    #[inline]
+    pub const unsafe fn new_unchecked(syntax: SyntaxNode) -> Self {
+        Self { syntax }
+    }
+    pub fn as_fields(&self) -> DerivingClauseFields {
+        DerivingClauseFields {
+            keyword: self.keyword(),
+            entries: self.entries(),
+        }
+    }
+    pub fn keyword(&self) -> SyntaxResult<Name> {
+        support::required_node(&self.syntax, 0usize)
+    }
+    pub fn entries(&self) -> DerivingList {
+        support::list(&self.syntax, 1usize)
+    }
+}
+impl Serialize for DerivingClause {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut state = serializer.serialize_map(Some(2))?;
+        state.serialize_entry("kind", "DerivingClause")?;
+        state.serialize_entry("fields", &self.as_fields())?;
+        state.end()
+    }
+}
+#[derive(Serialize)]
+pub struct DerivingClauseFields {
+    pub keyword: SyntaxResult<Name>,
+    pub entries: DerivingList,
+}
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct DictionaryEntryNamed {
+    pub(crate) syntax: SyntaxNode,
+}
+impl DictionaryEntryNamed {
+    #[doc = r" Create an `AstNode` from a `SyntaxNode` without checking its kind"]
+    #[doc = r""]
+    #[doc = r" # Safety"]
+    #[doc = r" This function must be guarded with a call to [`AstNode::can_cast`]"]
+    #[doc = r" or a match on [`SyntaxNode::kind`]"]
+    #[inline]
+    pub const unsafe fn new_unchecked(syntax: SyntaxNode) -> Self {
+        Self { syntax }
+    }
+    pub fn as_fields(&self) -> DictionaryEntryNamedFields {
+        DictionaryEntryNamedFields {
+            binder: self.binder(),
+            eq_token: self.eq_token(),
+            entry: self.entry(),
+        }
+    }
+    pub fn binder(&self) -> SyntaxResult<Name> {
+        support::required_node(&self.syntax, 0usize)
+    }
+    pub fn eq_token(&self) -> SyntaxResult<SyntaxToken> {
+        support::required_token(&self.syntax, 1usize)
+    }
+    pub fn entry(&self) -> SyntaxResult<Entry> {
+        support::required_node(&self.syntax, 2usize)
+    }
+}
+impl Serialize for DictionaryEntryNamed {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut state = serializer.serialize_map(Some(2))?;
+        state.serialize_entry("kind", "DictionaryEntryNamed")?;
+        state.serialize_entry("fields", &self.as_fields())?;
+        state.end()
+    }
+}
+#[derive(Serialize)]
+pub struct DictionaryEntryNamedFields {
+    pub binder: SyntaxResult<Name>,
+    pub eq_token: SyntaxResult<SyntaxToken>,
+    pub entry: SyntaxResult<Entry>,
+}
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct DictionaryList {
+    pub(crate) syntax: SyntaxNode,
+}
+impl DictionaryList {
+    #[doc = r" Create an `AstNode` from a `SyntaxNode` without checking its kind"]
+    #[doc = r""]
+    #[doc = r" # Safety"]
+    #[doc = r" This function must be guarded with a call to [`AstNode::can_cast`]"]
+    #[doc = r" or a match on [`SyntaxNode::kind`]"]
+    #[inline]
+    pub const unsafe fn new_unchecked(syntax: SyntaxNode) -> Self {
+        Self { syntax }
+    }
+    pub fn as_fields(&self) -> DictionaryListFields {
+        DictionaryListFields {
+            l_curly_token: self.l_curly_token(),
+            entries: self.entries(),
+            r_curly_token: self.r_curly_token(),
+        }
+    }
+    pub fn l_curly_token(&self) -> SyntaxResult<SyntaxToken> {
+        support::required_token(&self.syntax, 0usize)
+    }
+    pub fn entries(&self) -> DictionaryEntryList {
+        support::list(&self.syntax, 1usize)
+    }
+    pub fn r_curly_token(&self) -> SyntaxResult<SyntaxToken> {
+        support::required_token(&self.syntax, 2usize)
+    }
+}
+impl Serialize for DictionaryList {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut state = serializer.serialize_map(Some(2))?;
+        state.serialize_entry("kind", "DictionaryList")?;
+        state.serialize_entry("fields", &self.as_fields())?;
+        state.end()
+    }
+}
+#[derive(Serialize)]
+pub struct DictionaryListFields {
+    pub l_curly_token: SyntaxResult<SyntaxToken>,
+    pub entries: DictionaryEntryList,
+    pub r_curly_token: SyntaxResult<SyntaxToken>,
+}
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct ElseBranch {
     pub(crate) syntax: SyntaxNode,
 }
@@ -620,6 +1145,54 @@ impl Serialize for ElseBranch {
 pub struct ElseBranchFields {
     pub else_token: SyntaxResult<SyntaxToken>,
     pub expr: SyntaxResult<Expr>,
+}
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct Entry {
+    pub(crate) syntax: SyntaxNode,
+}
+impl Entry {
+    #[doc = r" Create an `AstNode` from a `SyntaxNode` without checking its kind"]
+    #[doc = r""]
+    #[doc = r" # Safety"]
+    #[doc = r" This function must be guarded with a call to [`AstNode::can_cast`]"]
+    #[doc = r" or a match on [`SyntaxNode::kind`]"]
+    #[inline]
+    pub const unsafe fn new_unchecked(syntax: SyntaxNode) -> Self {
+        Self { syntax }
+    }
+    pub fn as_fields(&self) -> EntryFields {
+        EntryFields {
+            name: self.name(),
+            type_args: self.type_args(),
+            dictionaries: self.dictionaries(),
+        }
+    }
+    pub fn name(&self) -> SyntaxResult<Name> {
+        support::required_node(&self.syntax, 0usize)
+    }
+    pub fn type_args(&self) -> Option<TypeArgs> {
+        support::node(&self.syntax, 1usize)
+    }
+    pub fn dictionaries(&self) -> Option<DictionaryList> {
+        support::node(&self.syntax, 2usize)
+    }
+}
+impl Serialize for Entry {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut state = serializer.serialize_map(Some(2))?;
+        state.serialize_entry("kind", "Entry")?;
+        state.serialize_entry("fields", &self.as_fields())?;
+        state.end()
+    }
+}
+#[derive(Serialize)]
+pub struct EntryFields {
+    pub name: SyntaxResult<Name>,
+    pub type_args: Option<TypeArgs>,
+    pub dictionaries: Option<DictionaryList>,
 }
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct FieldExpr {
@@ -732,6 +1305,8 @@ impl FunDecl {
             visibility_token: self.visibility_token(),
             fun_token: self.fun_token(),
             name: self.name(),
+            type_parameters: self.type_parameters(),
+            constraints: self.constraints(),
             parameters: self.parameters(),
             return_type_annotation: self.return_type_annotation(),
             body: self.body(),
@@ -749,14 +1324,20 @@ impl FunDecl {
     pub fn name(&self) -> SyntaxResult<Name> {
         support::required_node(&self.syntax, 3usize)
     }
-    pub fn parameters(&self) -> SyntaxResult<Parameters> {
-        support::required_node(&self.syntax, 4usize)
+    pub fn type_parameters(&self) -> Option<TypeParameters> {
+        support::node(&self.syntax, 4usize)
     }
-    pub fn return_type_annotation(&self) -> Option<FunReturnTypeAnnotation> {
+    pub fn constraints(&self) -> Option<ConstraintList> {
         support::node(&self.syntax, 5usize)
     }
+    pub fn parameters(&self) -> SyntaxResult<Parameters> {
+        support::required_node(&self.syntax, 6usize)
+    }
+    pub fn return_type_annotation(&self) -> Option<FunReturnTypeAnnotation> {
+        support::node(&self.syntax, 7usize)
+    }
     pub fn body(&self) -> Option<FunBody> {
-        support::node(&self.syntax, 6usize)
+        support::node(&self.syntax, 8usize)
     }
 }
 impl Serialize for FunDecl {
@@ -776,6 +1357,8 @@ pub struct FunDeclFields {
     pub visibility_token: Option<SyntaxToken>,
     pub fun_token: SyntaxResult<SyntaxToken>,
     pub name: SyntaxResult<Name>,
+    pub type_parameters: Option<TypeParameters>,
+    pub constraints: Option<ConstraintList>,
     pub parameters: SyntaxResult<Parameters>,
     pub return_type_annotation: Option<FunReturnTypeAnnotation>,
     pub body: Option<FunBody>,
@@ -938,6 +1521,185 @@ pub struct IfExprFields {
     pub then_branch: SyntaxResult<Expr>,
     pub arms: IfArmList,
     pub else_branch: Option<ElseBranch>,
+}
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct ImplDecl {
+    pub(crate) syntax: SyntaxNode,
+}
+impl ImplDecl {
+    #[doc = r" Create an `AstNode` from a `SyntaxNode` without checking its kind"]
+    #[doc = r""]
+    #[doc = r" # Safety"]
+    #[doc = r" This function must be guarded with a call to [`AstNode::can_cast`]"]
+    #[doc = r" or a match on [`SyntaxNode::kind`]"]
+    #[inline]
+    pub const unsafe fn new_unchecked(syntax: SyntaxNode) -> Self {
+        Self { syntax }
+    }
+    pub fn as_fields(&self) -> ImplDeclFields {
+        ImplDeclFields {
+            attributes: self.attributes(),
+            visibility_token: self.visibility_token(),
+            explicit_token: self.explicit_token(),
+            impl_token: self.impl_token(),
+            name: self.name(),
+            parameters: self.parameters(),
+            constraints: self.constraints(),
+            colon_token: self.colon_token(),
+            head: self.head(),
+            eq_token: self.eq_token(),
+            body: self.body(),
+        }
+    }
+    pub fn attributes(&self) -> AttributeList {
+        support::list(&self.syntax, 0usize)
+    }
+    pub fn visibility_token(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, 1usize)
+    }
+    pub fn explicit_token(&self) -> Option<SyntaxToken> {
+        support::token(&self.syntax, 2usize)
+    }
+    pub fn impl_token(&self) -> SyntaxResult<SyntaxToken> {
+        support::required_token(&self.syntax, 3usize)
+    }
+    pub fn name(&self) -> SyntaxResult<Name> {
+        support::required_node(&self.syntax, 4usize)
+    }
+    pub fn parameters(&self) -> Option<TypeParameters> {
+        support::node(&self.syntax, 5usize)
+    }
+    pub fn constraints(&self) -> Option<ConstraintList> {
+        support::node(&self.syntax, 6usize)
+    }
+    pub fn colon_token(&self) -> SyntaxResult<SyntaxToken> {
+        support::required_token(&self.syntax, 7usize)
+    }
+    pub fn head(&self) -> SyntaxResult<Type> {
+        support::required_node(&self.syntax, 8usize)
+    }
+    pub fn eq_token(&self) -> SyntaxResult<SyntaxToken> {
+        support::required_token(&self.syntax, 9usize)
+    }
+    pub fn body(&self) -> SyntaxResult<ImplBody> {
+        support::required_node(&self.syntax, 10usize)
+    }
+}
+impl Serialize for ImplDecl {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut state = serializer.serialize_map(Some(2))?;
+        state.serialize_entry("kind", "ImplDecl")?;
+        state.serialize_entry("fields", &self.as_fields())?;
+        state.end()
+    }
+}
+#[derive(Serialize)]
+pub struct ImplDeclFields {
+    pub attributes: AttributeList,
+    pub visibility_token: Option<SyntaxToken>,
+    pub explicit_token: Option<SyntaxToken>,
+    pub impl_token: SyntaxResult<SyntaxToken>,
+    pub name: SyntaxResult<Name>,
+    pub parameters: Option<TypeParameters>,
+    pub constraints: Option<ConstraintList>,
+    pub colon_token: SyntaxResult<SyntaxToken>,
+    pub head: SyntaxResult<Type>,
+    pub eq_token: SyntaxResult<SyntaxToken>,
+    pub body: SyntaxResult<ImplBody>,
+}
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct ImplEntry {
+    pub(crate) syntax: SyntaxNode,
+}
+impl ImplEntry {
+    #[doc = r" Create an `AstNode` from a `SyntaxNode` without checking its kind"]
+    #[doc = r""]
+    #[doc = r" # Safety"]
+    #[doc = r" This function must be guarded with a call to [`AstNode::can_cast`]"]
+    #[doc = r" or a match on [`SyntaxNode::kind`]"]
+    #[inline]
+    pub const unsafe fn new_unchecked(syntax: SyntaxNode) -> Self {
+        Self { syntax }
+    }
+    pub fn as_fields(&self) -> ImplEntryFields {
+        ImplEntryFields {
+            name: self.name(),
+            type_args: self.type_args(),
+            dictionaries: self.dictionaries(),
+        }
+    }
+    pub fn name(&self) -> SyntaxResult<Name> {
+        support::required_node(&self.syntax, 0usize)
+    }
+    pub fn type_args(&self) -> Option<TypeArgs> {
+        support::node(&self.syntax, 1usize)
+    }
+    pub fn dictionaries(&self) -> Option<DictionaryList> {
+        support::node(&self.syntax, 2usize)
+    }
+}
+impl Serialize for ImplEntry {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut state = serializer.serialize_map(Some(2))?;
+        state.serialize_entry("kind", "ImplEntry")?;
+        state.serialize_entry("fields", &self.as_fields())?;
+        state.end()
+    }
+}
+#[derive(Serialize)]
+pub struct ImplEntryFields {
+    pub name: SyntaxResult<Name>,
+    pub type_args: Option<TypeArgs>,
+    pub dictionaries: Option<DictionaryList>,
+}
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct ImplMembers {
+    pub(crate) syntax: SyntaxNode,
+}
+impl ImplMembers {
+    #[doc = r" Create an `AstNode` from a `SyntaxNode` without checking its kind"]
+    #[doc = r""]
+    #[doc = r" # Safety"]
+    #[doc = r" This function must be guarded with a call to [`AstNode::can_cast`]"]
+    #[doc = r" or a match on [`SyntaxNode::kind`]"]
+    #[inline]
+    pub const unsafe fn new_unchecked(syntax: SyntaxNode) -> Self {
+        Self { syntax }
+    }
+    pub fn as_fields(&self) -> ImplMembersFields {
+        ImplMembersFields {
+            members: self.members(),
+            end_token: self.end_token(),
+        }
+    }
+    pub fn members(&self) -> ImplMemberList {
+        support::list(&self.syntax, 0usize)
+    }
+    pub fn end_token(&self) -> SyntaxResult<SyntaxToken> {
+        support::required_token(&self.syntax, 1usize)
+    }
+}
+impl Serialize for ImplMembers {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut state = serializer.serialize_map(Some(2))?;
+        state.serialize_entry("kind", "ImplMembers")?;
+        state.serialize_entry("fields", &self.as_fields())?;
+        state.end()
+    }
+}
+#[derive(Serialize)]
+pub struct ImplMembersFields {
+    pub members: ImplMemberList,
+    pub end_token: SyntaxResult<SyntaxToken>,
 }
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct InferType {
@@ -2211,6 +2973,229 @@ pub struct ProjectFields {
     pub project_token: SyntaxResult<SyntaxToken>,
 }
 #[derive(Clone, PartialEq, Eq, Hash)]
+pub struct RequiredConjunction {
+    pub(crate) syntax: SyntaxNode,
+}
+impl RequiredConjunction {
+    #[doc = r" Create an `AstNode` from a `SyntaxNode` without checking its kind"]
+    #[doc = r""]
+    #[doc = r" # Safety"]
+    #[doc = r" This function must be guarded with a call to [`AstNode::can_cast`]"]
+    #[doc = r" or a match on [`SyntaxNode::kind`]"]
+    #[inline]
+    pub const unsafe fn new_unchecked(syntax: SyntaxNode) -> Self {
+        Self { syntax }
+    }
+    pub fn as_fields(&self) -> RequiredConjunctionFields {
+        RequiredConjunctionFields {
+            lhs: self.lhs(),
+            comma_token: self.comma_token(),
+            rhs: self.rhs(),
+        }
+    }
+    pub fn lhs(&self) -> SyntaxResult<RequiredFormula> {
+        support::required_node(&self.syntax, 0usize)
+    }
+    pub fn comma_token(&self) -> SyntaxResult<SyntaxToken> {
+        support::required_token(&self.syntax, 1usize)
+    }
+    pub fn rhs(&self) -> SyntaxResult<RequiredFormula> {
+        support::required_node(&self.syntax, 2usize)
+    }
+}
+impl Serialize for RequiredConjunction {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut state = serializer.serialize_map(Some(2))?;
+        state.serialize_entry("kind", "RequiredConjunction")?;
+        state.serialize_entry("fields", &self.as_fields())?;
+        state.end()
+    }
+}
+#[derive(Serialize)]
+pub struct RequiredConjunctionFields {
+    pub lhs: SyntaxResult<RequiredFormula>,
+    pub comma_token: SyntaxResult<SyntaxToken>,
+    pub rhs: SyntaxResult<RequiredFormula>,
+}
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct RequiredDecl {
+    pub(crate) syntax: SyntaxNode,
+}
+impl RequiredDecl {
+    #[doc = r" Create an `AstNode` from a `SyntaxNode` without checking its kind"]
+    #[doc = r""]
+    #[doc = r" # Safety"]
+    #[doc = r" This function must be guarded with a call to [`AstNode::can_cast`]"]
+    #[doc = r" or a match on [`SyntaxNode::kind`]"]
+    #[inline]
+    pub const unsafe fn new_unchecked(syntax: SyntaxNode) -> Self {
+        Self { syntax }
+    }
+    pub fn as_fields(&self) -> RequiredDeclFields {
+        RequiredDeclFields {
+            required_token: self.required_token(),
+            formula: self.formula(),
+        }
+    }
+    pub fn required_token(&self) -> SyntaxResult<SyntaxToken> {
+        support::required_token(&self.syntax, 0usize)
+    }
+    pub fn formula(&self) -> SyntaxResult<RequiredFormula> {
+        support::required_node(&self.syntax, 1usize)
+    }
+}
+impl Serialize for RequiredDecl {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut state = serializer.serialize_map(Some(2))?;
+        state.serialize_entry("kind", "RequiredDecl")?;
+        state.serialize_entry("fields", &self.as_fields())?;
+        state.end()
+    }
+}
+#[derive(Serialize)]
+pub struct RequiredDeclFields {
+    pub required_token: SyntaxResult<SyntaxToken>,
+    pub formula: SyntaxResult<RequiredFormula>,
+}
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct RequiredDisjunction {
+    pub(crate) syntax: SyntaxNode,
+}
+impl RequiredDisjunction {
+    #[doc = r" Create an `AstNode` from a `SyntaxNode` without checking its kind"]
+    #[doc = r""]
+    #[doc = r" # Safety"]
+    #[doc = r" This function must be guarded with a call to [`AstNode::can_cast`]"]
+    #[doc = r" or a match on [`SyntaxNode::kind`]"]
+    #[inline]
+    pub const unsafe fn new_unchecked(syntax: SyntaxNode) -> Self {
+        Self { syntax }
+    }
+    pub fn as_fields(&self) -> RequiredDisjunctionFields {
+        RequiredDisjunctionFields {
+            lhs: self.lhs(),
+            bitwise_or_token: self.bitwise_or_token(),
+            rhs: self.rhs(),
+        }
+    }
+    pub fn lhs(&self) -> SyntaxResult<RequiredFormula> {
+        support::required_node(&self.syntax, 0usize)
+    }
+    pub fn bitwise_or_token(&self) -> SyntaxResult<SyntaxToken> {
+        support::required_token(&self.syntax, 1usize)
+    }
+    pub fn rhs(&self) -> SyntaxResult<RequiredFormula> {
+        support::required_node(&self.syntax, 2usize)
+    }
+}
+impl Serialize for RequiredDisjunction {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut state = serializer.serialize_map(Some(2))?;
+        state.serialize_entry("kind", "RequiredDisjunction")?;
+        state.serialize_entry("fields", &self.as_fields())?;
+        state.end()
+    }
+}
+#[derive(Serialize)]
+pub struct RequiredDisjunctionFields {
+    pub lhs: SyntaxResult<RequiredFormula>,
+    pub bitwise_or_token: SyntaxResult<SyntaxToken>,
+    pub rhs: SyntaxResult<RequiredFormula>,
+}
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct RequiredGroup {
+    pub(crate) syntax: SyntaxNode,
+}
+impl RequiredGroup {
+    #[doc = r" Create an `AstNode` from a `SyntaxNode` without checking its kind"]
+    #[doc = r""]
+    #[doc = r" # Safety"]
+    #[doc = r" This function must be guarded with a call to [`AstNode::can_cast`]"]
+    #[doc = r" or a match on [`SyntaxNode::kind`]"]
+    #[inline]
+    pub const unsafe fn new_unchecked(syntax: SyntaxNode) -> Self {
+        Self { syntax }
+    }
+    pub fn as_fields(&self) -> RequiredGroupFields {
+        RequiredGroupFields {
+            l_paren_token: self.l_paren_token(),
+            formula: self.formula(),
+            r_paren_token: self.r_paren_token(),
+        }
+    }
+    pub fn l_paren_token(&self) -> SyntaxResult<SyntaxToken> {
+        support::required_token(&self.syntax, 0usize)
+    }
+    pub fn formula(&self) -> SyntaxResult<RequiredFormula> {
+        support::required_node(&self.syntax, 1usize)
+    }
+    pub fn r_paren_token(&self) -> SyntaxResult<SyntaxToken> {
+        support::required_token(&self.syntax, 2usize)
+    }
+}
+impl Serialize for RequiredGroup {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut state = serializer.serialize_map(Some(2))?;
+        state.serialize_entry("kind", "RequiredGroup")?;
+        state.serialize_entry("fields", &self.as_fields())?;
+        state.end()
+    }
+}
+#[derive(Serialize)]
+pub struct RequiredGroupFields {
+    pub l_paren_token: SyntaxResult<SyntaxToken>,
+    pub formula: SyntaxResult<RequiredFormula>,
+    pub r_paren_token: SyntaxResult<SyntaxToken>,
+}
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct RequiredName {
+    pub(crate) syntax: SyntaxNode,
+}
+impl RequiredName {
+    #[doc = r" Create an `AstNode` from a `SyntaxNode` without checking its kind"]
+    #[doc = r""]
+    #[doc = r" # Safety"]
+    #[doc = r" This function must be guarded with a call to [`AstNode::can_cast`]"]
+    #[doc = r" or a match on [`SyntaxNode::kind`]"]
+    #[inline]
+    pub const unsafe fn new_unchecked(syntax: SyntaxNode) -> Self {
+        Self { syntax }
+    }
+    pub fn as_fields(&self) -> RequiredNameFields {
+        RequiredNameFields { name: self.name() }
+    }
+    pub fn name(&self) -> SyntaxResult<Name> {
+        support::required_node(&self.syntax, 0usize)
+    }
+}
+impl Serialize for RequiredName {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut state = serializer.serialize_map(Some(2))?;
+        state.serialize_entry("kind", "RequiredName")?;
+        state.serialize_entry("fields", &self.as_fields())?;
+        state.end()
+    }
+}
+#[derive(Serialize)]
+pub struct RequiredNameFields {
+    pub name: SyntaxResult<Name>,
+}
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct StringLiteral {
     pub(crate) syntax: SyntaxNode,
 }
@@ -2247,6 +3232,49 @@ impl Serialize for StringLiteral {
 #[derive(Serialize)]
 pub struct StringLiteralFields {
     pub value_token: SyntaxResult<SyntaxToken>,
+}
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct SuperclassList {
+    pub(crate) syntax: SyntaxNode,
+}
+impl SuperclassList {
+    #[doc = r" Create an `AstNode` from a `SyntaxNode` without checking its kind"]
+    #[doc = r""]
+    #[doc = r" # Safety"]
+    #[doc = r" This function must be guarded with a call to [`AstNode::can_cast`]"]
+    #[doc = r" or a match on [`SyntaxNode::kind`]"]
+    #[inline]
+    pub const unsafe fn new_unchecked(syntax: SyntaxNode) -> Self {
+        Self { syntax }
+    }
+    pub fn as_fields(&self) -> SuperclassListFields {
+        SuperclassListFields {
+            colon_token: self.colon_token(),
+            types: self.types(),
+        }
+    }
+    pub fn colon_token(&self) -> SyntaxResult<SyntaxToken> {
+        support::required_token(&self.syntax, 0usize)
+    }
+    pub fn types(&self) -> TypeList {
+        support::list(&self.syntax, 1usize)
+    }
+}
+impl Serialize for SuperclassList {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut state = serializer.serialize_map(Some(2))?;
+        state.serialize_entry("kind", "SuperclassList")?;
+        state.serialize_entry("fields", &self.as_fields())?;
+        state.end()
+    }
+}
+#[derive(Serialize)]
+pub struct SuperclassListFields {
+    pub colon_token: SyntaxResult<SyntaxToken>,
+    pub types: TypeList,
 }
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub struct TupleType {
@@ -2661,6 +3689,7 @@ impl UfcsCall {
             receiver: self.receiver(),
             arrow_token: self.arrow_token(),
             callee: self.callee(),
+            dictionaries: self.dictionaries(),
             l_paren_token: self.l_paren_token(),
             arguments: self.arguments(),
             r_paren_token: self.r_paren_token(),
@@ -2675,14 +3704,17 @@ impl UfcsCall {
     pub fn callee(&self) -> SyntaxResult<Path> {
         support::required_node(&self.syntax, 2usize)
     }
+    pub fn dictionaries(&self) -> Option<DictionaryList> {
+        support::node(&self.syntax, 3usize)
+    }
     pub fn l_paren_token(&self) -> SyntaxResult<SyntaxToken> {
-        support::required_token(&self.syntax, 3usize)
+        support::required_token(&self.syntax, 4usize)
     }
     pub fn arguments(&self) -> ArgumentList {
-        support::list(&self.syntax, 4usize)
+        support::list(&self.syntax, 5usize)
     }
     pub fn r_paren_token(&self) -> SyntaxResult<SyntaxToken> {
-        support::required_token(&self.syntax, 5usize)
+        support::required_token(&self.syntax, 6usize)
     }
 }
 impl Serialize for UfcsCall {
@@ -2701,6 +3733,7 @@ pub struct UfcsCallFields {
     pub receiver: SyntaxResult<Expr>,
     pub arrow_token: SyntaxResult<SyntaxToken>,
     pub callee: SyntaxResult<Path>,
+    pub dictionaries: Option<DictionaryList>,
     pub l_paren_token: SyntaxResult<SyntaxToken>,
     pub arguments: ArgumentList,
     pub r_paren_token: SyntaxResult<SyntaxToken>,
@@ -3112,6 +4145,112 @@ impl ArrowParameterList {
     }
 }
 #[derive(Clone, PartialEq, Eq, Hash)]
+pub enum ClassMember {
+    AssocTypeDecl(AssocTypeDecl),
+    BogusClassMember(BogusClassMember),
+    FunDecl(FunDecl),
+    RequiredDecl(RequiredDecl),
+}
+impl Serialize for ClassMember {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        match self {
+            Self::AssocTypeDecl(it) => it.serialize(serializer),
+            Self::BogusClassMember(it) => it.serialize(serializer),
+            Self::FunDecl(it) => it.serialize(serializer),
+            Self::RequiredDecl(it) => it.serialize(serializer),
+        }
+    }
+}
+impl ClassMember {
+    pub fn as_assoc_type_decl(&self) -> Option<&AssocTypeDecl> {
+        match &self {
+            Self::AssocTypeDecl(item) => Some(item),
+            _ => None,
+        }
+    }
+    pub fn as_bogus_class_member(&self) -> Option<&BogusClassMember> {
+        match &self {
+            Self::BogusClassMember(item) => Some(item),
+            _ => None,
+        }
+    }
+    pub fn as_fun_decl(&self) -> Option<&FunDecl> {
+        match &self {
+            Self::FunDecl(item) => Some(item),
+            _ => None,
+        }
+    }
+    pub fn as_required_decl(&self) -> Option<&RequiredDecl> {
+        match &self {
+            Self::RequiredDecl(item) => Some(item),
+            _ => None,
+        }
+    }
+}
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub enum Constraint {
+    ConstraintBinder(ConstraintBinder),
+    ConstraintEquation(ConstraintEquation),
+}
+impl Serialize for Constraint {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        match self {
+            Self::ConstraintBinder(it) => it.serialize(serializer),
+            Self::ConstraintEquation(it) => it.serialize(serializer),
+        }
+    }
+}
+impl Constraint {
+    pub fn as_constraint_binder(&self) -> Option<&ConstraintBinder> {
+        match &self {
+            Self::ConstraintBinder(item) => Some(item),
+            _ => None,
+        }
+    }
+    pub fn as_constraint_equation(&self) -> Option<&ConstraintEquation> {
+        match &self {
+            Self::ConstraintEquation(item) => Some(item),
+            _ => None,
+        }
+    }
+}
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub enum DictionaryEntry {
+    DictionaryEntryNamed(DictionaryEntryNamed),
+    Entry(Entry),
+}
+impl Serialize for DictionaryEntry {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        match self {
+            Self::DictionaryEntryNamed(it) => it.serialize(serializer),
+            Self::Entry(it) => it.serialize(serializer),
+        }
+    }
+}
+impl DictionaryEntry {
+    pub fn as_dictionary_entry_named(&self) -> Option<&DictionaryEntryNamed> {
+        match &self {
+            Self::DictionaryEntryNamed(item) => Some(item),
+            _ => None,
+        }
+    }
+    pub fn as_entry(&self) -> Option<&Entry> {
+        match &self {
+            Self::Entry(item) => Some(item),
+            _ => None,
+        }
+    }
+}
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub enum Expr {
     BinExpr(BinExpr),
     BogusExpr(BogusExpr),
@@ -3254,6 +4393,74 @@ impl Expr {
     }
 }
 #[derive(Clone, PartialEq, Eq, Hash)]
+pub enum ImplBody {
+    ImplEntry(ImplEntry),
+    ImplMembers(ImplMembers),
+}
+impl Serialize for ImplBody {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        match self {
+            Self::ImplEntry(it) => it.serialize(serializer),
+            Self::ImplMembers(it) => it.serialize(serializer),
+        }
+    }
+}
+impl ImplBody {
+    pub fn as_impl_entry(&self) -> Option<&ImplEntry> {
+        match &self {
+            Self::ImplEntry(item) => Some(item),
+            _ => None,
+        }
+    }
+    pub fn as_impl_members(&self) -> Option<&ImplMembers> {
+        match &self {
+            Self::ImplMembers(item) => Some(item),
+            _ => None,
+        }
+    }
+}
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub enum ImplMember {
+    AssocTypeDecl(AssocTypeDecl),
+    BogusImplMember(BogusImplMember),
+    FunDecl(FunDecl),
+}
+impl Serialize for ImplMember {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        match self {
+            Self::AssocTypeDecl(it) => it.serialize(serializer),
+            Self::BogusImplMember(it) => it.serialize(serializer),
+            Self::FunDecl(it) => it.serialize(serializer),
+        }
+    }
+}
+impl ImplMember {
+    pub fn as_assoc_type_decl(&self) -> Option<&AssocTypeDecl> {
+        match &self {
+            Self::AssocTypeDecl(item) => Some(item),
+            _ => None,
+        }
+    }
+    pub fn as_bogus_impl_member(&self) -> Option<&BogusImplMember> {
+        match &self {
+            Self::BogusImplMember(item) => Some(item),
+            _ => None,
+        }
+    }
+    pub fn as_fun_decl(&self) -> Option<&FunDecl> {
+        match &self {
+            Self::FunDecl(item) => Some(item),
+            _ => None,
+        }
+    }
+}
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub enum Literal {
     BoolLiteral(BoolLiteral),
     IntLiteral(IntLiteral),
@@ -3295,7 +4502,9 @@ impl Literal {
 pub enum ModuleItem {
     AdtDecl(AdtDecl),
     BogusDecl(BogusDecl),
+    ClassDecl(ClassDecl),
     FunDecl(FunDecl),
+    ImplDecl(ImplDecl),
     TypeAliasDecl(TypeAliasDecl),
     UseDecl(UseDecl),
 }
@@ -3307,7 +4516,9 @@ impl Serialize for ModuleItem {
         match self {
             Self::AdtDecl(it) => it.serialize(serializer),
             Self::BogusDecl(it) => it.serialize(serializer),
+            Self::ClassDecl(it) => it.serialize(serializer),
             Self::FunDecl(it) => it.serialize(serializer),
+            Self::ImplDecl(it) => it.serialize(serializer),
             Self::TypeAliasDecl(it) => it.serialize(serializer),
             Self::UseDecl(it) => it.serialize(serializer),
         }
@@ -3326,9 +4537,21 @@ impl ModuleItem {
             _ => None,
         }
     }
+    pub fn as_class_decl(&self) -> Option<&ClassDecl> {
+        match &self {
+            Self::ClassDecl(item) => Some(item),
+            _ => None,
+        }
+    }
     pub fn as_fun_decl(&self) -> Option<&FunDecl> {
         match &self {
             Self::FunDecl(item) => Some(item),
+            _ => None,
+        }
+    }
+    pub fn as_impl_decl(&self) -> Option<&ImplDecl> {
+        match &self {
+            Self::ImplDecl(item) => Some(item),
             _ => None,
         }
     }
@@ -3463,6 +4686,52 @@ impl PatternArgument {
     pub fn as_pat(&self) -> Option<&Pat> {
         match &self {
             Self::Pat(item) => Some(item),
+            _ => None,
+        }
+    }
+}
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub enum RequiredFormula {
+    RequiredConjunction(RequiredConjunction),
+    RequiredDisjunction(RequiredDisjunction),
+    RequiredGroup(RequiredGroup),
+    RequiredName(RequiredName),
+}
+impl Serialize for RequiredFormula {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        match self {
+            Self::RequiredConjunction(it) => it.serialize(serializer),
+            Self::RequiredDisjunction(it) => it.serialize(serializer),
+            Self::RequiredGroup(it) => it.serialize(serializer),
+            Self::RequiredName(it) => it.serialize(serializer),
+        }
+    }
+}
+impl RequiredFormula {
+    pub fn as_required_conjunction(&self) -> Option<&RequiredConjunction> {
+        match &self {
+            Self::RequiredConjunction(item) => Some(item),
+            _ => None,
+        }
+    }
+    pub fn as_required_disjunction(&self) -> Option<&RequiredDisjunction> {
+        match &self {
+            Self::RequiredDisjunction(item) => Some(item),
+            _ => None,
+        }
+    }
+    pub fn as_required_group(&self) -> Option<&RequiredGroup> {
+        match &self {
+            Self::RequiredGroup(item) => Some(item),
+            _ => None,
+        }
+    }
+    pub fn as_required_name(&self) -> Option<&RequiredName> {
+        match &self {
+            Self::RequiredName(item) => Some(item),
             _ => None,
         }
     }
@@ -3663,6 +4932,7 @@ impl std::fmt::Debug for AdtDecl {
                     "constructors",
                     &support::DebugOptionalElement(self.constructors()),
                 )
+                .field("deriving", &support::DebugOptionalElement(self.deriving()))
                 .finish()
         } else {
             f.debug_struct("AdtDecl").finish()
@@ -3832,6 +5102,107 @@ impl From<ArrowType> for SyntaxNode {
 }
 impl From<ArrowType> for SyntaxElement {
     fn from(n: ArrowType) -> Self {
+        n.syntax.into()
+    }
+}
+impl AstNode for AssocTypeDecl {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> =
+        SyntaxKindSet::from_raw(RawSyntaxKind(ASSOC_TYPE_DECL as u16));
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == ASSOC_TYPE_DECL
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self { syntax })
+        } else {
+            None
+        }
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        self.syntax
+    }
+}
+impl std::fmt::Debug for AssocTypeDecl {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        thread_local! { static DEPTH : std :: cell :: Cell < u8 > = const { std :: cell :: Cell :: new (0) } };
+        let current_depth = DEPTH.get();
+        let result = if current_depth < 16 {
+            DEPTH.set(current_depth + 1);
+            f.debug_struct("AssocTypeDecl")
+                .field("type_token", &support::DebugSyntaxResult(self.type_token()))
+                .field("name", &support::DebugSyntaxResult(self.name()))
+                .field(
+                    "parameters",
+                    &support::DebugOptionalElement(self.parameters()),
+                )
+                .field("equation", &support::DebugOptionalElement(self.equation()))
+                .finish()
+        } else {
+            f.debug_struct("AssocTypeDecl").finish()
+        };
+        DEPTH.set(current_depth);
+        result
+    }
+}
+impl From<AssocTypeDecl> for SyntaxNode {
+    fn from(n: AssocTypeDecl) -> Self {
+        n.syntax
+    }
+}
+impl From<AssocTypeDecl> for SyntaxElement {
+    fn from(n: AssocTypeDecl) -> Self {
+        n.syntax.into()
+    }
+}
+impl AstNode for AssocTypeEquation {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> =
+        SyntaxKindSet::from_raw(RawSyntaxKind(ASSOC_TYPE_EQUATION as u16));
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == ASSOC_TYPE_EQUATION
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self { syntax })
+        } else {
+            None
+        }
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        self.syntax
+    }
+}
+impl std::fmt::Debug for AssocTypeEquation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        thread_local! { static DEPTH : std :: cell :: Cell < u8 > = const { std :: cell :: Cell :: new (0) } };
+        let current_depth = DEPTH.get();
+        let result = if current_depth < 16 {
+            DEPTH.set(current_depth + 1);
+            f.debug_struct("AssocTypeEquation")
+                .field("eq_token", &support::DebugSyntaxResult(self.eq_token()))
+                .field("ty", &support::DebugSyntaxResult(self.ty()))
+                .finish()
+        } else {
+            f.debug_struct("AssocTypeEquation").finish()
+        };
+        DEPTH.set(current_depth);
+        result
+    }
+}
+impl From<AssocTypeEquation> for SyntaxNode {
+    fn from(n: AssocTypeEquation) -> Self {
+        n.syntax
+    }
+}
+impl From<AssocTypeEquation> for SyntaxElement {
+    fn from(n: AssocTypeEquation) -> Self {
         n.syntax.into()
     }
 }
@@ -4020,6 +5391,10 @@ impl std::fmt::Debug for CallExpr {
             f.debug_struct("CallExpr")
                 .field("function", &support::DebugSyntaxResult(self.function()))
                 .field(
+                    "dictionaries",
+                    &support::DebugOptionalElement(self.dictionaries()),
+                )
+                .field(
                     "l_paren_token",
                     &support::DebugSyntaxResult(self.l_paren_token()),
                 )
@@ -4043,6 +5418,229 @@ impl From<CallExpr> for SyntaxNode {
 }
 impl From<CallExpr> for SyntaxElement {
     fn from(n: CallExpr) -> Self {
+        n.syntax.into()
+    }
+}
+impl AstNode for ClassDecl {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> =
+        SyntaxKindSet::from_raw(RawSyntaxKind(CLASS_DECL as u16));
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == CLASS_DECL
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self { syntax })
+        } else {
+            None
+        }
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        self.syntax
+    }
+}
+impl std::fmt::Debug for ClassDecl {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        thread_local! { static DEPTH : std :: cell :: Cell < u8 > = const { std :: cell :: Cell :: new (0) } };
+        let current_depth = DEPTH.get();
+        let result = if current_depth < 16 {
+            DEPTH.set(current_depth + 1);
+            f.debug_struct("ClassDecl")
+                .field("attributes", &self.attributes())
+                .field(
+                    "visibility_token",
+                    &support::DebugOptionalElement(self.visibility_token()),
+                )
+                .field(
+                    "class_token",
+                    &support::DebugSyntaxResult(self.class_token()),
+                )
+                .field("name", &support::DebugSyntaxResult(self.name()))
+                .field(
+                    "parameters",
+                    &support::DebugOptionalElement(self.parameters()),
+                )
+                .field(
+                    "superclasses",
+                    &support::DebugOptionalElement(self.superclasses()),
+                )
+                .field("eq_token", &support::DebugSyntaxResult(self.eq_token()))
+                .field("members", &self.members())
+                .field("end_token", &support::DebugSyntaxResult(self.end_token()))
+                .finish()
+        } else {
+            f.debug_struct("ClassDecl").finish()
+        };
+        DEPTH.set(current_depth);
+        result
+    }
+}
+impl From<ClassDecl> for SyntaxNode {
+    fn from(n: ClassDecl) -> Self {
+        n.syntax
+    }
+}
+impl From<ClassDecl> for SyntaxElement {
+    fn from(n: ClassDecl) -> Self {
+        n.syntax.into()
+    }
+}
+impl AstNode for ConstraintBinder {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> =
+        SyntaxKindSet::from_raw(RawSyntaxKind(CONSTRAINT_BINDER as u16));
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == CONSTRAINT_BINDER
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self { syntax })
+        } else {
+            None
+        }
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        self.syntax
+    }
+}
+impl std::fmt::Debug for ConstraintBinder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        thread_local! { static DEPTH : std :: cell :: Cell < u8 > = const { std :: cell :: Cell :: new (0) } };
+        let current_depth = DEPTH.get();
+        let result = if current_depth < 16 {
+            DEPTH.set(current_depth + 1);
+            f.debug_struct("ConstraintBinder")
+                .field("name", &support::DebugSyntaxResult(self.name()))
+                .field(
+                    "colon_token",
+                    &support::DebugSyntaxResult(self.colon_token()),
+                )
+                .field("ty", &support::DebugSyntaxResult(self.ty()))
+                .finish()
+        } else {
+            f.debug_struct("ConstraintBinder").finish()
+        };
+        DEPTH.set(current_depth);
+        result
+    }
+}
+impl From<ConstraintBinder> for SyntaxNode {
+    fn from(n: ConstraintBinder) -> Self {
+        n.syntax
+    }
+}
+impl From<ConstraintBinder> for SyntaxElement {
+    fn from(n: ConstraintBinder) -> Self {
+        n.syntax.into()
+    }
+}
+impl AstNode for ConstraintEquation {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> =
+        SyntaxKindSet::from_raw(RawSyntaxKind(CONSTRAINT_EQUATION as u16));
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == CONSTRAINT_EQUATION
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self { syntax })
+        } else {
+            None
+        }
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        self.syntax
+    }
+}
+impl std::fmt::Debug for ConstraintEquation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        thread_local! { static DEPTH : std :: cell :: Cell < u8 > = const { std :: cell :: Cell :: new (0) } };
+        let current_depth = DEPTH.get();
+        let result = if current_depth < 16 {
+            DEPTH.set(current_depth + 1);
+            f.debug_struct("ConstraintEquation")
+                .field("lhs", &support::DebugSyntaxResult(self.lhs()))
+                .field("eq_token", &support::DebugSyntaxResult(self.eq_token()))
+                .field("rhs", &support::DebugSyntaxResult(self.rhs()))
+                .finish()
+        } else {
+            f.debug_struct("ConstraintEquation").finish()
+        };
+        DEPTH.set(current_depth);
+        result
+    }
+}
+impl From<ConstraintEquation> for SyntaxNode {
+    fn from(n: ConstraintEquation) -> Self {
+        n.syntax
+    }
+}
+impl From<ConstraintEquation> for SyntaxElement {
+    fn from(n: ConstraintEquation) -> Self {
+        n.syntax.into()
+    }
+}
+impl AstNode for ConstraintList {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> =
+        SyntaxKindSet::from_raw(RawSyntaxKind(CONSTRAINT_LIST as u16));
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == CONSTRAINT_LIST
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self { syntax })
+        } else {
+            None
+        }
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        self.syntax
+    }
+}
+impl std::fmt::Debug for ConstraintList {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        thread_local! { static DEPTH : std :: cell :: Cell < u8 > = const { std :: cell :: Cell :: new (0) } };
+        let current_depth = DEPTH.get();
+        let result = if current_depth < 16 {
+            DEPTH.set(current_depth + 1);
+            f.debug_struct("ConstraintList")
+                .field(
+                    "l_curly_token",
+                    &support::DebugSyntaxResult(self.l_curly_token()),
+                )
+                .field("constraints", &self.constraints())
+                .field(
+                    "r_curly_token",
+                    &support::DebugSyntaxResult(self.r_curly_token()),
+                )
+                .finish()
+        } else {
+            f.debug_struct("ConstraintList").finish()
+        };
+        DEPTH.set(current_depth);
+        result
+    }
+}
+impl From<ConstraintList> for SyntaxNode {
+    fn from(n: ConstraintList) -> Self {
+        n.syntax
+    }
+}
+impl From<ConstraintList> for SyntaxElement {
+    fn from(n: ConstraintList) -> Self {
         n.syntax.into()
     }
 }
@@ -4154,6 +5752,218 @@ impl From<ConstructorPat> for SyntaxElement {
         n.syntax.into()
     }
 }
+impl AstNode for DeriveEntry {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> =
+        SyntaxKindSet::from_raw(RawSyntaxKind(DERIVE_ENTRY as u16));
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == DERIVE_ENTRY
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self { syntax })
+        } else {
+            None
+        }
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        self.syntax
+    }
+}
+impl std::fmt::Debug for DeriveEntry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        thread_local! { static DEPTH : std :: cell :: Cell < u8 > = const { std :: cell :: Cell :: new (0) } };
+        let current_depth = DEPTH.get();
+        let result = if current_depth < 16 {
+            DEPTH.set(current_depth + 1);
+            f.debug_struct("DeriveEntry")
+                .field(
+                    "visibility_token",
+                    &support::DebugOptionalElement(self.visibility_token()),
+                )
+                .field("name", &support::DebugSyntaxResult(self.name()))
+                .field(
+                    "colon_token",
+                    &support::DebugSyntaxResult(self.colon_token()),
+                )
+                .field("class", &support::DebugSyntaxResult(self.class()))
+                .field(
+                    "constraints",
+                    &support::DebugOptionalElement(self.constraints()),
+                )
+                .finish()
+        } else {
+            f.debug_struct("DeriveEntry").finish()
+        };
+        DEPTH.set(current_depth);
+        result
+    }
+}
+impl From<DeriveEntry> for SyntaxNode {
+    fn from(n: DeriveEntry) -> Self {
+        n.syntax
+    }
+}
+impl From<DeriveEntry> for SyntaxElement {
+    fn from(n: DeriveEntry) -> Self {
+        n.syntax.into()
+    }
+}
+impl AstNode for DerivingClause {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> =
+        SyntaxKindSet::from_raw(RawSyntaxKind(DERIVING_CLAUSE as u16));
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == DERIVING_CLAUSE
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self { syntax })
+        } else {
+            None
+        }
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        self.syntax
+    }
+}
+impl std::fmt::Debug for DerivingClause {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        thread_local! { static DEPTH : std :: cell :: Cell < u8 > = const { std :: cell :: Cell :: new (0) } };
+        let current_depth = DEPTH.get();
+        let result = if current_depth < 16 {
+            DEPTH.set(current_depth + 1);
+            f.debug_struct("DerivingClause")
+                .field("keyword", &support::DebugSyntaxResult(self.keyword()))
+                .field("entries", &self.entries())
+                .finish()
+        } else {
+            f.debug_struct("DerivingClause").finish()
+        };
+        DEPTH.set(current_depth);
+        result
+    }
+}
+impl From<DerivingClause> for SyntaxNode {
+    fn from(n: DerivingClause) -> Self {
+        n.syntax
+    }
+}
+impl From<DerivingClause> for SyntaxElement {
+    fn from(n: DerivingClause) -> Self {
+        n.syntax.into()
+    }
+}
+impl AstNode for DictionaryEntryNamed {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> =
+        SyntaxKindSet::from_raw(RawSyntaxKind(DICTIONARY_ENTRY_NAMED as u16));
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == DICTIONARY_ENTRY_NAMED
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self { syntax })
+        } else {
+            None
+        }
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        self.syntax
+    }
+}
+impl std::fmt::Debug for DictionaryEntryNamed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        thread_local! { static DEPTH : std :: cell :: Cell < u8 > = const { std :: cell :: Cell :: new (0) } };
+        let current_depth = DEPTH.get();
+        let result = if current_depth < 16 {
+            DEPTH.set(current_depth + 1);
+            f.debug_struct("DictionaryEntryNamed")
+                .field("binder", &support::DebugSyntaxResult(self.binder()))
+                .field("eq_token", &support::DebugSyntaxResult(self.eq_token()))
+                .field("entry", &support::DebugSyntaxResult(self.entry()))
+                .finish()
+        } else {
+            f.debug_struct("DictionaryEntryNamed").finish()
+        };
+        DEPTH.set(current_depth);
+        result
+    }
+}
+impl From<DictionaryEntryNamed> for SyntaxNode {
+    fn from(n: DictionaryEntryNamed) -> Self {
+        n.syntax
+    }
+}
+impl From<DictionaryEntryNamed> for SyntaxElement {
+    fn from(n: DictionaryEntryNamed) -> Self {
+        n.syntax.into()
+    }
+}
+impl AstNode for DictionaryList {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> =
+        SyntaxKindSet::from_raw(RawSyntaxKind(DICTIONARY_LIST as u16));
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == DICTIONARY_LIST
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self { syntax })
+        } else {
+            None
+        }
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        self.syntax
+    }
+}
+impl std::fmt::Debug for DictionaryList {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        thread_local! { static DEPTH : std :: cell :: Cell < u8 > = const { std :: cell :: Cell :: new (0) } };
+        let current_depth = DEPTH.get();
+        let result = if current_depth < 16 {
+            DEPTH.set(current_depth + 1);
+            f.debug_struct("DictionaryList")
+                .field(
+                    "l_curly_token",
+                    &support::DebugSyntaxResult(self.l_curly_token()),
+                )
+                .field("entries", &self.entries())
+                .field(
+                    "r_curly_token",
+                    &support::DebugSyntaxResult(self.r_curly_token()),
+                )
+                .finish()
+        } else {
+            f.debug_struct("DictionaryList").finish()
+        };
+        DEPTH.set(current_depth);
+        result
+    }
+}
+impl From<DictionaryList> for SyntaxNode {
+    fn from(n: DictionaryList) -> Self {
+        n.syntax
+    }
+}
+impl From<DictionaryList> for SyntaxElement {
+    fn from(n: DictionaryList) -> Self {
+        n.syntax.into()
+    }
+}
 impl AstNode for ElseBranch {
     type Language = Language;
     const KIND_SET: SyntaxKindSet<Language> =
@@ -4199,6 +6009,60 @@ impl From<ElseBranch> for SyntaxNode {
 }
 impl From<ElseBranch> for SyntaxElement {
     fn from(n: ElseBranch) -> Self {
+        n.syntax.into()
+    }
+}
+impl AstNode for Entry {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> = SyntaxKindSet::from_raw(RawSyntaxKind(ENTRY as u16));
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == ENTRY
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self { syntax })
+        } else {
+            None
+        }
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        self.syntax
+    }
+}
+impl std::fmt::Debug for Entry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        thread_local! { static DEPTH : std :: cell :: Cell < u8 > = const { std :: cell :: Cell :: new (0) } };
+        let current_depth = DEPTH.get();
+        let result = if current_depth < 16 {
+            DEPTH.set(current_depth + 1);
+            f.debug_struct("Entry")
+                .field("name", &support::DebugSyntaxResult(self.name()))
+                .field(
+                    "type_args",
+                    &support::DebugOptionalElement(self.type_args()),
+                )
+                .field(
+                    "dictionaries",
+                    &support::DebugOptionalElement(self.dictionaries()),
+                )
+                .finish()
+        } else {
+            f.debug_struct("Entry").finish()
+        };
+        DEPTH.set(current_depth);
+        result
+    }
+}
+impl From<Entry> for SyntaxNode {
+    fn from(n: Entry) -> Self {
+        n.syntax
+    }
+}
+impl From<Entry> for SyntaxElement {
+    fn from(n: Entry) -> Self {
         n.syntax.into()
     }
 }
@@ -4334,6 +6198,14 @@ impl std::fmt::Debug for FunDecl {
                 )
                 .field("fun_token", &support::DebugSyntaxResult(self.fun_token()))
                 .field("name", &support::DebugSyntaxResult(self.name()))
+                .field(
+                    "type_parameters",
+                    &support::DebugOptionalElement(self.type_parameters()),
+                )
+                .field(
+                    "constraints",
+                    &support::DebugOptionalElement(self.constraints()),
+                )
                 .field("parameters", &support::DebugSyntaxResult(self.parameters()))
                 .field(
                     "return_type_annotation",
@@ -4516,6 +6388,181 @@ impl From<IfExpr> for SyntaxNode {
 }
 impl From<IfExpr> for SyntaxElement {
     fn from(n: IfExpr) -> Self {
+        n.syntax.into()
+    }
+}
+impl AstNode for ImplDecl {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> =
+        SyntaxKindSet::from_raw(RawSyntaxKind(IMPL_DECL as u16));
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == IMPL_DECL
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self { syntax })
+        } else {
+            None
+        }
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        self.syntax
+    }
+}
+impl std::fmt::Debug for ImplDecl {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        thread_local! { static DEPTH : std :: cell :: Cell < u8 > = const { std :: cell :: Cell :: new (0) } };
+        let current_depth = DEPTH.get();
+        let result = if current_depth < 16 {
+            DEPTH.set(current_depth + 1);
+            f.debug_struct("ImplDecl")
+                .field("attributes", &self.attributes())
+                .field(
+                    "visibility_token",
+                    &support::DebugOptionalElement(self.visibility_token()),
+                )
+                .field(
+                    "explicit_token",
+                    &support::DebugOptionalElement(self.explicit_token()),
+                )
+                .field("impl_token", &support::DebugSyntaxResult(self.impl_token()))
+                .field("name", &support::DebugSyntaxResult(self.name()))
+                .field(
+                    "parameters",
+                    &support::DebugOptionalElement(self.parameters()),
+                )
+                .field(
+                    "constraints",
+                    &support::DebugOptionalElement(self.constraints()),
+                )
+                .field(
+                    "colon_token",
+                    &support::DebugSyntaxResult(self.colon_token()),
+                )
+                .field("head", &support::DebugSyntaxResult(self.head()))
+                .field("eq_token", &support::DebugSyntaxResult(self.eq_token()))
+                .field("body", &support::DebugSyntaxResult(self.body()))
+                .finish()
+        } else {
+            f.debug_struct("ImplDecl").finish()
+        };
+        DEPTH.set(current_depth);
+        result
+    }
+}
+impl From<ImplDecl> for SyntaxNode {
+    fn from(n: ImplDecl) -> Self {
+        n.syntax
+    }
+}
+impl From<ImplDecl> for SyntaxElement {
+    fn from(n: ImplDecl) -> Self {
+        n.syntax.into()
+    }
+}
+impl AstNode for ImplEntry {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> =
+        SyntaxKindSet::from_raw(RawSyntaxKind(IMPL_ENTRY as u16));
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == IMPL_ENTRY
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self { syntax })
+        } else {
+            None
+        }
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        self.syntax
+    }
+}
+impl std::fmt::Debug for ImplEntry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        thread_local! { static DEPTH : std :: cell :: Cell < u8 > = const { std :: cell :: Cell :: new (0) } };
+        let current_depth = DEPTH.get();
+        let result = if current_depth < 16 {
+            DEPTH.set(current_depth + 1);
+            f.debug_struct("ImplEntry")
+                .field("name", &support::DebugSyntaxResult(self.name()))
+                .field(
+                    "type_args",
+                    &support::DebugOptionalElement(self.type_args()),
+                )
+                .field(
+                    "dictionaries",
+                    &support::DebugOptionalElement(self.dictionaries()),
+                )
+                .finish()
+        } else {
+            f.debug_struct("ImplEntry").finish()
+        };
+        DEPTH.set(current_depth);
+        result
+    }
+}
+impl From<ImplEntry> for SyntaxNode {
+    fn from(n: ImplEntry) -> Self {
+        n.syntax
+    }
+}
+impl From<ImplEntry> for SyntaxElement {
+    fn from(n: ImplEntry) -> Self {
+        n.syntax.into()
+    }
+}
+impl AstNode for ImplMembers {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> =
+        SyntaxKindSet::from_raw(RawSyntaxKind(IMPL_MEMBERS as u16));
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == IMPL_MEMBERS
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self { syntax })
+        } else {
+            None
+        }
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        self.syntax
+    }
+}
+impl std::fmt::Debug for ImplMembers {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        thread_local! { static DEPTH : std :: cell :: Cell < u8 > = const { std :: cell :: Cell :: new (0) } };
+        let current_depth = DEPTH.get();
+        let result = if current_depth < 16 {
+            DEPTH.set(current_depth + 1);
+            f.debug_struct("ImplMembers")
+                .field("members", &self.members())
+                .field("end_token", &support::DebugSyntaxResult(self.end_token()))
+                .finish()
+        } else {
+            f.debug_struct("ImplMembers").finish()
+        };
+        DEPTH.set(current_depth);
+        result
+    }
+}
+impl From<ImplMembers> for SyntaxNode {
+    fn from(n: ImplMembers) -> Self {
+        n.syntax
+    }
+}
+impl From<ImplMembers> for SyntaxElement {
+    fn from(n: ImplMembers) -> Self {
         n.syntax.into()
     }
 }
@@ -5957,6 +8004,263 @@ impl From<Project> for SyntaxElement {
         n.syntax.into()
     }
 }
+impl AstNode for RequiredConjunction {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> =
+        SyntaxKindSet::from_raw(RawSyntaxKind(REQUIRED_CONJUNCTION as u16));
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == REQUIRED_CONJUNCTION
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self { syntax })
+        } else {
+            None
+        }
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        self.syntax
+    }
+}
+impl std::fmt::Debug for RequiredConjunction {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        thread_local! { static DEPTH : std :: cell :: Cell < u8 > = const { std :: cell :: Cell :: new (0) } };
+        let current_depth = DEPTH.get();
+        let result = if current_depth < 16 {
+            DEPTH.set(current_depth + 1);
+            f.debug_struct("RequiredConjunction")
+                .field("lhs", &support::DebugSyntaxResult(self.lhs()))
+                .field(
+                    "comma_token",
+                    &support::DebugSyntaxResult(self.comma_token()),
+                )
+                .field("rhs", &support::DebugSyntaxResult(self.rhs()))
+                .finish()
+        } else {
+            f.debug_struct("RequiredConjunction").finish()
+        };
+        DEPTH.set(current_depth);
+        result
+    }
+}
+impl From<RequiredConjunction> for SyntaxNode {
+    fn from(n: RequiredConjunction) -> Self {
+        n.syntax
+    }
+}
+impl From<RequiredConjunction> for SyntaxElement {
+    fn from(n: RequiredConjunction) -> Self {
+        n.syntax.into()
+    }
+}
+impl AstNode for RequiredDecl {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> =
+        SyntaxKindSet::from_raw(RawSyntaxKind(REQUIRED_DECL as u16));
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == REQUIRED_DECL
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self { syntax })
+        } else {
+            None
+        }
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        self.syntax
+    }
+}
+impl std::fmt::Debug for RequiredDecl {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        thread_local! { static DEPTH : std :: cell :: Cell < u8 > = const { std :: cell :: Cell :: new (0) } };
+        let current_depth = DEPTH.get();
+        let result = if current_depth < 16 {
+            DEPTH.set(current_depth + 1);
+            f.debug_struct("RequiredDecl")
+                .field(
+                    "required_token",
+                    &support::DebugSyntaxResult(self.required_token()),
+                )
+                .field("formula", &support::DebugSyntaxResult(self.formula()))
+                .finish()
+        } else {
+            f.debug_struct("RequiredDecl").finish()
+        };
+        DEPTH.set(current_depth);
+        result
+    }
+}
+impl From<RequiredDecl> for SyntaxNode {
+    fn from(n: RequiredDecl) -> Self {
+        n.syntax
+    }
+}
+impl From<RequiredDecl> for SyntaxElement {
+    fn from(n: RequiredDecl) -> Self {
+        n.syntax.into()
+    }
+}
+impl AstNode for RequiredDisjunction {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> =
+        SyntaxKindSet::from_raw(RawSyntaxKind(REQUIRED_DISJUNCTION as u16));
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == REQUIRED_DISJUNCTION
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self { syntax })
+        } else {
+            None
+        }
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        self.syntax
+    }
+}
+impl std::fmt::Debug for RequiredDisjunction {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        thread_local! { static DEPTH : std :: cell :: Cell < u8 > = const { std :: cell :: Cell :: new (0) } };
+        let current_depth = DEPTH.get();
+        let result = if current_depth < 16 {
+            DEPTH.set(current_depth + 1);
+            f.debug_struct("RequiredDisjunction")
+                .field("lhs", &support::DebugSyntaxResult(self.lhs()))
+                .field(
+                    "bitwise_or_token",
+                    &support::DebugSyntaxResult(self.bitwise_or_token()),
+                )
+                .field("rhs", &support::DebugSyntaxResult(self.rhs()))
+                .finish()
+        } else {
+            f.debug_struct("RequiredDisjunction").finish()
+        };
+        DEPTH.set(current_depth);
+        result
+    }
+}
+impl From<RequiredDisjunction> for SyntaxNode {
+    fn from(n: RequiredDisjunction) -> Self {
+        n.syntax
+    }
+}
+impl From<RequiredDisjunction> for SyntaxElement {
+    fn from(n: RequiredDisjunction) -> Self {
+        n.syntax.into()
+    }
+}
+impl AstNode for RequiredGroup {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> =
+        SyntaxKindSet::from_raw(RawSyntaxKind(REQUIRED_GROUP as u16));
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == REQUIRED_GROUP
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self { syntax })
+        } else {
+            None
+        }
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        self.syntax
+    }
+}
+impl std::fmt::Debug for RequiredGroup {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        thread_local! { static DEPTH : std :: cell :: Cell < u8 > = const { std :: cell :: Cell :: new (0) } };
+        let current_depth = DEPTH.get();
+        let result = if current_depth < 16 {
+            DEPTH.set(current_depth + 1);
+            f.debug_struct("RequiredGroup")
+                .field(
+                    "l_paren_token",
+                    &support::DebugSyntaxResult(self.l_paren_token()),
+                )
+                .field("formula", &support::DebugSyntaxResult(self.formula()))
+                .field(
+                    "r_paren_token",
+                    &support::DebugSyntaxResult(self.r_paren_token()),
+                )
+                .finish()
+        } else {
+            f.debug_struct("RequiredGroup").finish()
+        };
+        DEPTH.set(current_depth);
+        result
+    }
+}
+impl From<RequiredGroup> for SyntaxNode {
+    fn from(n: RequiredGroup) -> Self {
+        n.syntax
+    }
+}
+impl From<RequiredGroup> for SyntaxElement {
+    fn from(n: RequiredGroup) -> Self {
+        n.syntax.into()
+    }
+}
+impl AstNode for RequiredName {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> =
+        SyntaxKindSet::from_raw(RawSyntaxKind(REQUIRED_NAME as u16));
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == REQUIRED_NAME
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self { syntax })
+        } else {
+            None
+        }
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        self.syntax
+    }
+}
+impl std::fmt::Debug for RequiredName {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        thread_local! { static DEPTH : std :: cell :: Cell < u8 > = const { std :: cell :: Cell :: new (0) } };
+        let current_depth = DEPTH.get();
+        let result = if current_depth < 16 {
+            DEPTH.set(current_depth + 1);
+            f.debug_struct("RequiredName")
+                .field("name", &support::DebugSyntaxResult(self.name()))
+                .finish()
+        } else {
+            f.debug_struct("RequiredName").finish()
+        };
+        DEPTH.set(current_depth);
+        result
+    }
+}
+impl From<RequiredName> for SyntaxNode {
+    fn from(n: RequiredName) -> Self {
+        n.syntax
+    }
+}
+impl From<RequiredName> for SyntaxElement {
+    fn from(n: RequiredName) -> Self {
+        n.syntax.into()
+    }
+}
 impl AstNode for StringLiteral {
     type Language = Language;
     const KIND_SET: SyntaxKindSet<Language> =
@@ -6004,6 +8308,57 @@ impl From<StringLiteral> for SyntaxNode {
 }
 impl From<StringLiteral> for SyntaxElement {
     fn from(n: StringLiteral) -> Self {
+        n.syntax.into()
+    }
+}
+impl AstNode for SuperclassList {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> =
+        SyntaxKindSet::from_raw(RawSyntaxKind(SUPERCLASS_LIST as u16));
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == SUPERCLASS_LIST
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self { syntax })
+        } else {
+            None
+        }
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        self.syntax
+    }
+}
+impl std::fmt::Debug for SuperclassList {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        thread_local! { static DEPTH : std :: cell :: Cell < u8 > = const { std :: cell :: Cell :: new (0) } };
+        let current_depth = DEPTH.get();
+        let result = if current_depth < 16 {
+            DEPTH.set(current_depth + 1);
+            f.debug_struct("SuperclassList")
+                .field(
+                    "colon_token",
+                    &support::DebugSyntaxResult(self.colon_token()),
+                )
+                .field("types", &self.types())
+                .finish()
+        } else {
+            f.debug_struct("SuperclassList").finish()
+        };
+        DEPTH.set(current_depth);
+        result
+    }
+}
+impl From<SuperclassList> for SyntaxNode {
+    fn from(n: SuperclassList) -> Self {
+        n.syntax
+    }
+}
+impl From<SuperclassList> for SyntaxElement {
+    fn from(n: SuperclassList) -> Self {
         n.syntax.into()
     }
 }
@@ -6468,6 +8823,10 @@ impl std::fmt::Debug for UfcsCall {
                     &support::DebugSyntaxResult(self.arrow_token()),
                 )
                 .field("callee", &support::DebugSyntaxResult(self.callee()))
+                .field(
+                    "dictionaries",
+                    &support::DebugOptionalElement(self.dictionaries()),
+                )
                 .field(
                     "l_paren_token",
                     &support::DebugSyntaxResult(self.l_paren_token()),
@@ -7029,6 +9388,210 @@ impl From<ArrowParameterList> for SyntaxElement {
         node.into()
     }
 }
+impl From<AssocTypeDecl> for ClassMember {
+    fn from(node: AssocTypeDecl) -> Self {
+        Self::AssocTypeDecl(node)
+    }
+}
+impl From<BogusClassMember> for ClassMember {
+    fn from(node: BogusClassMember) -> Self {
+        Self::BogusClassMember(node)
+    }
+}
+impl From<FunDecl> for ClassMember {
+    fn from(node: FunDecl) -> Self {
+        Self::FunDecl(node)
+    }
+}
+impl From<RequiredDecl> for ClassMember {
+    fn from(node: RequiredDecl) -> Self {
+        Self::RequiredDecl(node)
+    }
+}
+impl AstNode for ClassMember {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> = AssocTypeDecl::KIND_SET
+        .union(BogusClassMember::KIND_SET)
+        .union(FunDecl::KIND_SET)
+        .union(RequiredDecl::KIND_SET);
+    fn can_cast(kind: SyntaxKind) -> bool {
+        matches!(
+            kind,
+            ASSOC_TYPE_DECL | BOGUS_CLASS_MEMBER | FUN_DECL | REQUIRED_DECL
+        )
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        let res = match syntax.kind() {
+            ASSOC_TYPE_DECL => Self::AssocTypeDecl(AssocTypeDecl { syntax }),
+            BOGUS_CLASS_MEMBER => Self::BogusClassMember(BogusClassMember { syntax }),
+            FUN_DECL => Self::FunDecl(FunDecl { syntax }),
+            REQUIRED_DECL => Self::RequiredDecl(RequiredDecl { syntax }),
+            _ => return None,
+        };
+        Some(res)
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        match self {
+            Self::AssocTypeDecl(it) => it.syntax(),
+            Self::BogusClassMember(it) => it.syntax(),
+            Self::FunDecl(it) => it.syntax(),
+            Self::RequiredDecl(it) => it.syntax(),
+        }
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        match self {
+            Self::AssocTypeDecl(it) => it.into_syntax(),
+            Self::BogusClassMember(it) => it.into_syntax(),
+            Self::FunDecl(it) => it.into_syntax(),
+            Self::RequiredDecl(it) => it.into_syntax(),
+        }
+    }
+}
+impl std::fmt::Debug for ClassMember {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::AssocTypeDecl(it) => std::fmt::Debug::fmt(it, f),
+            Self::BogusClassMember(it) => std::fmt::Debug::fmt(it, f),
+            Self::FunDecl(it) => std::fmt::Debug::fmt(it, f),
+            Self::RequiredDecl(it) => std::fmt::Debug::fmt(it, f),
+        }
+    }
+}
+impl From<ClassMember> for SyntaxNode {
+    fn from(n: ClassMember) -> Self {
+        match n {
+            ClassMember::AssocTypeDecl(it) => it.into_syntax(),
+            ClassMember::BogusClassMember(it) => it.into_syntax(),
+            ClassMember::FunDecl(it) => it.into_syntax(),
+            ClassMember::RequiredDecl(it) => it.into_syntax(),
+        }
+    }
+}
+impl From<ClassMember> for SyntaxElement {
+    fn from(n: ClassMember) -> Self {
+        let node: SyntaxNode = n.into();
+        node.into()
+    }
+}
+impl From<ConstraintBinder> for Constraint {
+    fn from(node: ConstraintBinder) -> Self {
+        Self::ConstraintBinder(node)
+    }
+}
+impl From<ConstraintEquation> for Constraint {
+    fn from(node: ConstraintEquation) -> Self {
+        Self::ConstraintEquation(node)
+    }
+}
+impl AstNode for Constraint {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> =
+        ConstraintBinder::KIND_SET.union(ConstraintEquation::KIND_SET);
+    fn can_cast(kind: SyntaxKind) -> bool {
+        matches!(kind, CONSTRAINT_BINDER | CONSTRAINT_EQUATION)
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        let res = match syntax.kind() {
+            CONSTRAINT_BINDER => Self::ConstraintBinder(ConstraintBinder { syntax }),
+            CONSTRAINT_EQUATION => Self::ConstraintEquation(ConstraintEquation { syntax }),
+            _ => return None,
+        };
+        Some(res)
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        match self {
+            Self::ConstraintBinder(it) => it.syntax(),
+            Self::ConstraintEquation(it) => it.syntax(),
+        }
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        match self {
+            Self::ConstraintBinder(it) => it.into_syntax(),
+            Self::ConstraintEquation(it) => it.into_syntax(),
+        }
+    }
+}
+impl std::fmt::Debug for Constraint {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::ConstraintBinder(it) => std::fmt::Debug::fmt(it, f),
+            Self::ConstraintEquation(it) => std::fmt::Debug::fmt(it, f),
+        }
+    }
+}
+impl From<Constraint> for SyntaxNode {
+    fn from(n: Constraint) -> Self {
+        match n {
+            Constraint::ConstraintBinder(it) => it.into_syntax(),
+            Constraint::ConstraintEquation(it) => it.into_syntax(),
+        }
+    }
+}
+impl From<Constraint> for SyntaxElement {
+    fn from(n: Constraint) -> Self {
+        let node: SyntaxNode = n.into();
+        node.into()
+    }
+}
+impl From<DictionaryEntryNamed> for DictionaryEntry {
+    fn from(node: DictionaryEntryNamed) -> Self {
+        Self::DictionaryEntryNamed(node)
+    }
+}
+impl From<Entry> for DictionaryEntry {
+    fn from(node: Entry) -> Self {
+        Self::Entry(node)
+    }
+}
+impl AstNode for DictionaryEntry {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> = DictionaryEntryNamed::KIND_SET.union(Entry::KIND_SET);
+    fn can_cast(kind: SyntaxKind) -> bool {
+        matches!(kind, DICTIONARY_ENTRY_NAMED | ENTRY)
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        let res = match syntax.kind() {
+            DICTIONARY_ENTRY_NAMED => Self::DictionaryEntryNamed(DictionaryEntryNamed { syntax }),
+            ENTRY => Self::Entry(Entry { syntax }),
+            _ => return None,
+        };
+        Some(res)
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        match self {
+            Self::DictionaryEntryNamed(it) => it.syntax(),
+            Self::Entry(it) => it.syntax(),
+        }
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        match self {
+            Self::DictionaryEntryNamed(it) => it.into_syntax(),
+            Self::Entry(it) => it.into_syntax(),
+        }
+    }
+}
+impl std::fmt::Debug for DictionaryEntry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::DictionaryEntryNamed(it) => std::fmt::Debug::fmt(it, f),
+            Self::Entry(it) => std::fmt::Debug::fmt(it, f),
+        }
+    }
+}
+impl From<DictionaryEntry> for SyntaxNode {
+    fn from(n: DictionaryEntry) -> Self {
+        match n {
+            DictionaryEntry::DictionaryEntryNamed(it) => it.into_syntax(),
+            DictionaryEntry::Entry(it) => it.into_syntax(),
+        }
+    }
+}
+impl From<DictionaryEntry> for SyntaxElement {
+    fn from(n: DictionaryEntry) -> Self {
+        let node: SyntaxNode = n.into();
+        node.into()
+    }
+}
 impl From<BinExpr> for Expr {
     fn from(node: BinExpr) -> Self {
         Self::BinExpr(node)
@@ -7248,6 +9811,136 @@ impl From<Expr> for SyntaxElement {
         node.into()
     }
 }
+impl From<ImplEntry> for ImplBody {
+    fn from(node: ImplEntry) -> Self {
+        Self::ImplEntry(node)
+    }
+}
+impl From<ImplMembers> for ImplBody {
+    fn from(node: ImplMembers) -> Self {
+        Self::ImplMembers(node)
+    }
+}
+impl AstNode for ImplBody {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> = ImplEntry::KIND_SET.union(ImplMembers::KIND_SET);
+    fn can_cast(kind: SyntaxKind) -> bool {
+        matches!(kind, IMPL_ENTRY | IMPL_MEMBERS)
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        let res = match syntax.kind() {
+            IMPL_ENTRY => Self::ImplEntry(ImplEntry { syntax }),
+            IMPL_MEMBERS => Self::ImplMembers(ImplMembers { syntax }),
+            _ => return None,
+        };
+        Some(res)
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        match self {
+            Self::ImplEntry(it) => it.syntax(),
+            Self::ImplMembers(it) => it.syntax(),
+        }
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        match self {
+            Self::ImplEntry(it) => it.into_syntax(),
+            Self::ImplMembers(it) => it.into_syntax(),
+        }
+    }
+}
+impl std::fmt::Debug for ImplBody {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::ImplEntry(it) => std::fmt::Debug::fmt(it, f),
+            Self::ImplMembers(it) => std::fmt::Debug::fmt(it, f),
+        }
+    }
+}
+impl From<ImplBody> for SyntaxNode {
+    fn from(n: ImplBody) -> Self {
+        match n {
+            ImplBody::ImplEntry(it) => it.into_syntax(),
+            ImplBody::ImplMembers(it) => it.into_syntax(),
+        }
+    }
+}
+impl From<ImplBody> for SyntaxElement {
+    fn from(n: ImplBody) -> Self {
+        let node: SyntaxNode = n.into();
+        node.into()
+    }
+}
+impl From<AssocTypeDecl> for ImplMember {
+    fn from(node: AssocTypeDecl) -> Self {
+        Self::AssocTypeDecl(node)
+    }
+}
+impl From<BogusImplMember> for ImplMember {
+    fn from(node: BogusImplMember) -> Self {
+        Self::BogusImplMember(node)
+    }
+}
+impl From<FunDecl> for ImplMember {
+    fn from(node: FunDecl) -> Self {
+        Self::FunDecl(node)
+    }
+}
+impl AstNode for ImplMember {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> = AssocTypeDecl::KIND_SET
+        .union(BogusImplMember::KIND_SET)
+        .union(FunDecl::KIND_SET);
+    fn can_cast(kind: SyntaxKind) -> bool {
+        matches!(kind, ASSOC_TYPE_DECL | BOGUS_IMPL_MEMBER | FUN_DECL)
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        let res = match syntax.kind() {
+            ASSOC_TYPE_DECL => Self::AssocTypeDecl(AssocTypeDecl { syntax }),
+            BOGUS_IMPL_MEMBER => Self::BogusImplMember(BogusImplMember { syntax }),
+            FUN_DECL => Self::FunDecl(FunDecl { syntax }),
+            _ => return None,
+        };
+        Some(res)
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        match self {
+            Self::AssocTypeDecl(it) => it.syntax(),
+            Self::BogusImplMember(it) => it.syntax(),
+            Self::FunDecl(it) => it.syntax(),
+        }
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        match self {
+            Self::AssocTypeDecl(it) => it.into_syntax(),
+            Self::BogusImplMember(it) => it.into_syntax(),
+            Self::FunDecl(it) => it.into_syntax(),
+        }
+    }
+}
+impl std::fmt::Debug for ImplMember {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::AssocTypeDecl(it) => std::fmt::Debug::fmt(it, f),
+            Self::BogusImplMember(it) => std::fmt::Debug::fmt(it, f),
+            Self::FunDecl(it) => std::fmt::Debug::fmt(it, f),
+        }
+    }
+}
+impl From<ImplMember> for SyntaxNode {
+    fn from(n: ImplMember) -> Self {
+        match n {
+            ImplMember::AssocTypeDecl(it) => it.into_syntax(),
+            ImplMember::BogusImplMember(it) => it.into_syntax(),
+            ImplMember::FunDecl(it) => it.into_syntax(),
+        }
+    }
+}
+impl From<ImplMember> for SyntaxElement {
+    fn from(n: ImplMember) -> Self {
+        let node: SyntaxNode = n.into();
+        node.into()
+    }
+}
 impl From<BoolLiteral> for Literal {
     fn from(node: BoolLiteral) -> Self {
         Self::BoolLiteral(node)
@@ -7329,9 +10022,19 @@ impl From<BogusDecl> for ModuleItem {
         Self::BogusDecl(node)
     }
 }
+impl From<ClassDecl> for ModuleItem {
+    fn from(node: ClassDecl) -> Self {
+        Self::ClassDecl(node)
+    }
+}
 impl From<FunDecl> for ModuleItem {
     fn from(node: FunDecl) -> Self {
         Self::FunDecl(node)
+    }
+}
+impl From<ImplDecl> for ModuleItem {
+    fn from(node: ImplDecl) -> Self {
+        Self::ImplDecl(node)
     }
 }
 impl From<TypeAliasDecl> for ModuleItem {
@@ -7348,20 +10051,24 @@ impl AstNode for ModuleItem {
     type Language = Language;
     const KIND_SET: SyntaxKindSet<Language> = AdtDecl::KIND_SET
         .union(BogusDecl::KIND_SET)
+        .union(ClassDecl::KIND_SET)
         .union(FunDecl::KIND_SET)
+        .union(ImplDecl::KIND_SET)
         .union(TypeAliasDecl::KIND_SET)
         .union(UseDecl::KIND_SET);
     fn can_cast(kind: SyntaxKind) -> bool {
         matches!(
             kind,
-            ADT_DECL | BOGUS_DECL | FUN_DECL | TYPE_ALIAS_DECL | USE_DECL
+            ADT_DECL | BOGUS_DECL | CLASS_DECL | FUN_DECL | IMPL_DECL | TYPE_ALIAS_DECL | USE_DECL
         )
     }
     fn cast(syntax: SyntaxNode) -> Option<Self> {
         let res = match syntax.kind() {
             ADT_DECL => Self::AdtDecl(AdtDecl { syntax }),
             BOGUS_DECL => Self::BogusDecl(BogusDecl { syntax }),
+            CLASS_DECL => Self::ClassDecl(ClassDecl { syntax }),
             FUN_DECL => Self::FunDecl(FunDecl { syntax }),
+            IMPL_DECL => Self::ImplDecl(ImplDecl { syntax }),
             TYPE_ALIAS_DECL => Self::TypeAliasDecl(TypeAliasDecl { syntax }),
             USE_DECL => Self::UseDecl(UseDecl { syntax }),
             _ => return None,
@@ -7372,7 +10079,9 @@ impl AstNode for ModuleItem {
         match self {
             Self::AdtDecl(it) => it.syntax(),
             Self::BogusDecl(it) => it.syntax(),
+            Self::ClassDecl(it) => it.syntax(),
             Self::FunDecl(it) => it.syntax(),
+            Self::ImplDecl(it) => it.syntax(),
             Self::TypeAliasDecl(it) => it.syntax(),
             Self::UseDecl(it) => it.syntax(),
         }
@@ -7381,7 +10090,9 @@ impl AstNode for ModuleItem {
         match self {
             Self::AdtDecl(it) => it.into_syntax(),
             Self::BogusDecl(it) => it.into_syntax(),
+            Self::ClassDecl(it) => it.into_syntax(),
             Self::FunDecl(it) => it.into_syntax(),
+            Self::ImplDecl(it) => it.into_syntax(),
             Self::TypeAliasDecl(it) => it.into_syntax(),
             Self::UseDecl(it) => it.into_syntax(),
         }
@@ -7392,7 +10103,9 @@ impl std::fmt::Debug for ModuleItem {
         match self {
             Self::AdtDecl(it) => std::fmt::Debug::fmt(it, f),
             Self::BogusDecl(it) => std::fmt::Debug::fmt(it, f),
+            Self::ClassDecl(it) => std::fmt::Debug::fmt(it, f),
             Self::FunDecl(it) => std::fmt::Debug::fmt(it, f),
+            Self::ImplDecl(it) => std::fmt::Debug::fmt(it, f),
             Self::TypeAliasDecl(it) => std::fmt::Debug::fmt(it, f),
             Self::UseDecl(it) => std::fmt::Debug::fmt(it, f),
         }
@@ -7403,7 +10116,9 @@ impl From<ModuleItem> for SyntaxNode {
         match n {
             ModuleItem::AdtDecl(it) => it.into_syntax(),
             ModuleItem::BogusDecl(it) => it.into_syntax(),
+            ModuleItem::ClassDecl(it) => it.into_syntax(),
             ModuleItem::FunDecl(it) => it.into_syntax(),
+            ModuleItem::ImplDecl(it) => it.into_syntax(),
             ModuleItem::TypeAliasDecl(it) => it.into_syntax(),
             ModuleItem::UseDecl(it) => it.into_syntax(),
         }
@@ -7643,6 +10358,91 @@ impl From<PatternArgument> for SyntaxElement {
         node.into()
     }
 }
+impl From<RequiredConjunction> for RequiredFormula {
+    fn from(node: RequiredConjunction) -> Self {
+        Self::RequiredConjunction(node)
+    }
+}
+impl From<RequiredDisjunction> for RequiredFormula {
+    fn from(node: RequiredDisjunction) -> Self {
+        Self::RequiredDisjunction(node)
+    }
+}
+impl From<RequiredGroup> for RequiredFormula {
+    fn from(node: RequiredGroup) -> Self {
+        Self::RequiredGroup(node)
+    }
+}
+impl From<RequiredName> for RequiredFormula {
+    fn from(node: RequiredName) -> Self {
+        Self::RequiredName(node)
+    }
+}
+impl AstNode for RequiredFormula {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> = RequiredConjunction::KIND_SET
+        .union(RequiredDisjunction::KIND_SET)
+        .union(RequiredGroup::KIND_SET)
+        .union(RequiredName::KIND_SET);
+    fn can_cast(kind: SyntaxKind) -> bool {
+        matches!(
+            kind,
+            REQUIRED_CONJUNCTION | REQUIRED_DISJUNCTION | REQUIRED_GROUP | REQUIRED_NAME
+        )
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        let res = match syntax.kind() {
+            REQUIRED_CONJUNCTION => Self::RequiredConjunction(RequiredConjunction { syntax }),
+            REQUIRED_DISJUNCTION => Self::RequiredDisjunction(RequiredDisjunction { syntax }),
+            REQUIRED_GROUP => Self::RequiredGroup(RequiredGroup { syntax }),
+            REQUIRED_NAME => Self::RequiredName(RequiredName { syntax }),
+            _ => return None,
+        };
+        Some(res)
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        match self {
+            Self::RequiredConjunction(it) => it.syntax(),
+            Self::RequiredDisjunction(it) => it.syntax(),
+            Self::RequiredGroup(it) => it.syntax(),
+            Self::RequiredName(it) => it.syntax(),
+        }
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        match self {
+            Self::RequiredConjunction(it) => it.into_syntax(),
+            Self::RequiredDisjunction(it) => it.into_syntax(),
+            Self::RequiredGroup(it) => it.into_syntax(),
+            Self::RequiredName(it) => it.into_syntax(),
+        }
+    }
+}
+impl std::fmt::Debug for RequiredFormula {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::RequiredConjunction(it) => std::fmt::Debug::fmt(it, f),
+            Self::RequiredDisjunction(it) => std::fmt::Debug::fmt(it, f),
+            Self::RequiredGroup(it) => std::fmt::Debug::fmt(it, f),
+            Self::RequiredName(it) => std::fmt::Debug::fmt(it, f),
+        }
+    }
+}
+impl From<RequiredFormula> for SyntaxNode {
+    fn from(n: RequiredFormula) -> Self {
+        match n {
+            RequiredFormula::RequiredConjunction(it) => it.into_syntax(),
+            RequiredFormula::RequiredDisjunction(it) => it.into_syntax(),
+            RequiredFormula::RequiredGroup(it) => it.into_syntax(),
+            RequiredFormula::RequiredName(it) => it.into_syntax(),
+        }
+    }
+}
+impl From<RequiredFormula> for SyntaxElement {
+    fn from(n: RequiredFormula) -> Self {
+        let node: SyntaxNode = n.into();
+        node.into()
+    }
+}
 impl From<ArrowType> for Type {
     fn from(node: ArrowType) -> Self {
         Self::ArrowType(node)
@@ -7836,7 +10636,32 @@ impl std::fmt::Display for ArrowParameterList {
         std::fmt::Display::fmt(self.syntax(), f)
     }
 }
+impl std::fmt::Display for ClassMember {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self.syntax(), f)
+    }
+}
+impl std::fmt::Display for Constraint {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self.syntax(), f)
+    }
+}
+impl std::fmt::Display for DictionaryEntry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self.syntax(), f)
+    }
+}
 impl std::fmt::Display for Expr {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self.syntax(), f)
+    }
+}
+impl std::fmt::Display for ImplBody {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self.syntax(), f)
+    }
+}
+impl std::fmt::Display for ImplMember {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         std::fmt::Display::fmt(self.syntax(), f)
     }
@@ -7862,6 +10687,11 @@ impl std::fmt::Display for PathRoot {
     }
 }
 impl std::fmt::Display for PatternArgument {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self.syntax(), f)
+    }
+}
+impl std::fmt::Display for RequiredFormula {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         std::fmt::Display::fmt(self.syntax(), f)
     }
@@ -7901,6 +10731,16 @@ impl std::fmt::Display for ArrowType {
         std::fmt::Display::fmt(self.syntax(), f)
     }
 }
+impl std::fmt::Display for AssocTypeDecl {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self.syntax(), f)
+    }
+}
+impl std::fmt::Display for AssocTypeEquation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self.syntax(), f)
+    }
+}
 impl std::fmt::Display for Attribute {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         std::fmt::Display::fmt(self.syntax(), f)
@@ -7921,6 +10761,26 @@ impl std::fmt::Display for CallExpr {
         std::fmt::Display::fmt(self.syntax(), f)
     }
 }
+impl std::fmt::Display for ClassDecl {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self.syntax(), f)
+    }
+}
+impl std::fmt::Display for ConstraintBinder {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self.syntax(), f)
+    }
+}
+impl std::fmt::Display for ConstraintEquation {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self.syntax(), f)
+    }
+}
+impl std::fmt::Display for ConstraintList {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self.syntax(), f)
+    }
+}
 impl std::fmt::Display for Constructor {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         std::fmt::Display::fmt(self.syntax(), f)
@@ -7931,7 +10791,32 @@ impl std::fmt::Display for ConstructorPat {
         std::fmt::Display::fmt(self.syntax(), f)
     }
 }
+impl std::fmt::Display for DeriveEntry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self.syntax(), f)
+    }
+}
+impl std::fmt::Display for DerivingClause {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self.syntax(), f)
+    }
+}
+impl std::fmt::Display for DictionaryEntryNamed {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self.syntax(), f)
+    }
+}
+impl std::fmt::Display for DictionaryList {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self.syntax(), f)
+    }
+}
 impl std::fmt::Display for ElseBranch {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self.syntax(), f)
+    }
+}
+impl std::fmt::Display for Entry {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         std::fmt::Display::fmt(self.syntax(), f)
     }
@@ -7962,6 +10847,21 @@ impl std::fmt::Display for IfArm {
     }
 }
 impl std::fmt::Display for IfExpr {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self.syntax(), f)
+    }
+}
+impl std::fmt::Display for ImplDecl {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self.syntax(), f)
+    }
+}
+impl std::fmt::Display for ImplEntry {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self.syntax(), f)
+    }
+}
+impl std::fmt::Display for ImplMembers {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         std::fmt::Display::fmt(self.syntax(), f)
     }
@@ -8106,7 +11006,37 @@ impl std::fmt::Display for Project {
         std::fmt::Display::fmt(self.syntax(), f)
     }
 }
+impl std::fmt::Display for RequiredConjunction {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self.syntax(), f)
+    }
+}
+impl std::fmt::Display for RequiredDecl {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self.syntax(), f)
+    }
+}
+impl std::fmt::Display for RequiredDisjunction {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self.syntax(), f)
+    }
+}
+impl std::fmt::Display for RequiredGroup {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self.syntax(), f)
+    }
+}
+impl std::fmt::Display for RequiredName {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self.syntax(), f)
+    }
+}
 impl std::fmt::Display for StringLiteral {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self.syntax(), f)
+    }
+}
+impl std::fmt::Display for SuperclassList {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         std::fmt::Display::fmt(self.syntax(), f)
     }
@@ -8258,6 +11188,73 @@ impl From<Bogus> for SyntaxElement {
     }
 }
 #[derive(Clone, PartialEq, Eq, Hash)]
+pub struct BogusClassMember {
+    syntax: SyntaxNode,
+}
+impl Serialize for BogusClassMember {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut state = serializer.serialize_map(Some(2))?;
+        state.serialize_entry("kind", "BogusClassMember")?;
+        state.serialize_entry("items", &self.items().collect::<Vec<_>>())?;
+        state.end()
+    }
+}
+impl BogusClassMember {
+    #[doc = r" Create an `AstNode` from a `SyntaxNode` without checking its kind"]
+    #[doc = r""]
+    #[doc = r" # Safety"]
+    #[doc = r" This function must be guarded with a call to [`AstNode::can_cast`]"]
+    #[doc = r" or a match on [`SyntaxNode::kind`]"]
+    #[inline]
+    pub const unsafe fn new_unchecked(syntax: SyntaxNode) -> Self {
+        Self { syntax }
+    }
+    pub fn items(&self) -> SyntaxElementChildren {
+        support::elements(&self.syntax)
+    }
+}
+impl AstNode for BogusClassMember {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> =
+        SyntaxKindSet::from_raw(RawSyntaxKind(BOGUS_CLASS_MEMBER as u16));
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == BOGUS_CLASS_MEMBER
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self { syntax })
+        } else {
+            None
+        }
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        self.syntax
+    }
+}
+impl std::fmt::Debug for BogusClassMember {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BogusClassMember")
+            .field("items", &DebugSyntaxElementChildren(self.items()))
+            .finish()
+    }
+}
+impl From<BogusClassMember> for SyntaxNode {
+    fn from(n: BogusClassMember) -> Self {
+        n.syntax
+    }
+}
+impl From<BogusClassMember> for SyntaxElement {
+    fn from(n: BogusClassMember) -> Self {
+        n.syntax.into()
+    }
+}
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct BogusDecl {
     syntax: SyntaxNode,
 }
@@ -8388,6 +11385,73 @@ impl From<BogusExpr> for SyntaxNode {
 }
 impl From<BogusExpr> for SyntaxElement {
     fn from(n: BogusExpr) -> Self {
+        n.syntax.into()
+    }
+}
+#[derive(Clone, PartialEq, Eq, Hash)]
+pub struct BogusImplMember {
+    syntax: SyntaxNode,
+}
+impl Serialize for BogusImplMember {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut state = serializer.serialize_map(Some(2))?;
+        state.serialize_entry("kind", "BogusImplMember")?;
+        state.serialize_entry("items", &self.items().collect::<Vec<_>>())?;
+        state.end()
+    }
+}
+impl BogusImplMember {
+    #[doc = r" Create an `AstNode` from a `SyntaxNode` without checking its kind"]
+    #[doc = r""]
+    #[doc = r" # Safety"]
+    #[doc = r" This function must be guarded with a call to [`AstNode::can_cast`]"]
+    #[doc = r" or a match on [`SyntaxNode::kind`]"]
+    #[inline]
+    pub const unsafe fn new_unchecked(syntax: SyntaxNode) -> Self {
+        Self { syntax }
+    }
+    pub fn items(&self) -> SyntaxElementChildren {
+        support::elements(&self.syntax)
+    }
+}
+impl AstNode for BogusImplMember {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> =
+        SyntaxKindSet::from_raw(RawSyntaxKind(BOGUS_IMPL_MEMBER as u16));
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == BOGUS_IMPL_MEMBER
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self { syntax })
+        } else {
+            None
+        }
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        self.syntax
+    }
+}
+impl std::fmt::Debug for BogusImplMember {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BogusImplMember")
+            .field("items", &DebugSyntaxElementChildren(self.items()))
+            .finish()
+    }
+}
+impl From<BogusImplMember> for SyntaxNode {
+    fn from(n: BogusImplMember) -> Self {
+        n.syntax
+    }
+}
+impl From<BogusImplMember> for SyntaxElement {
+    fn from(n: BogusImplMember) -> Self {
         n.syntax.into()
     }
 }
@@ -8659,7 +11723,7 @@ impl From<BogusUseGroupItem> for SyntaxElement {
         n.syntax.into()
     }
 }
-mlkc_rowan::declare_node_union! { pub AnyBogusNode = Bogus | BogusDecl | BogusExpr | BogusParameter | BogusPat | BogusType | BogusUseGroupItem }
+mlkc_rowan::declare_node_union! { pub AnyBogusNode = Bogus | BogusClassMember | BogusDecl | BogusExpr | BogusImplMember | BogusParameter | BogusPat | BogusType | BogusUseGroupItem }
 #[derive(Clone, Eq, PartialEq, Hash)]
 pub struct AdtFieldList {
     syntax_list: SyntaxList,
@@ -8904,6 +11968,168 @@ impl IntoIterator for AttributeList {
     }
 }
 #[derive(Clone, Eq, PartialEq, Hash)]
+pub struct ClassMemberList {
+    syntax_list: SyntaxList,
+}
+impl ClassMemberList {
+    #[doc = r" Create an `AstNode` from a `SyntaxNode` without checking its kind"]
+    #[doc = r""]
+    #[doc = r" # Safety"]
+    #[doc = r" This function must be guarded with a call to [`AstNode::can_cast`]"]
+    #[doc = r" or a match on [`SyntaxNode::kind`]"]
+    #[inline]
+    pub unsafe fn new_unchecked(syntax: SyntaxNode) -> Self {
+        Self {
+            syntax_list: syntax.into_list(),
+        }
+    }
+}
+impl AstNode for ClassMemberList {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> =
+        SyntaxKindSet::from_raw(RawSyntaxKind(CLASS_MEMBER_LIST as u16));
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == CLASS_MEMBER_LIST
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self {
+                syntax_list: syntax.into_list(),
+            })
+        } else {
+            None
+        }
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        self.syntax_list.node()
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        self.syntax_list.into_node()
+    }
+}
+impl Serialize for ClassMemberList {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut state = serializer.serialize_map(Some(2))?;
+        state.serialize_entry("kind", "ClassMemberList")?;
+        state.serialize_entry("items", &self.iter().collect::<Vec<_>>())?;
+        state.end()
+    }
+}
+impl AstNodeList for ClassMemberList {
+    type Language = Language;
+    type Node = ClassMember;
+    fn syntax_list(&self) -> &SyntaxList {
+        &self.syntax_list
+    }
+    fn into_syntax_list(self) -> SyntaxList {
+        self.syntax_list
+    }
+}
+impl Debug for ClassMemberList {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ClassMemberList ")?;
+        f.debug_list().entries(self.iter()).finish()
+    }
+}
+impl IntoIterator for &ClassMemberList {
+    type Item = ClassMember;
+    type IntoIter = AstNodeListIterator<Language, ClassMember>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+impl IntoIterator for ClassMemberList {
+    type Item = ClassMember;
+    type IntoIter = AstNodeListIterator<Language, ClassMember>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+#[derive(Clone, Eq, PartialEq, Hash)]
+pub struct ConstraintListInner {
+    syntax_list: SyntaxList,
+}
+impl ConstraintListInner {
+    #[doc = r" Create an `AstNode` from a `SyntaxNode` without checking its kind"]
+    #[doc = r""]
+    #[doc = r" # Safety"]
+    #[doc = r" This function must be guarded with a call to [`AstNode::can_cast`]"]
+    #[doc = r" or a match on [`SyntaxNode::kind`]"]
+    #[inline]
+    pub unsafe fn new_unchecked(syntax: SyntaxNode) -> Self {
+        Self {
+            syntax_list: syntax.into_list(),
+        }
+    }
+}
+impl AstNode for ConstraintListInner {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> =
+        SyntaxKindSet::from_raw(RawSyntaxKind(CONSTRAINT_LIST_INNER as u16));
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == CONSTRAINT_LIST_INNER
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self {
+                syntax_list: syntax.into_list(),
+            })
+        } else {
+            None
+        }
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        self.syntax_list.node()
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        self.syntax_list.into_node()
+    }
+}
+impl Serialize for ConstraintListInner {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut state = serializer.serialize_map(Some(2))?;
+        state.serialize_entry("kind", "ConstraintListInner")?;
+        state.serialize_entry("items", &self.iter().collect::<Vec<_>>())?;
+        state.end()
+    }
+}
+impl AstSeparatedList for ConstraintListInner {
+    type Language = Language;
+    type Node = Constraint;
+    fn syntax_list(&self) -> &SyntaxList {
+        &self.syntax_list
+    }
+    fn into_syntax_list(self) -> SyntaxList {
+        self.syntax_list
+    }
+}
+impl Debug for ConstraintListInner {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ConstraintListInner ")?;
+        f.debug_list().entries(self.elements()).finish()
+    }
+}
+impl IntoIterator for ConstraintListInner {
+    type Item = SyntaxResult<Constraint>;
+    type IntoIter = AstSeparatedListNodesIterator<Language, Constraint>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+impl IntoIterator for &ConstraintListInner {
+    type Item = SyntaxResult<Constraint>;
+    type IntoIter = AstSeparatedListNodesIterator<Language, Constraint>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+#[derive(Clone, Eq, PartialEq, Hash)]
 pub struct ConstructorList {
     syntax_list: SyntaxList,
 }
@@ -8985,6 +12211,168 @@ impl IntoIterator for &ConstructorList {
     }
 }
 #[derive(Clone, Eq, PartialEq, Hash)]
+pub struct DerivingList {
+    syntax_list: SyntaxList,
+}
+impl DerivingList {
+    #[doc = r" Create an `AstNode` from a `SyntaxNode` without checking its kind"]
+    #[doc = r""]
+    #[doc = r" # Safety"]
+    #[doc = r" This function must be guarded with a call to [`AstNode::can_cast`]"]
+    #[doc = r" or a match on [`SyntaxNode::kind`]"]
+    #[inline]
+    pub unsafe fn new_unchecked(syntax: SyntaxNode) -> Self {
+        Self {
+            syntax_list: syntax.into_list(),
+        }
+    }
+}
+impl AstNode for DerivingList {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> =
+        SyntaxKindSet::from_raw(RawSyntaxKind(DERIVING_LIST as u16));
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == DERIVING_LIST
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self {
+                syntax_list: syntax.into_list(),
+            })
+        } else {
+            None
+        }
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        self.syntax_list.node()
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        self.syntax_list.into_node()
+    }
+}
+impl Serialize for DerivingList {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut state = serializer.serialize_map(Some(2))?;
+        state.serialize_entry("kind", "DerivingList")?;
+        state.serialize_entry("items", &self.iter().collect::<Vec<_>>())?;
+        state.end()
+    }
+}
+impl AstSeparatedList for DerivingList {
+    type Language = Language;
+    type Node = DeriveEntry;
+    fn syntax_list(&self) -> &SyntaxList {
+        &self.syntax_list
+    }
+    fn into_syntax_list(self) -> SyntaxList {
+        self.syntax_list
+    }
+}
+impl Debug for DerivingList {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        f.write_str("DerivingList ")?;
+        f.debug_list().entries(self.elements()).finish()
+    }
+}
+impl IntoIterator for DerivingList {
+    type Item = SyntaxResult<DeriveEntry>;
+    type IntoIter = AstSeparatedListNodesIterator<Language, DeriveEntry>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+impl IntoIterator for &DerivingList {
+    type Item = SyntaxResult<DeriveEntry>;
+    type IntoIter = AstSeparatedListNodesIterator<Language, DeriveEntry>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+#[derive(Clone, Eq, PartialEq, Hash)]
+pub struct DictionaryEntryList {
+    syntax_list: SyntaxList,
+}
+impl DictionaryEntryList {
+    #[doc = r" Create an `AstNode` from a `SyntaxNode` without checking its kind"]
+    #[doc = r""]
+    #[doc = r" # Safety"]
+    #[doc = r" This function must be guarded with a call to [`AstNode::can_cast`]"]
+    #[doc = r" or a match on [`SyntaxNode::kind`]"]
+    #[inline]
+    pub unsafe fn new_unchecked(syntax: SyntaxNode) -> Self {
+        Self {
+            syntax_list: syntax.into_list(),
+        }
+    }
+}
+impl AstNode for DictionaryEntryList {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> =
+        SyntaxKindSet::from_raw(RawSyntaxKind(DICTIONARY_ENTRY_LIST as u16));
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == DICTIONARY_ENTRY_LIST
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self {
+                syntax_list: syntax.into_list(),
+            })
+        } else {
+            None
+        }
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        self.syntax_list.node()
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        self.syntax_list.into_node()
+    }
+}
+impl Serialize for DictionaryEntryList {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut state = serializer.serialize_map(Some(2))?;
+        state.serialize_entry("kind", "DictionaryEntryList")?;
+        state.serialize_entry("items", &self.iter().collect::<Vec<_>>())?;
+        state.end()
+    }
+}
+impl AstSeparatedList for DictionaryEntryList {
+    type Language = Language;
+    type Node = DictionaryEntry;
+    fn syntax_list(&self) -> &SyntaxList {
+        &self.syntax_list
+    }
+    fn into_syntax_list(self) -> SyntaxList {
+        self.syntax_list
+    }
+}
+impl Debug for DictionaryEntryList {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        f.write_str("DictionaryEntryList ")?;
+        f.debug_list().entries(self.elements()).finish()
+    }
+}
+impl IntoIterator for DictionaryEntryList {
+    type Item = SyntaxResult<DictionaryEntry>;
+    type IntoIter = AstSeparatedListNodesIterator<Language, DictionaryEntry>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+impl IntoIterator for &DictionaryEntryList {
+    type Item = SyntaxResult<DictionaryEntry>;
+    type IntoIter = AstSeparatedListNodesIterator<Language, DictionaryEntry>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+#[derive(Clone, Eq, PartialEq, Hash)]
 pub struct IfArmList {
     syntax_list: SyntaxList,
 }
@@ -9061,6 +12449,87 @@ impl IntoIterator for &IfArmList {
 impl IntoIterator for IfArmList {
     type Item = IfArm;
     type IntoIter = AstNodeListIterator<Language, IfArm>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+#[derive(Clone, Eq, PartialEq, Hash)]
+pub struct ImplMemberList {
+    syntax_list: SyntaxList,
+}
+impl ImplMemberList {
+    #[doc = r" Create an `AstNode` from a `SyntaxNode` without checking its kind"]
+    #[doc = r""]
+    #[doc = r" # Safety"]
+    #[doc = r" This function must be guarded with a call to [`AstNode::can_cast`]"]
+    #[doc = r" or a match on [`SyntaxNode::kind`]"]
+    #[inline]
+    pub unsafe fn new_unchecked(syntax: SyntaxNode) -> Self {
+        Self {
+            syntax_list: syntax.into_list(),
+        }
+    }
+}
+impl AstNode for ImplMemberList {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> =
+        SyntaxKindSet::from_raw(RawSyntaxKind(IMPL_MEMBER_LIST as u16));
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == IMPL_MEMBER_LIST
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self {
+                syntax_list: syntax.into_list(),
+            })
+        } else {
+            None
+        }
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        self.syntax_list.node()
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        self.syntax_list.into_node()
+    }
+}
+impl Serialize for ImplMemberList {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut state = serializer.serialize_map(Some(2))?;
+        state.serialize_entry("kind", "ImplMemberList")?;
+        state.serialize_entry("items", &self.iter().collect::<Vec<_>>())?;
+        state.end()
+    }
+}
+impl AstNodeList for ImplMemberList {
+    type Language = Language;
+    type Node = ImplMember;
+    fn syntax_list(&self) -> &SyntaxList {
+        &self.syntax_list
+    }
+    fn into_syntax_list(self) -> SyntaxList {
+        self.syntax_list
+    }
+}
+impl Debug for ImplMemberList {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ImplMemberList ")?;
+        f.debug_list().entries(self.iter()).finish()
+    }
+}
+impl IntoIterator for &ImplMemberList {
+    type Item = ImplMember;
+    type IntoIter = AstNodeListIterator<Language, ImplMember>;
+    fn into_iter(self) -> Self::IntoIter {
+        self.iter()
+    }
+}
+impl IntoIterator for ImplMemberList {
+    type Item = ImplMember;
+    type IntoIter = AstNodeListIterator<Language, ImplMember>;
     fn into_iter(self) -> Self::IntoIter {
         self.iter()
     }

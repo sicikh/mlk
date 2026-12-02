@@ -27,6 +27,8 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@4..12 "inferred" [] [],
             },
+            type_parameters: missing (optional),
+            constraints: missing (optional),
             parameters: Parameters {
                 l_paren_token: L_PAREN@12..13 "(" [] [],
                 items: ParameterList [
@@ -80,6 +82,8 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@43..50 "applied" [] [],
             },
+            type_parameters: missing (optional),
+            constraints: missing (optional),
             parameters: Parameters {
                 l_paren_token: L_PAREN@50..51 "(" [] [],
                 items: ParameterList [
@@ -180,7 +184,9 @@ ModuleRoot {
       2: FUN_KW@0..4 "fun" [] [Whitespace(" ")]
       3: NAME@4..12
         0: IDENT@4..12 "inferred" [] []
-      4: PARAMETERS@12..22
+      4: (empty)
+      5: (empty)
+      6: PARAMETERS@12..22
         0: L_PAREN@12..13 "(" [] []
         1: PARAMETER_LIST@13..21
           0: PARAMETER@13..21
@@ -196,11 +202,11 @@ ModuleRoot {
               1: INFER_TYPE@20..21
                 0: UNDERSCORE@20..21 "_" [] []
         2: R_PAREN@21..22 ")" [] []
-      5: FUN_RETURN_TYPE_ANNOTATION@22..26
+      7: FUN_RETURN_TYPE_ANNOTATION@22..26
         0: COLON@22..24 ":" [] [Whitespace(" ")]
         1: INFER_TYPE@24..26
           0: UNDERSCORE@24..26 "_" [] [Whitespace(" ")]
-      6: FUN_BODY@26..37
+      8: FUN_BODY@26..37
         0: EQ@26..27 "=" [] []
         1: PATH_EXPR@27..37
           0: PATH@27..37
@@ -215,7 +221,9 @@ ModuleRoot {
       2: FUN_KW@37..43 "fun" [Newline("\n"), Newline("\n")] [Whitespace(" ")]
       3: NAME@43..50
         0: IDENT@43..50 "applied" [] []
-      4: PARAMETERS@50..70
+      4: (empty)
+      5: (empty)
+      6: PARAMETERS@50..70
         0: L_PAREN@50..51 "(" [] []
         1: PARAMETER_LIST@51..69
           0: PARAMETER@51..69
@@ -249,7 +257,7 @@ ModuleRoot {
                               1: (empty)
                       2: R_BRACK@68..69 "]" [] []
         2: R_PAREN@69..70 ")" [] []
-      5: FUN_RETURN_TYPE_ANNOTATION@70..77
+      7: FUN_RETURN_TYPE_ANNOTATION@70..77
         0: COLON@70..72 ":" [] [Whitespace(" ")]
         1: PATH_TYPE@72..77
           0: PATH@72..77
@@ -258,7 +266,7 @@ ModuleRoot {
               0: NAME@72..77
                 0: IDENT@72..77 "Unit" [] [Whitespace(" ")]
               1: (empty)
-      6: FUN_BODY@77..88
+      8: FUN_BODY@77..88
         0: EQ@77..78 "=" [] []
         1: PATH_EXPR@78..88
           0: PATH@78..88

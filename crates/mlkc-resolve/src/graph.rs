@@ -19,8 +19,9 @@
 use std::collections::BTreeMap;
 
 use mlkc_hir_def::{
-    Body, BodyEntityLoc, EntityData, ItemLoc, ItemTree, ModuleId, ModuleLocator, Name, PathAnchor,
-    PathData, PathId, Resolution, Target, TypeRef, UseLoc, Walk, dump::TypePlace,
+    Body, BodyEntityLoc, ClassMember, ConstraintListData, DictionaryEntryData, EntityData,
+    EntryData, ImplBodyData, ImplMember, ItemLoc, ItemTree, ModuleId, ModuleLocator, Name,
+    PathAnchor, PathData, PathId, Resolution, Target, TypeRef, UseLoc, Walk, dump::TypePlace,
     path::PathSegmentData,
 };
 
@@ -141,7 +142,7 @@ pub fn named_modules<'a>(
 /// another through a type is pointed at exactly where the resolution would point ([`surface`]).
 ///
 /// [`surface`]: crate::resolve
-fn declared_types(
+pub(crate) fn declared_types(
     tree: &ItemTree,
     id: mlkc_hir_def::ModuleDefId,
 ) -> Vec<(Option<TypePlace>, &TypeRef)> {
@@ -164,14 +165,103 @@ fn declared_types(
         },
         EntityData::Const(data) => data.ty.iter().map(|ty| (None, ty)).collect(),
         EntityData::Alias(data) => data.ty.iter().map(|ty| (None, ty)).collect(),
+        EntityData::Class(data) => {
+            let mut types: Vec<(Option<TypePlace>, &TypeRef)> =
+                data.superclasses.iter().map(|ty| (None, ty)).collect();
+
+            for member in &data.members {
+                match &member.data {
+                    ClassMember::Assoc(assoc) => types.extend(assoc.ty.iter().map(|ty| (None, ty))),
+                    ClassMember::Function(function) => {
+                        member_types(&mut types, &function.signature, &function.constraints);
+                    },
+                }
+            }
+
+            types
+        },
         EntityData::Impl(data) => {
-            data.ty_class
+            let mut types: Vec<(Option<TypePlace>, &TypeRef)> =
+                data.head.iter().map(|ty| (None, ty)).collect();
+
+            constraint_types(&mut types, &data.constraints);
+
+            match &data.body {
+                ImplBodyData::Members(members) => {
+                    for member in members {
+                        match &member.data {
+                            ImplMember::Assoc(assoc) => {
+                                types.extend(assoc.ty.iter().map(|ty| (None, ty)));
+                            },
+                            ImplMember::Function(function) => {
+                                member_types(
+                                    &mut types,
+                                    &function.signature,
+                                    &function.constraints,
+                                );
+                            },
+                        }
+                    }
+                },
+                ImplBodyData::Entry(entry) => entry_types(&mut types, entry),
+            }
+
+            types
+        },
+        EntityData::Adt(data) => {
+            data.fields
                 .iter()
-                .chain(data.ty.iter())
-                .map(|ty| (None, ty))
+                .chain(
+                    data.constructors
+                        .iter()
+                        .flat_map(|constructor| constructor.fields.iter()),
+                )
+                .map(|field| (None, &field.ty))
                 .collect()
         },
-        EntityData::Adt(_) | EntityData::Use(_) => Vec::new(),
+        EntityData::Use(_) => Vec::new(),
+    }
+}
+
+/// The types a method of a class or of an impl writes: its signature and its constraints.
+fn member_types<'a>(
+    types: &mut Vec<(Option<TypePlace>, &'a TypeRef)>,
+    signature: &'a mlkc_hir_def::Signature,
+    constraints: &'a ConstraintListData,
+) {
+    types.extend(
+        signature
+            .params
+            .iter()
+            .filter_map(|parameter| parameter.ty.as_ref())
+            .map(|ty| (None, ty)),
+    );
+    types.extend(signature.ret.iter().map(|ty| (None, ty)));
+    constraint_types(types, constraints);
+}
+
+/// The types the constraints of a declaration write.
+fn constraint_types<'a>(
+    types: &mut Vec<(Option<TypePlace>, &'a TypeRef)>,
+    constraints: &'a ConstraintListData,
+) {
+    types.extend(constraints.binders.iter().map(|binder| (None, &binder.ty)));
+
+    for equation in &constraints.equations {
+        types.push((None, &equation.lhs));
+        types.push((None, &equation.rhs));
+    }
+}
+
+/// The types a dictionary expression writes, and the ones its own dictionaries write.
+fn entry_types<'a>(types: &mut Vec<(Option<TypePlace>, &'a TypeRef)>, entry: &'a EntryData) {
+    types.extend(entry.type_args.iter().map(|ty| (None, ty)));
+
+    for dictionary in &entry.dictionaries {
+        match dictionary {
+            DictionaryEntryData::Plain(entry) => entry_types(types, entry),
+            DictionaryEntryData::Named { entry, .. } => entry_types(types, entry),
+        }
     }
 }
 

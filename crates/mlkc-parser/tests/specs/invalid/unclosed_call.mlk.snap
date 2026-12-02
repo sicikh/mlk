@@ -24,6 +24,8 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@4..8 "main" [] [],
             },
+            type_parameters: missing (optional),
+            constraints: missing (optional),
             parameters: Parameters {
                 l_paren_token: L_PAREN@8..9 "(" [] [],
                 items: ParameterList [],
@@ -57,6 +59,7 @@ ModuleRoot {
                             },
                         },
                     },
+                    dictionaries: missing (optional),
                     l_paren_token: L_PAREN@24..25 "(" [] [],
                     arguments: ArgumentList [
                         IntLiteral {
@@ -89,11 +92,13 @@ ModuleRoot {
       2: FUN_KW@0..4 "fun" [] [Whitespace(" ")]
       3: NAME@4..8
         0: IDENT@4..8 "main" [] []
-      4: PARAMETERS@8..10
+      4: (empty)
+      5: (empty)
+      6: PARAMETERS@8..10
         0: L_PAREN@8..9 "(" [] []
         1: PARAMETER_LIST@9..9
         2: R_PAREN@9..10 ")" [] []
-      5: FUN_RETURN_TYPE_ANNOTATION@10..17
+      7: FUN_RETURN_TYPE_ANNOTATION@10..17
         0: COLON@10..12 ":" [] [Whitespace(" ")]
         1: PATH_TYPE@12..17
           0: PATH@12..17
@@ -102,7 +107,7 @@ ModuleRoot {
               0: NAME@12..17
                 0: IDENT@12..17 "Unit" [] [Whitespace(" ")]
               1: (empty)
-      6: FUN_BODY@17..29
+      8: FUN_BODY@17..29
         0: EQ@17..18 "=" [] []
         1: CALL_EXPR@18..29
           0: PATH_EXPR@18..24
@@ -112,14 +117,15 @@ ModuleRoot {
                 0: NAME@18..24
                   0: IDENT@18..24 "f" [Newline("\n"), Whitespace("    ")] []
                 1: (empty)
-          1: L_PAREN@24..25 "(" [] []
-          2: ARGUMENT_LIST@25..29
+          1: (empty)
+          2: L_PAREN@24..25 "(" [] []
+          3: ARGUMENT_LIST@25..29
             0: INT_LITERAL@25..26
               0: INT_LITERAL@25..26 "1" [] []
             1: COMMA@26..28 "," [] [Whitespace(" ")]
             2: INT_LITERAL@28..29
               0: INT_LITERAL@28..29 "2" [] []
-          3: (empty)
+          4: (empty)
   3: EOF@29..30 "" [Newline("\n")] []
 
 ```

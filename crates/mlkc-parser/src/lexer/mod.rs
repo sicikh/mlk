@@ -45,13 +45,13 @@ use mlkc_parser_core::{
 use mlkc_rowan::SyntaxKind as SyntaxKindTrait;
 use mlkc_syntax::{
     SyntaxKind::{
-        self, AND2, ARROW, AS_KW, BANG_EQ, COLON, COLON_COLON, COMMA, COMMENT, DATA_KW, DOT,
-        ELIF_KW, ELSE_KW, END_KW, EOF, EQ, EQ2, ERROR_TOKEN, FALSE_KW, FAT_ARROW, FN_KW, FUN_KW,
-        GT, GT_EQ, HASH, IDENT, IF_KW, IN_KW, INT_LITERAL, L_BRACK, L_CURLY, L_PAREN, LET_KW,
-        LOCAL_KW, LT, LT_EQ, MATCH_KW, MINUS, MODULE_KW, MULTILINE_COMMENT, NEWLINE, OR2, PIPE,
-        PIPE_BAR, PLUS, PRIVATE_KW, PROJECT_KW, PUB_KW, R_BRACK, R_CURLY, R_PAREN, SELF_KW,
-        SEMICOLON, SLASH, STAR, STRING_LITERAL, THEN_KW, TOMBSTONE, TRUE_KW, TYPE_KW, UNDERSCORE,
-        UNICODE_BOM, USE_KW, WHITESPACE, WITH_KW,
+        self, AND2, ARROW, AS_KW, BANG_EQ, CLASS_KW, COLON, COLON_COLON, COMMA, COMMENT, DATA_KW,
+        DOT, ELIF_KW, ELSE_KW, END_KW, EOF, EQ, EQ2, ERROR_TOKEN, EXPLICIT_KW, FALSE_KW, FAT_ARROW,
+        FN_KW, FUN_KW, GT, GT_EQ, HASH, IDENT, IF_KW, IMPL_KW, IN_KW, INT_LITERAL, L_BRACK,
+        L_CURLY, L_PAREN, LET_KW, LOCAL_KW, LT, LT_EQ, MATCH_KW, MINUS, MODULE_KW,
+        MULTILINE_COMMENT, NEWLINE, OR2, PIPE, PIPE_BAR, PLUS, PRIVATE_KW, PROJECT_KW, PUB_KW,
+        R_BRACK, R_CURLY, R_PAREN, REQUIRED_KW, SELF_KW, SEMICOLON, SLASH, STAR, STRING_LITERAL,
+        THEN_KW, TOMBSTONE, TRUE_KW, TYPE_KW, UNDERSCORE, UNICODE_BOM, USE_KW, WHITESPACE, WITH_KW,
     },
     TextRange, TextSize,
 };
@@ -83,6 +83,8 @@ enum Tok {
 
     #[token("as")]
     AsKw,
+    #[token("class")]
+    ClassKw,
     #[token("data")]
     DataKw,
     #[token("elif")]
@@ -91,6 +93,8 @@ enum Tok {
     ElseKw,
     #[token("end")]
     EndKw,
+    #[token("explicit")]
+    ExplicitKw,
     #[token("false")]
     FalseKw,
     #[token("fn")]
@@ -99,6 +103,8 @@ enum Tok {
     FunKw,
     #[token("if")]
     IfKw,
+    #[token("impl")]
+    ImplKw,
     #[token("in")]
     InKw,
     #[token("let")]
@@ -115,6 +121,8 @@ enum Tok {
     ProjectKw,
     #[token("pub")]
     PubKw,
+    #[token("required")]
+    RequiredKw,
     #[token("self")]
     SelfKw,
     #[token("then")]
@@ -223,13 +231,16 @@ impl Tok {
             Self::Comment => COMMENT,
             Self::MultilineComment => MULTILINE_COMMENT,
             Self::AsKw => AS_KW,
+            Self::ClassKw => CLASS_KW,
             Self::ElifKw => ELIF_KW,
             Self::ElseKw => ELSE_KW,
             Self::EndKw => END_KW,
+            Self::ExplicitKw => EXPLICIT_KW,
             Self::FalseKw => FALSE_KW,
             Self::FnKw => FN_KW,
             Self::FunKw => FUN_KW,
             Self::IfKw => IF_KW,
+            Self::ImplKw => IMPL_KW,
             Self::InKw => IN_KW,
             Self::LetKw => LET_KW,
             Self::LocalKw => LOCAL_KW,
@@ -238,6 +249,7 @@ impl Tok {
             Self::PrivateKw => PRIVATE_KW,
             Self::ProjectKw => PROJECT_KW,
             Self::PubKw => PUB_KW,
+            Self::RequiredKw => REQUIRED_KW,
             Self::SelfKw => SELF_KW,
             Self::ThenKw => THEN_KW,
             Self::TrueKw => TRUE_KW,

@@ -32,7 +32,7 @@ pub(crate) struct WrittenName {
 /// A type is a tree of paths --- what a path applies an argument to is a type of its own --- and
 /// a path is rooted at a name or at the project keyword: what is collected is the root of every
 /// path of every type under `node`, in the order the paths are written.
-pub(crate) fn written_names(node: &SyntaxNode, names: &mut Vec<WrittenName>) {
+pub(crate) fn written_names(node: &SyntaxNode, bound: &[Name], names: &mut Vec<WrittenName>) {
     for node in node.descendants() {
         let Some(path_type) = PathType::cast(node) else {
             continue;
@@ -47,6 +47,14 @@ pub(crate) fn written_names(node: &SyntaxNode, names: &mut Vec<WrittenName>) {
         let Some(name) = root_name(&path) else {
             continue;
         };
+
+        // A name the declaration binds as a type parameter is a type variable, not a name of
+        // the module ([ADR-0034]).
+        //
+        // [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+        if bound.contains(&name.name) {
+            continue;
+        }
 
         // A name a type lambda of the type encloses is a binder, and a path rooted at it names
         // the binder rather than the module ([ADR-0034]).

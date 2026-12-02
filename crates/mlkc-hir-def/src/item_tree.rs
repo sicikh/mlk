@@ -8,13 +8,14 @@ use rustc_hash::FxHashMap;
 use crate::{
     def_map::{LocalScope, LocalTarget},
     id::{
-        AdtLoc, AliasLoc, BodyLoc, ConstLoc, EntityLoc, FunctionLoc, ImplLoc, ItemKind, ItemLoc,
-        ItemLocLike, ModuleAdtId, ModuleAliasId, ModuleConstId, ModuleDefId, ModuleDefWithBodyId,
-        ModuleFunctionId, ModuleId, ModuleImplId, ModuleUseId, UseLoc,
+        AdtLoc, AliasLoc, BodyLoc, ClassLoc, ConstLoc, EntityLoc, FunctionLoc, ImplLoc, ItemKind,
+        ItemLoc, ItemLocLike, ModuleAdtId, ModuleAliasId, ModuleClassId, ModuleConstId,
+        ModuleDefId, ModuleDefWithBodyId, ModuleFunctionId, ModuleId, ModuleImplId, ModuleUseId,
+        UseLoc,
     },
     item_data::{
-        AdtData, AliasData, ConstData, EntityData, FunctionData, ImplData, ModuleAttributes,
-        UseData, Visibility,
+        AdtData, AliasData, ClassData, ConstData, EntityData, FunctionData, ImplData,
+        ModuleAttributes, UseData, Visibility,
     },
     macros::{define_entity_accessors, for_each_item_kind},
     name::Name,
@@ -541,6 +542,7 @@ mod tests {
             attributes: Attributes::default(),
             visibility: Visibility::Private,
             signature: Signature::default(),
+            ..FunctionData::default()
         })
     }
 
@@ -562,10 +564,7 @@ mod tests {
     }
 
     fn anonymous_impl() -> EntityData {
-        EntityData::Impl(ImplData {
-            ty_class: None,
-            ty: None,
-        })
+        EntityData::Impl(ImplData::default())
     }
 
     fn tree(items: &[(&str, EntityData)]) -> ItemTree {
@@ -840,6 +839,7 @@ mod tests {
                     }],
                     ret: None,
                 },
+                ..FunctionData::default()
             }),
             syntax(1),
         );
@@ -876,6 +876,7 @@ mod tests {
                         PathAnchor::Unresolved,
                     ))),
                 },
+                ..FunctionData::default()
             }),
             syntax(0),
         );

@@ -38,7 +38,9 @@ SyntaxElement = SyntaxElement
 
 Bogus = SyntaxElement*
 BogusDecl = SyntaxElement*
+BogusClassMember = SyntaxElement*
 BogusExpr = SyntaxElement*
+BogusImplMember = SyntaxElement*
 BogusParameter = SyntaxElement*
 BogusPat = SyntaxElement*
 BogusType = SyntaxElement*
@@ -100,6 +102,8 @@ ModuleItem =
     FunDecl
     | AdtDecl
     | TypeAliasDecl
+    | ClassDecl
+    | ImplDecl
     | UseDecl
     | BogusDecl
 
@@ -124,6 +128,30 @@ AdtDecl =
     parameters: TypeParameters?
     fields: AdtFields?
     constructors: AdtConstructors?
+    deriving: DerivingClause?
+
+// The deriving clause of a data declaration: the impls the data declares for itself
+// ([ADR-0039]).
+//
+//     pub data Color = Red | Green | Blue
+//         deriving color-eq : Eq,
+//                  color-ord : Ord
+//
+// `deriving` is a contextual keyword: it is read here, and a name everywhere else.
+//
+// [adr-0039]: ../../../docs/adr/0039-deriving-equality-ordering-and-show.md
+DerivingClause =
+    keyword: Name
+    entries: DerivingList
+
+DerivingList = (DeriveEntry (',' DeriveEntry)* ','?)
+
+DeriveEntry =
+    visibility: 'private'?
+    name: Name
+    ':'
+    class: Type
+    constraints: ConstraintList?
 
 // A type alias: `type Name[params] = Ty` ([ADR-0034]).
 //
@@ -139,6 +167,171 @@ TypeAliasDecl =
     parameters: TypeParameters?
     '='
     ty: Type
+
+// A class: a set of members a type can implement, and the dictionaries of it
+// ([ADR-0036]).
+//
+//     pub class Eq[a] =
+//         required (eq | neq)
+//         fun eq(x : a, y : a) : Bool = not(neq(x, y))
+//         fun neq(x : a, y : a) : Bool = not(eq(x, y))
+//     end
+//
+// [adr-0036]: ../../../docs/adr/0036-classes-impls-associated-types.md
+ClassDecl =
+    attributes: AttributeList
+    visibility: 'pub'?
+    'class'
+    name: Name
+    parameters: TypeParameters?
+    superclasses: SuperclassList?
+    '='
+    members: ClassMemberList
+    'end'
+
+// The classes a class entails: `: Eq[a], Show[a]`.
+SuperclassList =
+    ':'
+    types: TypeList
+
+ClassMemberList = ClassMember*
+
+ClassMember =
+    AssocTypeDecl
+    | FunDecl
+    | RequiredDecl
+    | BogusClassMember
+
+// An associated type, or the transparent alias under the class's namespace.
+//
+//     type Output                 -- an associated type; the impl provides the equation
+//     type Output = Index::Output[c, k]   -- a class alias, transparent
+//
+// The parameters are the associated type's own binders: `type Mapped[t]`.
+AssocTypeDecl =
+    'type'
+    name: Name
+    parameters: TypeParameters?
+    equation: AssocTypeEquation?
+
+AssocTypeEquation =
+    '='
+    ty: Type
+
+// The members an impl must provide even though the class gives them a default.
+RequiredDecl =
+    'required'
+    formula: RequiredFormula
+
+// A formula over the members of a class: `,` is conjunction and binds tighter than `|`,
+// which is disjunction ([ADR-0036]).
+//
+// [adr-0036]: ../../../docs/adr/0036-classes-impls-associated-types.md
+RequiredFormula =
+    RequiredName
+    | RequiredGroup
+    | RequiredConjunction
+    | RequiredDisjunction
+
+RequiredName = name: Name
+RequiredGroup = '(' formula: RequiredFormula ')'
+RequiredConjunction = lhs: RequiredFormula ',' rhs: RequiredFormula
+RequiredDisjunction = lhs: RequiredFormula '|' rhs: RequiredFormula
+
+// An impl: a named dictionary for a class, or an alias of one ([ADR-0036]).
+//
+//     pub impl eq-int : Eq[Int] =
+//         fun eq(x : Int, y : Int) : Bool = int-eq(x, y)
+//     end
+//
+// [adr-0036]: ../../../docs/adr/0036-classes-impls-associated-types.md
+ImplDecl =
+    attributes: AttributeList
+    visibility: 'pub'?
+    explicit: 'explicit'?
+    'impl'
+    name: Name
+    parameters: TypeParameters?
+    constraints: ConstraintList?
+    ':'
+    head: Type
+    '='
+    body: ImplBody
+
+ImplBody =
+    ImplMembers
+    | ImplEntry
+
+ImplMembers =
+    members: ImplMemberList
+    'end'
+
+ImplMemberList = ImplMember*
+
+ImplMember =
+    AssocTypeDecl
+    | FunDecl
+    | BogusImplMember
+
+// An impl alias: the entry it is another name for. It declares no `end`.
+ImplEntry =
+    name: Name
+    type_args: TypeArgs?
+    dictionaries: DictionaryList?
+
+// The constraints a function or an impl binds between its type parameters and its values
+// ([ADR-0037]).
+//
+//     {ord-a : Ord[a], Iterator::Item[i] = a}
+//
+// [adr-0037]: ../../../docs/adr/0037-goal-resolution-and-dictionaries.md
+ConstraintList =
+    '{'
+    constraints: ConstraintListInner
+    '}'
+
+ConstraintListInner = (Constraint (',' Constraint)* ','?)
+
+Constraint =
+    ConstraintBinder
+    | ConstraintEquation
+
+ConstraintBinder =
+    name: Name
+    ':'
+    ty: Type
+
+ConstraintEquation =
+    lhs: Type
+    '='
+    rhs: Type
+
+// The dictionaries a call supplies, and the ones an entry binds ([ADR-0037]):
+// `{show-int, eq-a = eq-int}`.
+//
+// [adr-0037]: ../../../docs/adr/0037-goal-resolution-and-dictionaries.md
+DictionaryList =
+    '{'
+    entries: DictionaryEntryList
+    '}'
+
+DictionaryEntryList = (DictionaryEntry (',' DictionaryEntry)* ','?)
+
+DictionaryEntry =
+    DictionaryEntryNamed
+    | Entry
+
+DictionaryEntryNamed =
+    binder: Name
+    '='
+    entry: Entry
+
+// A dictionary expression: the name of an impl or of a binder of an enclosing body, the type
+// arguments it is applied to, and the dictionaries its own context takes.
+Entry =
+    name: Name
+    type_args: TypeArgs?
+    dictionaries: DictionaryList?
 
 // The parameters a data type is applied to: `Result[ok, err]`.
 //
@@ -191,6 +384,8 @@ FunDecl =
     visibility: 'pub'?
     'fun'
     name: Name
+    type_parameters: TypeParameters?
+    constraints: ConstraintList?
     parameters: Parameters
     return_type_annotation: FunReturnTypeAnnotation?
     body: FunBody?
@@ -339,6 +534,7 @@ UnaryExpr =
 
 CallExpr =
     function: Expr
+    dictionaries: DictionaryList?
     '('
     arguments: ArgumentList
     ')'
@@ -353,6 +549,7 @@ UfcsCall =
     receiver: Expr
     '->'
     callee: Path
+    dictionaries: DictionaryList?
     '('
     arguments: ArgumentList
     ')'

@@ -684,8 +684,10 @@ mod tests {
         assert!(ast.nodes.iter().any(|node| node.name == "IfExpr"));
         assert_eq!(ast.bogus, [
             "Bogus",
+            "BogusClassMember",
             "BogusDecl",
             "BogusExpr",
+            "BogusImplMember",
             "BogusParameter",
             "BogusPat",
             "BogusType",

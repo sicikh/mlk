@@ -1,0 +1,43 @@
+// Classes, impls, the constraints they bind, and the dictionaries a call supplies
+// ([ADR-0036], [ADR-0037]). A data declaration derives the impls it names ([ADR-0039]).
+//
+// [adr-0036]: ../../../../docs/adr/0036-classes-impls-associated-types.md
+// [adr-0037]: ../../../../docs/adr/0037-goal-resolution-and-dictionaries.md
+// [adr-0039]: ../../../../docs/adr/0039-deriving-equality-ordering-and-show.md
+
+module project::classes
+
+pub class Eq[a] =
+    required (eq | neq)
+    fun eq(x: a, y: a): Bool = not(neq(x, y))
+    fun neq(x: a, y: a): Bool = not(eq(x, y))
+end
+
+pub class Ord[a] : Eq[a] =
+    fun compare(x: a, y: a): Ordering
+end
+
+pub class Index[Collection, Key] =
+    type Output
+    fun get(collection: Collection, key: Key): Output
+end
+
+pub data Color = Red | Green | Blue
+    deriving color-eq : Eq,
+             color-ord : Ord
+
+pub impl eq-color : Eq[Color] =
+    fun eq(x: Color, y: Color): Bool = false
+end
+
+pub explicit impl show-all[a]{show-a : Show[a]} : Show[a] =
+    fun show(x: a): String = show{show-a}(x)
+end
+
+impl show-color : Show[Color] = show-all[Color]{show-color}
+
+fun sort[a]{ord-a : Ord[a]}(xs : a) : a =
+    xs
+
+fun described(value: Color): String =
+    show{show-color}(value)

@@ -39,6 +39,7 @@ use crate::{
     parser::MlkParser,
     syntax::{
         auxiliary::parse_name,
+        class::parse_dictionary_list,
         module::{parse_module_item, parse_type_annotation},
         parse_error::{
             expected_call_after_a_pipe, expected_declaration, expected_expr, expected_name,
@@ -278,7 +279,15 @@ fn parse_postfixes(p: &mut MlkParser, expr: ParsedSyntax) -> ParsedSyntax {
     };
 
     loop {
-        if p.at(T!['(']) {
+        if p.at(T!['{']) {
+            // A call with the dictionaries it supplies: `show{show-int}(x)`.
+            let m = expr.precede(p);
+
+            parse_dictionary_list(p).ok();
+            parse_call_arguments(p);
+
+            expr = m.complete(p, CALL_EXPR);
+        } else if p.at(T!['(']) {
             // A call: the arguments, applied to what stands before them.
             let m = expr.precede(p);
 
@@ -295,6 +304,7 @@ fn parse_postfixes(p: &mut MlkParser, expr: ParsedSyntax) -> ParsedSyntax {
             p.bump(T![->]);
 
             if parse_path(p).is_present() {
+                parse_dictionary_list(p).ok();
                 parse_call_arguments(p);
             } else {
                 // The callee is not there, and the arrow is what the mistake is reported at:
@@ -360,6 +370,8 @@ fn parse_step(p: &mut MlkParser) -> ParsedSyntax {
         p.bump(T![->]);
         parse_path(p).or_add_diagnostic(p, expected_path);
     }
+
+    parse_dictionary_list(p).ok();
 
     // Whether the call writes the arguments a step needs: a call that writes none has no
     // place either, and what is wrong with it has been reported already.

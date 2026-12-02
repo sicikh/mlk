@@ -115,8 +115,7 @@ impl std::fmt::Display for ModuleTypes {
 mod tests {
     use mlkc_hir_def::{
         AdtData, AdtLoc, Attributes, EntityData, EntityLoc, FunctionData, ItemLoc, ItemSyntaxLoc,
-        ItemTree, ItemTreeBuilder, ModuleId, Name, PathRoot, PlainPath, PlainPathId, Signature,
-        Visibility,
+        ItemTree, ItemTreeBuilder, ModuleId, Name, PathRoot, PlainPath, PlainPathId, Visibility,
     };
     use mlkc_vfs::FileId;
 
@@ -142,7 +141,7 @@ mod tests {
             EntityData::Function(FunctionData {
                 attributes: Attributes::default(),
                 visibility: Visibility::Public,
-                signature: Signature::default(),
+                ..FunctionData::default()
             }),
             ItemSyntaxLoc::root().child(1),
         );

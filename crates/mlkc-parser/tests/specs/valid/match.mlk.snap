@@ -59,6 +59,8 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@140..149 "unwrapped" [] [],
             },
+            type_parameters: missing (optional),
+            constraints: missing (optional),
             parameters: Parameters {
                 l_paren_token: L_PAREN@149..150 "(" [] [],
                 items: ParameterList [
@@ -210,6 +212,8 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@246..267 "without-the-first-bar" [] [],
             },
+            type_parameters: missing (optional),
+            constraints: missing (optional),
             parameters: Parameters {
                 l_paren_token: L_PAREN@267..268 "(" [] [],
                 items: ParameterList [
@@ -361,6 +365,8 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@515..524 "described" [] [],
             },
+            type_parameters: missing (optional),
+            constraints: missing (optional),
             parameters: Parameters {
                 l_paren_token: L_PAREN@524..525 "(" [] [],
                 items: ParameterList [
@@ -637,6 +643,8 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@743..755 "zero-or-more" [] [],
             },
+            type_parameters: missing (optional),
+            constraints: missing (optional),
             parameters: Parameters {
                 l_paren_token: L_PAREN@755..756 "(" [] [],
                 items: ParameterList [
@@ -743,6 +751,8 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@894..900 "absurd" [] [],
             },
+            type_parameters: missing (optional),
+            constraints: missing (optional),
             parameters: Parameters {
                 l_paren_token: L_PAREN@900..901 "(" [] [],
                 items: ParameterList [
@@ -829,7 +839,9 @@ ModuleRoot {
       2: FUN_KW@0..140 "fun" [Comments("// A match: the value ..."), Newline("\n"), Comments("// bar before the fir ..."), Newline("\n"), Newline("\n")] [Whitespace(" ")]
       3: NAME@140..149
         0: IDENT@140..149 "unwrapped" [] []
-      4: PARAMETERS@149..169
+      4: (empty)
+      5: (empty)
+      6: PARAMETERS@149..169
         0: L_PAREN@149..150 "(" [] []
         1: PARAMETER_LIST@150..168
           0: PARAMETER@150..168
@@ -860,7 +872,7 @@ ModuleRoot {
                               1: (empty)
                       2: R_BRACK@167..168 "]" [] []
         2: R_PAREN@168..169 ")" [] []
-      5: FUN_RETURN_TYPE_ANNOTATION@169..175
+      7: FUN_RETURN_TYPE_ANNOTATION@169..175
         0: COLON@169..171 ":" [] [Whitespace(" ")]
         1: PATH_TYPE@171..175
           0: PATH@171..175
@@ -869,7 +881,7 @@ ModuleRoot {
               0: NAME@171..175
                 0: IDENT@171..175 "Int" [] [Whitespace(" ")]
               1: (empty)
-      6: FUN_BODY@175..240
+      8: FUN_BODY@175..240
         0: EQ@175..176 "=" [] []
         1: MATCH_EXPR@176..240
           0: MATCH_KW@176..187 "match" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")]
@@ -928,7 +940,9 @@ ModuleRoot {
       2: FUN_KW@240..246 "fun" [Newline("\n"), Newline("\n")] [Whitespace(" ")]
       3: NAME@246..267
         0: IDENT@246..267 "without-the-first-bar" [] []
-      4: PARAMETERS@267..287
+      4: (empty)
+      5: (empty)
+      6: PARAMETERS@267..287
         0: L_PAREN@267..268 "(" [] []
         1: PARAMETER_LIST@268..286
           0: PARAMETER@268..286
@@ -959,7 +973,7 @@ ModuleRoot {
                               1: (empty)
                       2: R_BRACK@285..286 "]" [] []
         2: R_PAREN@286..287 ")" [] []
-      5: FUN_RETURN_TYPE_ANNOTATION@287..293
+      7: FUN_RETURN_TYPE_ANNOTATION@287..293
         0: COLON@287..289 ":" [] [Whitespace(" ")]
         1: PATH_TYPE@289..293
           0: PATH@289..293
@@ -968,7 +982,7 @@ ModuleRoot {
               0: NAME@289..293
                 0: IDENT@289..293 "Int" [] [Whitespace(" ")]
               1: (empty)
-      6: FUN_BODY@293..354
+      8: FUN_BODY@293..354
         0: EQ@293..294 "=" [] []
         1: MATCH_EXPR@294..354
           0: MATCH_KW@294..305 "match" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")]
@@ -1027,7 +1041,9 @@ ModuleRoot {
       2: FUN_KW@354..515 "fun" [Newline("\n"), Newline("\n"), Comments("// The arms of a matc ..."), Newline("\n"), Comments("// patterns, written  ..."), Newline("\n"), Newline("\n")] [Whitespace(" ")]
       3: NAME@515..524
         0: IDENT@515..524 "described" [] []
-      4: PARAMETERS@524..546
+      4: (empty)
+      5: (empty)
+      6: PARAMETERS@524..546
         0: L_PAREN@524..525 "(" [] []
         1: PARAMETER_LIST@525..545
           0: PARAMETER@525..545
@@ -1058,7 +1074,7 @@ ModuleRoot {
                               1: (empty)
                       2: R_BRACK@544..545 "]" [] []
         2: R_PAREN@545..546 ")" [] []
-      5: FUN_RETURN_TYPE_ANNOTATION@546..555
+      7: FUN_RETURN_TYPE_ANNOTATION@546..555
         0: COLON@546..548 ":" [] [Whitespace(" ")]
         1: PATH_TYPE@548..555
           0: PATH@548..555
@@ -1067,7 +1083,7 @@ ModuleRoot {
               0: NAME@548..555
                 0: IDENT@548..555 "String" [] [Whitespace(" ")]
               1: (empty)
-      6: FUN_BODY@555..737
+      8: FUN_BODY@555..737
         0: EQ@555..556 "=" [] []
         1: MATCH_EXPR@556..737
           0: MATCH_KW@556..567 "match" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")]
@@ -1210,7 +1226,9 @@ ModuleRoot {
       2: FUN_KW@737..743 "fun" [Newline("\n"), Newline("\n")] [Whitespace(" ")]
       3: NAME@743..755
         0: IDENT@743..755 "zero-or-more" [] []
-      4: PARAMETERS@755..767
+      4: (empty)
+      5: (empty)
+      6: PARAMETERS@755..767
         0: L_PAREN@755..756 "(" [] []
         1: PARAMETER_LIST@756..766
           0: PARAMETER@756..766
@@ -1231,7 +1249,7 @@ ModuleRoot {
                       0: IDENT@763..766 "Int" [] []
                     1: (empty)
         2: R_PAREN@766..767 ")" [] []
-      5: FUN_RETURN_TYPE_ANNOTATION@767..773
+      7: FUN_RETURN_TYPE_ANNOTATION@767..773
         0: COLON@767..769 ":" [] [Whitespace(" ")]
         1: PATH_TYPE@769..773
           0: PATH@769..773
@@ -1240,7 +1258,7 @@ ModuleRoot {
               0: NAME@769..773
                 0: IDENT@769..773 "Int" [] [Whitespace(" ")]
               1: (empty)
-      6: FUN_BODY@773..833
+      8: FUN_BODY@773..833
         0: EQ@773..774 "=" [] []
         1: MATCH_EXPR@774..833
           0: MATCH_KW@774..785 "match" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")]
@@ -1280,7 +1298,9 @@ ModuleRoot {
       2: FUN_KW@833..894 "fun" [Newline("\n"), Newline("\n"), Comments("// An empty match is  ..."), Newline("\n"), Newline("\n")] [Whitespace(" ")]
       3: NAME@894..900
         0: IDENT@894..900 "absurd" [] []
-      4: PARAMETERS@900..913
+      4: (empty)
+      5: (empty)
+      6: PARAMETERS@900..913
         0: L_PAREN@900..901 "(" [] []
         1: PARAMETER_LIST@901..912
           0: PARAMETER@901..912
@@ -1301,7 +1321,7 @@ ModuleRoot {
                       0: IDENT@908..912 "Void" [] []
                     1: (empty)
         2: R_PAREN@912..913 ")" [] []
-      5: FUN_RETURN_TYPE_ANNOTATION@913..919
+      7: FUN_RETURN_TYPE_ANNOTATION@913..919
         0: COLON@913..915 ":" [] [Whitespace(" ")]
         1: PATH_TYPE@915..919
           0: PATH@915..919
@@ -1310,7 +1330,7 @@ ModuleRoot {
               0: NAME@915..919
                 0: IDENT@915..919 "Int" [] [Whitespace(" ")]
               1: (empty)
-      6: FUN_BODY@919..949
+      8: FUN_BODY@919..949
         0: EQ@919..920 "=" [] []
         1: MATCH_EXPR@920..949
           0: MATCH_KW@920..931 "match" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")]

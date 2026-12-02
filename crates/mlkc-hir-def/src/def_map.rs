@@ -26,6 +26,10 @@ pub enum Namespace {
     Value,
     /// Where a name that starts a path to a module is looked for.
     Module,
+    /// Where a name written in the place of a class is looked for.
+    Class,
+    /// Where a name written in the place of an impl is looked for.
+    Impl,
 }
 
 impl ItemKind {
@@ -48,7 +52,9 @@ impl ItemKind {
             Self::Adt => &[Namespace::Ty],
             Self::Alias => &[Namespace::Ty],
             Self::Function | Self::Const => &[Namespace::Value],
-            Self::Impl | Self::Use => &[],
+            Self::Class => &[Namespace::Class],
+            Self::Impl => &[Namespace::Impl],
+            Self::Use => &[],
         }
     }
 }
@@ -99,6 +105,10 @@ pub struct LocalEntry {
     pub value: Option<LocalTarget>,
     /// The module namespace: what the name denotes at the start of a path to a module.
     pub module: Option<LocalTarget>,
+    /// The class namespace: what the name denotes where a class belongs.
+    pub class: Option<LocalTarget>,
+    /// The impl namespace: what the name denotes where an impl belongs.
+    pub implementation: Option<LocalTarget>,
     /// What an import of the name brings in, whichever namespace it lands in.
     pub import: Option<UseLoc>,
 }
@@ -110,21 +120,34 @@ impl LocalEntry {
             Namespace::Ty => self.ty.as_ref(),
             Namespace::Value => self.value.as_ref(),
             Namespace::Module => self.module.as_ref(),
+            Namespace::Class => self.class.as_ref(),
+            Namespace::Impl => self.implementation.as_ref(),
         }
     }
 
     /// The namespaces the name denotes something in, in the order of [`Namespace`].
     pub fn iter(&self) -> impl Iterator<Item = (Namespace, &LocalTarget)> {
-        [Namespace::Ty, Namespace::Value, Namespace::Module]
-            .into_iter()
-            .filter_map(|namespace| Some((namespace, self.get(namespace)?)))
+        [
+            Namespace::Ty,
+            Namespace::Value,
+            Namespace::Module,
+            Namespace::Class,
+            Namespace::Impl,
+        ]
+        .into_iter()
+        .filter_map(|namespace| Some((namespace, self.get(namespace)?)))
     }
 
     /// Whether the name denotes nothing at all.
     ///
     /// A name that only an import brings in is not empty: what it denotes is that import.
     pub fn is_none(&self) -> bool {
-        self.ty.is_none() && self.value.is_none() && self.module.is_none() && self.import.is_none()
+        self.ty.is_none()
+            && self.value.is_none()
+            && self.module.is_none()
+            && self.class.is_none()
+            && self.implementation.is_none()
+            && self.import.is_none()
     }
 
     /// The slot of one namespace of the name.
@@ -133,6 +156,8 @@ impl LocalEntry {
             Namespace::Ty => &mut self.ty,
             Namespace::Value => &mut self.value,
             Namespace::Module => &mut self.module,
+            Namespace::Class => &mut self.class,
+            Namespace::Impl => &mut self.implementation,
         }
     }
 }
@@ -316,12 +341,20 @@ pub struct PerNs {
     pub value: Option<(EntityLoc, Visibility)>,
     /// The module namespace.
     pub module: Option<(ModuleLocator, Visibility)>,
+    /// The class namespace.
+    pub class: Option<(EntityLoc, Visibility)>,
+    /// The impl namespace.
+    pub implementation: Option<(EntityLoc, Visibility)>,
 }
 
 impl PerNs {
     /// Whether the name denotes nothing at all.
     pub fn is_none(&self) -> bool {
-        self.ty.is_none() && self.value.is_none() && self.module.is_none()
+        self.ty.is_none()
+            && self.value.is_none()
+            && self.module.is_none()
+            && self.class.is_none()
+            && self.implementation.is_none()
     }
 }
 
@@ -529,11 +562,11 @@ mod tests {
     fn an_entity_of_a_kind_with_no_namespace_of_its_own_is_in_no_scope() {
         let mut scope = LocalScope::default();
 
-        // An `impl` has no name of its own to declare, and a name that would have lodged
+        // A `use` has no name of its own to declare, and a name that would have lodged
         // nothing anywhere is not a name of the module.
         assert!(scope.declare(
-            Name::new("impl"),
-            LocalTarget::Item(entity("impl", ItemKind::Impl))
+            Name::new("use"),
+            LocalTarget::Item(entity("use", ItemKind::Use))
         ));
         assert!(scope.is_empty());
     }
@@ -675,7 +708,8 @@ mod tests {
         assert_eq!(ItemKind::Adt.namespaces(), [Namespace::Ty]);
         assert_eq!(ItemKind::Function.namespaces(), [Namespace::Value]);
         assert_eq!(ItemKind::Const.namespaces(), [Namespace::Value]);
-        assert!(ItemKind::Impl.namespaces().is_empty());
+        assert_eq!(ItemKind::Class.namespaces(), [Namespace::Class]);
+        assert_eq!(ItemKind::Impl.namespaces(), [Namespace::Impl]);
         assert!(ItemKind::Use.namespaces().is_empty());
     }
 }

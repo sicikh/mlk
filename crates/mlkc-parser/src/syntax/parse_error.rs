@@ -105,6 +105,34 @@ pub(crate) fn expected_type_parameter(p: &MlkParser, range: TextRange) -> ParseD
     ParseDiagnostic::new_single_node("type parameter", range, p)
 }
 
+/// The parser expected a member of a class: an associated type, a method, or the `required`
+/// formula.
+pub(crate) fn expected_class_member(p: &MlkParser, range: TextRange) -> ParseDiagnostic {
+    ParseDiagnostic::new_single_node("class member", range, p)
+}
+
+/// The parser expected a member of an impl: a method with its body or an associated-type
+/// equation.
+pub(crate) fn expected_impl_member(p: &MlkParser, range: TextRange) -> ParseDiagnostic {
+    ParseDiagnostic::new_single_node("impl member", range, p)
+}
+
+/// The parser expected a constraint: a binder for a class application, or an equation
+/// ascribing an associated type.
+pub(crate) fn expected_constraint(p: &MlkParser, range: TextRange) -> ParseDiagnostic {
+    ParseDiagnostic::new_single_node("constraint", range, p)
+}
+
+/// The parser expected a dictionary: an entry, or an entry filling a named binder.
+pub(crate) fn expected_dictionary_entry(p: &MlkParser, range: TextRange) -> ParseDiagnostic {
+    ParseDiagnostic::new_single_node("dictionary", range, p)
+}
+
+/// The parser expected a derived impl: `['private'] name : Class[args]`.
+pub(crate) fn expected_derive_entry(p: &MlkParser, range: TextRange) -> ParseDiagnostic {
+    ParseDiagnostic::new_single_node("derive entry", range, p)
+}
+
 /// The parser expected a field of a data declaration.
 pub(crate) fn expected_field(p: &MlkParser, range: TextRange) -> ParseDiagnostic {
     ParseDiagnostic::new_single_node("field", range, p)

@@ -55,7 +55,7 @@ pub(crate) enum InferTy {
     /// write, and the check only applies and compares them.
     ///
     /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
-    Opaque(Ty),
+    Opaque(Box<Ty>),
     /// A variable the check does not know yet.
     Var(VarId),
 }
@@ -91,7 +91,7 @@ impl InferTy {
                     };
                 };
 
-                Self::reduced(Ty::app(ty, args))
+                Self::reduced(Ty::app(*ty, args))
             },
             fun => {
                 Self::App {
@@ -109,7 +109,9 @@ impl InferTy {
     fn reduced(ty: Ty) -> Self {
         match &ty {
             Ty::Adt { .. } | Ty::Fn { .. } | Ty::Param(_) | Ty::Error => Self::of(&ty),
-            Ty::Arrow | Ty::Bound(_) | Ty::Lam { .. } | Ty::App { .. } => Self::Opaque(ty),
+            Ty::Arrow | Ty::Bound(_) | Ty::Lam { .. } | Ty::App { .. } => {
+                Self::Opaque(Box::new(ty))
+            },
         }
     }
 
@@ -133,7 +135,7 @@ impl InferTy {
                 })
             },
             Self::Param(var) => Some(Ty::Param(var.clone())),
-            Self::Opaque(ty) => Some(ty.clone()),
+            Self::Opaque(ty) => Some((**ty).clone()),
             Self::App { fun, args } => {
                 Some(Ty::app(
                     fun.ground()?,
@@ -169,7 +171,9 @@ impl InferTy {
                     args: args.iter().map(Self::of).collect(),
                 }
             },
-            Ty::Arrow | Ty::Bound(_) | Ty::Lam { .. } | Ty::App { .. } => Self::Opaque(ty.clone()),
+            Ty::Arrow | Ty::Bound(_) | Ty::Lam { .. } | Ty::App { .. } => {
+                Self::Opaque(Box::new(ty.clone()))
+            },
         }
     }
 
@@ -688,7 +692,7 @@ impl Engine {
                 }
             },
             InferTy::Param(var) => Ty::Param(var),
-            InferTy::Opaque(ty) => ty,
+            InferTy::Opaque(ty) => *ty,
         }
     }
 
@@ -730,6 +734,7 @@ mod tests {
                 attributes: Attributes::default(),
                 visibility: Visibility::Private,
                 signature: Signature::default(),
+                ..FunctionData::default()
             }),
             ItemSyntaxLoc::root().child(0),
         );

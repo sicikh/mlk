@@ -1075,6 +1075,8 @@ fn target_entity(target: &Target, namespace: Namespace) -> Option<EntityLoc> {
     match namespace {
         Namespace::Ty => target.ty().cloned(),
         Namespace::Value => target.value().cloned(),
+        Namespace::Class => target.class().cloned(),
+        Namespace::Impl => target.implementation().cloned(),
         Namespace::Module => None,
     }
 }

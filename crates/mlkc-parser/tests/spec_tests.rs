@@ -178,6 +178,10 @@ spec_tests! {
     // What a function type rejects as syntax: a list of types in parentheses that no arrow
     // follows, and an arrow whose result is not written.
     broken_function_types: "invalid/function_types.mlk",
+
+    // Classes, impls, the constraints they bind, the dictionaries a call supplies, and the
+    // deriving clause of a data declaration.
+    classes: "valid/classes.mlk",
 }
 
 /// A fixture without a test is a snapshot nobody looks at.

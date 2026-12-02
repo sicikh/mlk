@@ -95,7 +95,7 @@ fn type_lambda(lambda: &TypeLambda, file: FileId, diagnostics: &mut Vec<Lowering
 }
 
 /// The parameters a type lambda binds, in the order they are written.
-fn parameters(
+pub(crate) fn parameters(
     parameters: Option<TypeParameters>,
     file: FileId,
     diagnostics: &mut Vec<LoweringDiag>,

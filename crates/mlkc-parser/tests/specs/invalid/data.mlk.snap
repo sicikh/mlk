@@ -38,6 +38,7 @@ ModuleRoot {
                 r_paren_token: R_PAREN@205..206 ")" [] [],
             },
             constructors: missing (optional),
+            deriving: missing (optional),
         },
         AdtDecl {
             attributes: AttributeList [],
@@ -53,6 +54,7 @@ ModuleRoot {
                 bitwise_or_token: PIPE_BAR@223..224 "|" [] [],
                 constructors: ConstructorList [],
             },
+            deriving: missing (optional),
         },
         FunDecl {
             attributes: AttributeList [],
@@ -61,6 +63,8 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@230..235 "after" [] [],
             },
+            type_parameters: missing (optional),
+            constraints: missing (optional),
             parameters: Parameters {
                 l_paren_token: L_PAREN@235..236 "(" [] [],
                 items: ParameterList [],
@@ -111,6 +115,7 @@ ModuleRoot {
         1: ADT_FIELD_LIST@205..205
         2: R_PAREN@205..206 ")" [] []
       6: (empty)
+      7: (empty)
     1: ADT_DECL@206..224
       0: ATTRIBUTE_LIST@206..206
       1: (empty)
@@ -123,17 +128,20 @@ ModuleRoot {
         0: EQ@221..223 "=" [] [Whitespace(" ")]
         1: PIPE_BAR@223..224 "|" [] []
         2: CONSTRUCTOR_LIST@224..224
+      7: (empty)
     2: FUN_DECL@224..247
       0: ATTRIBUTE_LIST@224..224
       1: (empty)
       2: FUN_KW@224..230 "fun" [Newline("\n"), Newline("\n")] [Whitespace(" ")]
       3: NAME@230..235
         0: IDENT@230..235 "after" [] []
-      4: PARAMETERS@235..237
+      4: (empty)
+      5: (empty)
+      6: PARAMETERS@235..237
         0: L_PAREN@235..236 "(" [] []
         1: PARAMETER_LIST@236..236
         2: R_PAREN@236..237 ")" [] []
-      5: FUN_RETURN_TYPE_ANNOTATION@237..244
+      7: FUN_RETURN_TYPE_ANNOTATION@237..244
         0: COLON@237..239 ":" [] [Whitespace(" ")]
         1: PATH_TYPE@239..244
           0: PATH@239..244
@@ -142,7 +150,7 @@ ModuleRoot {
               0: NAME@239..244
                 0: IDENT@239..244 "Unit" [] [Whitespace(" ")]
               1: (empty)
-      6: FUN_BODY@244..247
+      8: FUN_BODY@244..247
         0: EQ@244..246 "=" [] [Whitespace(" ")]
         1: INT_LITERAL@246..247
           0: INT_LITERAL@246..247 "1" [] []

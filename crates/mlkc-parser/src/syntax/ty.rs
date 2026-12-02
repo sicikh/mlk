@@ -329,7 +329,7 @@ fn parse_project(p: &mut MlkParser) -> ParsedSyntax {
 // test mlk type_arguments_nest
 // fun nested(value: Map[Int, Map[String, Int]]): Unit =
 //     value
-fn parse_type_args(p: &mut MlkParser) -> ParsedSyntax {
+pub(crate) fn parse_type_args(p: &mut MlkParser) -> ParsedSyntax {
     if !p.at(T!['[']) {
         return ParsedSyntax::Absent;
     }

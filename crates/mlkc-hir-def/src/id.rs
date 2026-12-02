@@ -367,6 +367,77 @@ pub enum OwnFieldLoc {
     Positional(u32),
 }
 
+/// What owns a member of a class or of an impl.
+///
+/// A class and an impl are both namespaces of members, and a member's identity is the owner,
+/// its name, and its disambiguator ([ADR-0038]).
+///
+/// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum MemberOwner {
+    /// A class of a module.
+    Class(EntityLoc<ClassLoc>),
+    /// An impl of a module.
+    Impl(EntityLoc<ImplLoc>),
+}
+
+/// The name of a class or impl member inside its owner.
+///
+/// The name is stable in the owner: reordering the members does not change it, and renaming
+/// one changes it ([ADR-0038]).
+///
+/// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct MemberLoc {
+    /// The class or impl the member belongs to.
+    pub owner: MemberOwner,
+    /// The name the member is declared under.
+    pub name: Name,
+    /// Which member of this name this is, counted from the start of the declaration.
+    ///
+    /// Zero unless the name is duplicated, which is an error that still has to be nameable.
+    pub disambiguator: u32,
+}
+
+impl MemberLoc {
+    /// The first member of `owner` written under `name`.
+    pub fn new(owner: MemberOwner, name: Name) -> Self {
+        Self {
+            owner,
+            name,
+            disambiguator: 0,
+        }
+    }
+}
+
+/// An associated type of a class.
+///
+/// A superclass projection names the superclass's associated type, never a new entity
+/// ([ADR-0036], [ADR-0038]).
+///
+/// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+/// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct AssocLoc {
+    /// The class the associated type belongs to.
+    pub class: EntityLoc<ClassLoc>,
+    /// The name the associated type is declared under.
+    pub name: Name,
+    /// Which associated type of this name this is, counted from the start of the declaration.
+    pub disambiguator: u32,
+}
+
+impl AssocLoc {
+    /// The first associated type of `class` written under `name`.
+    pub fn new(class: EntityLoc<ClassLoc>, name: Name) -> Self {
+        Self {
+            class,
+            name,
+            disambiguator: 0,
+        }
+    }
+}
+
 /// What a path written where a value belongs denotes.
 ///
 /// A value path names an entity of a module, a constructor of a data type, or a selector of

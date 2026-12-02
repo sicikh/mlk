@@ -137,6 +137,8 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@306..310 "main" [] [],
             },
+            type_parameters: missing (optional),
+            constraints: missing (optional),
             parameters: Parameters {
                 l_paren_token: L_PAREN@310..311 "(" [] [],
                 items: ParameterList [],
@@ -249,11 +251,13 @@ ModuleRoot {
       2: FUN_KW@300..306 "fun" [Newline("\n"), Newline("\n")] [Whitespace(" ")]
       3: NAME@306..310
         0: IDENT@306..310 "main" [] []
-      4: PARAMETERS@310..312
+      4: (empty)
+      5: (empty)
+      6: PARAMETERS@310..312
         0: L_PAREN@310..311 "(" [] []
         1: PARAMETER_LIST@311..311
         2: R_PAREN@311..312 ")" [] []
-      5: FUN_RETURN_TYPE_ANNOTATION@312..318
+      7: FUN_RETURN_TYPE_ANNOTATION@312..318
         0: COLON@312..314 ":" [] [Whitespace(" ")]
         1: PATH_TYPE@314..318
           0: PATH@314..318
@@ -262,7 +266,7 @@ ModuleRoot {
               0: NAME@314..318
                 0: IDENT@314..318 "Int" [] [Whitespace(" ")]
               1: (empty)
-      6: FUN_BODY@318..325
+      8: FUN_BODY@318..325
         0: EQ@318..319 "=" [] []
         1: INT_LITERAL@319..325
           0: INT_LITERAL@319..325 "1" [Newline("\n"), Whitespace("    ")] []

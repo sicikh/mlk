@@ -50,6 +50,7 @@ ModuleRoot {
             parameters: missing (optional),
             fields: missing (optional),
             constructors: missing (optional),
+            deriving: missing (optional),
         },
         AdtDecl {
             attributes: AttributeList [
@@ -70,6 +71,7 @@ ModuleRoot {
             parameters: missing (optional),
             fields: missing (optional),
             constructors: missing (optional),
+            deriving: missing (optional),
         },
         FunDecl {
             attributes: AttributeList [
@@ -87,6 +89,8 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@97..108 "println-int" [] [],
             },
+            type_parameters: missing (optional),
+            constraints: missing (optional),
             parameters: Parameters {
                 l_paren_token: L_PAREN@108..109 "(" [] [],
                 items: ParameterList [
@@ -143,6 +147,8 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@133..137 "main" [] [],
             },
+            type_parameters: missing (optional),
+            constraints: missing (optional),
             parameters: Parameters {
                 l_paren_token: L_PAREN@137..138 "(" [] [],
                 items: ParameterList [],
@@ -206,6 +212,7 @@ ModuleRoot {
                                 },
                             },
                         },
+                        dictionaries: missing (optional),
                         l_paren_token: L_PAREN@190..191 "(" [] [],
                         arguments: ArgumentList [
                             BinExpr {
@@ -258,6 +265,7 @@ ModuleRoot {
       4: (empty)
       5: (empty)
       6: (empty)
+      7: (empty)
     1: ADT_DECL@39..60
       0: ATTRIBUTE_LIST@39..51
         0: ATTRIBUTE@39..51
@@ -273,6 +281,7 @@ ModuleRoot {
       4: (empty)
       5: (empty)
       6: (empty)
+      7: (empty)
     2: FUN_DECL@60..127
       0: ATTRIBUTE_LIST@60..92
         0: ATTRIBUTE@60..92
@@ -285,7 +294,9 @@ ModuleRoot {
       2: FUN_KW@92..97 "fun" [Newline("\n")] [Whitespace(" ")]
       3: NAME@97..108
         0: IDENT@97..108 "println-int" [] []
-      4: PARAMETERS@108..121
+      4: (empty)
+      5: (empty)
+      6: PARAMETERS@108..121
         0: L_PAREN@108..109 "(" [] []
         1: PARAMETER_LIST@109..120
           0: PARAMETER@109..120
@@ -306,7 +317,7 @@ ModuleRoot {
                       0: IDENT@117..120 "Int" [] []
                     1: (empty)
         2: R_PAREN@120..121 ")" [] []
-      5: FUN_RETURN_TYPE_ANNOTATION@121..127
+      7: FUN_RETURN_TYPE_ANNOTATION@121..127
         0: COLON@121..123 ":" [] [Whitespace(" ")]
         1: PATH_TYPE@123..127
           0: PATH@123..127
@@ -315,18 +326,20 @@ ModuleRoot {
               0: NAME@123..127
                 0: IDENT@123..127 "Unit" [] []
               1: (empty)
-      6: (empty)
+      8: (empty)
     3: FUN_DECL@127..198
       0: ATTRIBUTE_LIST@127..127
       1: (empty)
       2: FUN_KW@127..133 "fun" [Newline("\n"), Newline("\n")] [Whitespace(" ")]
       3: NAME@133..137
         0: IDENT@133..137 "main" [] []
-      4: PARAMETERS@137..139
+      4: (empty)
+      5: (empty)
+      6: PARAMETERS@137..139
         0: L_PAREN@137..138 "(" [] []
         1: PARAMETER_LIST@138..138
         2: R_PAREN@138..139 ")" [] []
-      5: FUN_RETURN_TYPE_ANNOTATION@139..146
+      7: FUN_RETURN_TYPE_ANNOTATION@139..146
         0: COLON@139..141 ":" [] [Whitespace(" ")]
         1: PATH_TYPE@141..146
           0: PATH@141..146
@@ -335,7 +348,7 @@ ModuleRoot {
               0: NAME@141..146
                 0: IDENT@141..146 "Unit" [] [Whitespace(" ")]
               1: (empty)
-      6: FUN_BODY@146..198
+      8: FUN_BODY@146..198
         0: EQ@146..147 "=" [] []
         1: LET_EXPR@147..198
           0: LET_KW@147..156 "let" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")]
@@ -366,8 +379,9 @@ ModuleRoot {
                   0: NAME@174..190
                     0: IDENT@174..190 "println-int" [Newline("\n"), Whitespace("    ")] []
                   1: (empty)
-            1: L_PAREN@190..191 "(" [] []
-            2: ARGUMENT_LIST@191..197
+            1: (empty)
+            2: L_PAREN@190..191 "(" [] []
+            3: ARGUMENT_LIST@191..197
               0: BIN_EXPR@191..197
                 0: PATH_EXPR@191..193
                   0: PATH@191..193
@@ -379,7 +393,7 @@ ModuleRoot {
                 1: PLUS@193..195 "+" [] [Whitespace(" ")]
                 2: INT_LITERAL@195..197
                   0: INT_LITERAL@195..197 "20" [] []
-            3: R_PAREN@197..198 ")" [] []
+            4: R_PAREN@197..198 ")" [] []
   3: EOF@198..199 "" [Newline("\n")] []
 
 ```

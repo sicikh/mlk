@@ -36,6 +36,8 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@183..190 "strings" [] [],
             },
+            type_parameters: missing (optional),
+            constraints: missing (optional),
             parameters: Parameters {
                 l_paren_token: L_PAREN@190..191 "(" [] [],
                 items: ParameterList [],
@@ -69,6 +71,8 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@263..278 "a_tab_and_a_nul" [] [],
             },
+            type_parameters: missing (optional),
+            constraints: missing (optional),
             parameters: Parameters {
                 l_paren_token: L_PAREN@278..279 "(" [] [],
                 items: ParameterList [],
@@ -102,6 +106,8 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@324..329 "empty" [] [],
             },
+            type_parameters: missing (optional),
+            constraints: missing (optional),
             parameters: Parameters {
                 l_paren_token: L_PAREN@329..330 "(" [] [],
                 items: ParameterList [],
@@ -135,6 +141,8 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@354..368 "escaped_quotes" [] [],
             },
+            type_parameters: missing (optional),
+            constraints: missing (optional),
             parameters: Parameters {
                 l_paren_token: L_PAREN@368..369 "(" [] [],
                 items: ParameterList [],
@@ -179,11 +187,13 @@ ModuleRoot {
       2: FUN_KW@0..183 "fun" [Comments("// Strings hold escap ..."), Newline("\n"), Comments("// quote that is not  ..."), Newline("\n"), Newline("\n")] [Whitespace(" ")]
       3: NAME@183..190
         0: IDENT@183..190 "strings" [] []
-      4: PARAMETERS@190..192
+      4: (empty)
+      5: (empty)
+      6: PARAMETERS@190..192
         0: L_PAREN@190..191 "(" [] []
         1: PARAMETER_LIST@191..191
         2: R_PAREN@191..192 ")" [] []
-      5: FUN_RETURN_TYPE_ANNOTATION@192..201
+      7: FUN_RETURN_TYPE_ANNOTATION@192..201
         0: COLON@192..194 ":" [] [Whitespace(" ")]
         1: PATH_TYPE@194..201
           0: PATH@194..201
@@ -192,7 +202,7 @@ ModuleRoot {
               0: NAME@194..201
                 0: IDENT@194..201 "String" [] [Whitespace(" ")]
               1: (empty)
-      6: FUN_BODY@201..257
+      8: FUN_BODY@201..257
         0: EQ@201..202 "=" [] []
         1: STRING_LITERAL@202..257
           0: STRING_LITERAL@202..257 "\"a \\\"quote\\\", a \\\\ backslash, and a line break \\n\"" [Newline("\n"), Whitespace("    ")] []
@@ -202,11 +212,13 @@ ModuleRoot {
       2: FUN_KW@257..263 "fun" [Newline("\n"), Newline("\n")] [Whitespace(" ")]
       3: NAME@263..278
         0: IDENT@263..278 "a_tab_and_a_nul" [] []
-      4: PARAMETERS@278..280
+      4: (empty)
+      5: (empty)
+      6: PARAMETERS@278..280
         0: L_PAREN@278..279 "(" [] []
         1: PARAMETER_LIST@279..279
         2: R_PAREN@279..280 ")" [] []
-      5: FUN_RETURN_TYPE_ANNOTATION@280..289
+      7: FUN_RETURN_TYPE_ANNOTATION@280..289
         0: COLON@280..282 ":" [] [Whitespace(" ")]
         1: PATH_TYPE@282..289
           0: PATH@282..289
@@ -215,7 +227,7 @@ ModuleRoot {
               0: NAME@282..289
                 0: IDENT@282..289 "String" [] [Whitespace(" ")]
               1: (empty)
-      6: FUN_BODY@289..318
+      8: FUN_BODY@289..318
         0: EQ@289..290 "=" [] []
         1: STRING_LITERAL@290..318
           0: STRING_LITERAL@290..318 "\"a tab \\t and a nul \\0\"" [Newline("\n"), Whitespace("    ")] []
@@ -225,11 +237,13 @@ ModuleRoot {
       2: FUN_KW@318..324 "fun" [Newline("\n"), Newline("\n")] [Whitespace(" ")]
       3: NAME@324..329
         0: IDENT@324..329 "empty" [] []
-      4: PARAMETERS@329..331
+      4: (empty)
+      5: (empty)
+      6: PARAMETERS@329..331
         0: L_PAREN@329..330 "(" [] []
         1: PARAMETER_LIST@330..330
         2: R_PAREN@330..331 ")" [] []
-      5: FUN_RETURN_TYPE_ANNOTATION@331..340
+      7: FUN_RETURN_TYPE_ANNOTATION@331..340
         0: COLON@331..333 ":" [] [Whitespace(" ")]
         1: PATH_TYPE@333..340
           0: PATH@333..340
@@ -238,7 +252,7 @@ ModuleRoot {
               0: NAME@333..340
                 0: IDENT@333..340 "String" [] [Whitespace(" ")]
               1: (empty)
-      6: FUN_BODY@340..348
+      8: FUN_BODY@340..348
         0: EQ@340..341 "=" [] []
         1: STRING_LITERAL@341..348
           0: STRING_LITERAL@341..348 "\"\"" [Newline("\n"), Whitespace("    ")] []
@@ -248,11 +262,13 @@ ModuleRoot {
       2: FUN_KW@348..354 "fun" [Newline("\n"), Newline("\n")] [Whitespace(" ")]
       3: NAME@354..368
         0: IDENT@354..368 "escaped_quotes" [] []
-      4: PARAMETERS@368..370
+      4: (empty)
+      5: (empty)
+      6: PARAMETERS@368..370
         0: L_PAREN@368..369 "(" [] []
         1: PARAMETER_LIST@369..369
         2: R_PAREN@369..370 ")" [] []
-      5: FUN_RETURN_TYPE_ANNOTATION@370..379
+      7: FUN_RETURN_TYPE_ANNOTATION@370..379
         0: COLON@370..372 ":" [] [Whitespace(" ")]
         1: PATH_TYPE@372..379
           0: PATH@372..379
@@ -261,7 +277,7 @@ ModuleRoot {
               0: NAME@372..379
                 0: IDENT@372..379 "String" [] [Whitespace(" ")]
               1: (empty)
-      6: FUN_BODY@379..391
+      8: FUN_BODY@379..391
         0: EQ@379..380 "=" [] []
         1: STRING_LITERAL@380..391
           0: STRING_LITERAL@380..391 "\"\\\"\\\"\"" [Newline("\n"), Whitespace("    ")] []

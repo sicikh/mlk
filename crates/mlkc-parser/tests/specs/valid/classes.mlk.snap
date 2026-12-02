@@ -1,0 +1,2317 @@
+---
+source: crates/mlkc-parser/tests/spec_test.rs
+expression: snapshot
+---
+## Input
+
+```mlk
+// Classes, impls, the constraints they bind, and the dictionaries a call supplies
+// ([ADR-0036], [ADR-0037]). A data declaration derives the impls it names ([ADR-0039]).
+//
+// [adr-0036]: ../../../../docs/adr/0036-classes-impls-associated-types.md
+// [adr-0037]: ../../../../docs/adr/0037-goal-resolution-and-dictionaries.md
+// [adr-0039]: ../../../../docs/adr/0039-deriving-equality-ordering-and-show.md
+
+module project::classes
+
+pub class Eq[a] =
+    required (eq | neq)
+    fun eq(x: a, y: a): Bool = not(neq(x, y))
+    fun neq(x: a, y: a): Bool = not(eq(x, y))
+end
+
+pub class Ord[a] : Eq[a] =
+    fun compare(x: a, y: a): Ordering
+end
+
+pub class Index[Collection, Key] =
+    type Output
+    fun get(collection: Collection, key: Key): Output
+end
+
+pub data Color = Red | Green | Blue
+    deriving color-eq : Eq,
+             color-ord : Ord
+
+pub impl eq-color : Eq[Color] =
+    fun eq(x: Color, y: Color): Bool = false
+end
+
+pub explicit impl show-all[a]{show-a : Show[a]} : Show[a] =
+    fun show(x: a): String = show{show-a}(x)
+end
+
+impl show-color : Show[Color] = show-all[Color]{show-color}
+
+fun sort[a]{ord-a : Ord[a]}(xs : a) : a =
+    xs
+
+fun described(value: Color): String =
+    show{show-color}(value)
+
+```
+
+## AST
+
+```
+ModuleRoot {
+    bom_token: missing (optional),
+    preamble: ModulePreamble {
+        attributes: AttributeList [],
+        module_token: MODULE_KW@0..415 "module" [Comments("// Classes, impls, th ..."), Newline("\n"), Comments("// ([ADR-0036], [ADR- ..."), Newline("\n"), Comments("//"), Newline("\n"), Comments("// [adr-0036]: ../../ ..."), Newline("\n"), Comments("// [adr-0037]: ../../ ..."), Newline("\n"), Comments("// [adr-0039]: ../../ ..."), Newline("\n"), Newline("\n")] [Whitespace(" ")],
+        name: Path {
+            qualifier: PathQualifier {
+                path: Path {
+                    qualifier: missing (optional),
+                    segment: PathSegment {
+                        root: Project {
+                            project_token: PROJECT_KW@415..422 "project" [] [],
+                        },
+                        type_args: missing (optional),
+                    },
+                },
+                double_colon_token: COLON_COLON@422..424 "::" [] [],
+            },
+            segment: PathSegment {
+                root: Name {
+                    value_token: IDENT@424..431 "classes" [] [],
+                },
+                type_args: missing (optional),
+            },
+        },
+    },
+    items: ModuleItemList [
+        ClassDecl {
+            attributes: AttributeList [],
+            visibility_token: PUB_KW@431..437 "pub" [Newline("\n"), Newline("\n")] [Whitespace(" ")],
+            class_token: CLASS_KW@437..443 "class" [] [Whitespace(" ")],
+            name: Name {
+                value_token: IDENT@443..445 "Eq" [] [],
+            },
+            parameters: TypeParameters {
+                l_brack_token: L_BRACK@445..446 "[" [] [],
+                parameters: TypeParameterList [
+                    TypeParameter {
+                        name: Name {
+                            value_token: IDENT@446..447 "a" [] [],
+                        },
+                        kind: missing (optional),
+                    },
+                ],
+                r_brack_token: R_BRACK@447..449 "]" [] [Whitespace(" ")],
+            },
+            superclasses: missing (optional),
+            eq_token: EQ@449..450 "=" [] [],
+            members: ClassMemberList [
+                RequiredDecl {
+                    required_token: REQUIRED_KW@450..464 "required" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")],
+                    formula: RequiredGroup {
+                        l_paren_token: L_PAREN@464..465 "(" [] [],
+                        formula: RequiredDisjunction {
+                            lhs: RequiredName {
+                                name: Name {
+                                    value_token: IDENT@465..468 "eq" [] [Whitespace(" ")],
+                                },
+                            },
+                            bitwise_or_token: PIPE_BAR@468..470 "|" [] [Whitespace(" ")],
+                            rhs: RequiredName {
+                                name: Name {
+                                    value_token: IDENT@470..473 "neq" [] [],
+                                },
+                            },
+                        },
+                        r_paren_token: R_PAREN@473..474 ")" [] [],
+                    },
+                },
+                FunDecl {
+                    attributes: AttributeList [],
+                    visibility_token: missing (optional),
+                    fun_token: FUN_KW@474..483 "fun" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")],
+                    name: Name {
+                        value_token: IDENT@483..485 "eq" [] [],
+                    },
+                    type_parameters: missing (optional),
+                    constraints: missing (optional),
+                    parameters: Parameters {
+                        l_paren_token: L_PAREN@485..486 "(" [] [],
+                        items: ParameterList [
+                            Parameter {
+                                pat: PathPat {
+                                    path: Path {
+                                        qualifier: missing (optional),
+                                        segment: PathSegment {
+                                            root: Name {
+                                                value_token: IDENT@486..487 "x" [] [],
+                                            },
+                                            type_args: missing (optional),
+                                        },
+                                    },
+                                },
+                                type_annotation: TypeAnnotation {
+                                    colon_token: COLON@487..489 ":" [] [Whitespace(" ")],
+                                    ty: PathType {
+                                        path: Path {
+                                            qualifier: missing (optional),
+                                            segment: PathSegment {
+                                                root: Name {
+                                                    value_token: IDENT@489..490 "a" [] [],
+                                                },
+                                                type_args: missing (optional),
+                                            },
+                                        },
+                                    },
+                                },
+                            },
+                            COMMA@490..492 "," [] [Whitespace(" ")],
+                            Parameter {
+                                pat: PathPat {
+                                    path: Path {
+                                        qualifier: missing (optional),
+                                        segment: PathSegment {
+                                            root: Name {
+                                                value_token: IDENT@492..493 "y" [] [],
+                                            },
+                                            type_args: missing (optional),
+                                        },
+                                    },
+                                },
+                                type_annotation: TypeAnnotation {
+                                    colon_token: COLON@493..495 ":" [] [Whitespace(" ")],
+                                    ty: PathType {
+                                        path: Path {
+                                            qualifier: missing (optional),
+                                            segment: PathSegment {
+                                                root: Name {
+                                                    value_token: IDENT@495..496 "a" [] [],
+                                                },
+                                                type_args: missing (optional),
+                                            },
+                                        },
+                                    },
+                                },
+                            },
+                        ],
+                        r_paren_token: R_PAREN@496..497 ")" [] [],
+                    },
+                    return_type_annotation: FunReturnTypeAnnotation {
+                        colon_token: COLON@497..499 ":" [] [Whitespace(" ")],
+                        return_type: PathType {
+                            path: Path {
+                                qualifier: missing (optional),
+                                segment: PathSegment {
+                                    root: Name {
+                                        value_token: IDENT@499..504 "Bool" [] [Whitespace(" ")],
+                                    },
+                                    type_args: missing (optional),
+                                },
+                            },
+                        },
+                    },
+                    body: FunBody {
+                        eq_token: EQ@504..506 "=" [] [Whitespace(" ")],
+                        expr: CallExpr {
+                            function: PathExpr {
+                                path: Path {
+                                    qualifier: missing (optional),
+                                    segment: PathSegment {
+                                        root: Name {
+                                            value_token: IDENT@506..509 "not" [] [],
+                                        },
+                                        type_args: missing (optional),
+                                    },
+                                },
+                            },
+                            dictionaries: missing (optional),
+                            l_paren_token: L_PAREN@509..510 "(" [] [],
+                            arguments: ArgumentList [
+                                CallExpr {
+                                    function: PathExpr {
+                                        path: Path {
+                                            qualifier: missing (optional),
+                                            segment: PathSegment {
+                                                root: Name {
+                                                    value_token: IDENT@510..513 "neq" [] [],
+                                                },
+                                                type_args: missing (optional),
+                                            },
+                                        },
+                                    },
+                                    dictionaries: missing (optional),
+                                    l_paren_token: L_PAREN@513..514 "(" [] [],
+                                    arguments: ArgumentList [
+                                        PathExpr {
+                                            path: Path {
+                                                qualifier: missing (optional),
+                                                segment: PathSegment {
+                                                    root: Name {
+                                                        value_token: IDENT@514..515 "x" [] [],
+                                                    },
+                                                    type_args: missing (optional),
+                                                },
+                                            },
+                                        },
+                                        COMMA@515..517 "," [] [Whitespace(" ")],
+                                        PathExpr {
+                                            path: Path {
+                                                qualifier: missing (optional),
+                                                segment: PathSegment {
+                                                    root: Name {
+                                                        value_token: IDENT@517..518 "y" [] [],
+                                                    },
+                                                    type_args: missing (optional),
+                                                },
+                                            },
+                                        },
+                                    ],
+                                    r_paren_token: R_PAREN@518..519 ")" [] [],
+                                },
+                            ],
+                            r_paren_token: R_PAREN@519..520 ")" [] [],
+                        },
+                    },
+                },
+                FunDecl {
+                    attributes: AttributeList [],
+                    visibility_token: missing (optional),
+                    fun_token: FUN_KW@520..529 "fun" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")],
+                    name: Name {
+                        value_token: IDENT@529..532 "neq" [] [],
+                    },
+                    type_parameters: missing (optional),
+                    constraints: missing (optional),
+                    parameters: Parameters {
+                        l_paren_token: L_PAREN@532..533 "(" [] [],
+                        items: ParameterList [
+                            Parameter {
+                                pat: PathPat {
+                                    path: Path {
+                                        qualifier: missing (optional),
+                                        segment: PathSegment {
+                                            root: Name {
+                                                value_token: IDENT@533..534 "x" [] [],
+                                            },
+                                            type_args: missing (optional),
+                                        },
+                                    },
+                                },
+                                type_annotation: TypeAnnotation {
+                                    colon_token: COLON@534..536 ":" [] [Whitespace(" ")],
+                                    ty: PathType {
+                                        path: Path {
+                                            qualifier: missing (optional),
+                                            segment: PathSegment {
+                                                root: Name {
+                                                    value_token: IDENT@536..537 "a" [] [],
+                                                },
+                                                type_args: missing (optional),
+                                            },
+                                        },
+                                    },
+                                },
+                            },
+                            COMMA@537..539 "," [] [Whitespace(" ")],
+                            Parameter {
+                                pat: PathPat {
+                                    path: Path {
+                                        qualifier: missing (optional),
+                                        segment: PathSegment {
+                                            root: Name {
+                                                value_token: IDENT@539..540 "y" [] [],
+                                            },
+                                            type_args: missing (optional),
+                                        },
+                                    },
+                                },
+                                type_annotation: TypeAnnotation {
+                                    colon_token: COLON@540..542 ":" [] [Whitespace(" ")],
+                                    ty: PathType {
+                                        path: Path {
+                                            qualifier: missing (optional),
+                                            segment: PathSegment {
+                                                root: Name {
+                                                    value_token: IDENT@542..543 "a" [] [],
+                                                },
+                                                type_args: missing (optional),
+                                            },
+                                        },
+                                    },
+                                },
+                            },
+                        ],
+                        r_paren_token: R_PAREN@543..544 ")" [] [],
+                    },
+                    return_type_annotation: FunReturnTypeAnnotation {
+                        colon_token: COLON@544..546 ":" [] [Whitespace(" ")],
+                        return_type: PathType {
+                            path: Path {
+                                qualifier: missing (optional),
+                                segment: PathSegment {
+                                    root: Name {
+                                        value_token: IDENT@546..551 "Bool" [] [Whitespace(" ")],
+                                    },
+                                    type_args: missing (optional),
+                                },
+                            },
+                        },
+                    },
+                    body: FunBody {
+                        eq_token: EQ@551..553 "=" [] [Whitespace(" ")],
+                        expr: CallExpr {
+                            function: PathExpr {
+                                path: Path {
+                                    qualifier: missing (optional),
+                                    segment: PathSegment {
+                                        root: Name {
+                                            value_token: IDENT@553..556 "not" [] [],
+                                        },
+                                        type_args: missing (optional),
+                                    },
+                                },
+                            },
+                            dictionaries: missing (optional),
+                            l_paren_token: L_PAREN@556..557 "(" [] [],
+                            arguments: ArgumentList [
+                                CallExpr {
+                                    function: PathExpr {
+                                        path: Path {
+                                            qualifier: missing (optional),
+                                            segment: PathSegment {
+                                                root: Name {
+                                                    value_token: IDENT@557..559 "eq" [] [],
+                                                },
+                                                type_args: missing (optional),
+                                            },
+                                        },
+                                    },
+                                    dictionaries: missing (optional),
+                                    l_paren_token: L_PAREN@559..560 "(" [] [],
+                                    arguments: ArgumentList [
+                                        PathExpr {
+                                            path: Path {
+                                                qualifier: missing (optional),
+                                                segment: PathSegment {
+                                                    root: Name {
+                                                        value_token: IDENT@560..561 "x" [] [],
+                                                    },
+                                                    type_args: missing (optional),
+                                                },
+                                            },
+                                        },
+                                        COMMA@561..563 "," [] [Whitespace(" ")],
+                                        PathExpr {
+                                            path: Path {
+                                                qualifier: missing (optional),
+                                                segment: PathSegment {
+                                                    root: Name {
+                                                        value_token: IDENT@563..564 "y" [] [],
+                                                    },
+                                                    type_args: missing (optional),
+                                                },
+                                            },
+                                        },
+                                    ],
+                                    r_paren_token: R_PAREN@564..565 ")" [] [],
+                                },
+                            ],
+                            r_paren_token: R_PAREN@565..566 ")" [] [],
+                        },
+                    },
+                },
+            ],
+            end_token: END_KW@566..570 "end" [Newline("\n")] [],
+        },
+        ClassDecl {
+            attributes: AttributeList [],
+            visibility_token: PUB_KW@570..576 "pub" [Newline("\n"), Newline("\n")] [Whitespace(" ")],
+            class_token: CLASS_KW@576..582 "class" [] [Whitespace(" ")],
+            name: Name {
+                value_token: IDENT@582..585 "Ord" [] [],
+            },
+            parameters: TypeParameters {
+                l_brack_token: L_BRACK@585..586 "[" [] [],
+                parameters: TypeParameterList [
+                    TypeParameter {
+                        name: Name {
+                            value_token: IDENT@586..587 "a" [] [],
+                        },
+                        kind: missing (optional),
+                    },
+                ],
+                r_brack_token: R_BRACK@587..589 "]" [] [Whitespace(" ")],
+            },
+            superclasses: SuperclassList {
+                colon_token: COLON@589..591 ":" [] [Whitespace(" ")],
+                types: TypeList [
+                    PathType {
+                        path: Path {
+                            qualifier: missing (optional),
+                            segment: PathSegment {
+                                root: Name {
+                                    value_token: IDENT@591..593 "Eq" [] [],
+                                },
+                                type_args: TypeArgs {
+                                    l_brack_token: L_BRACK@593..594 "[" [] [],
+                                    type_arg_list: TypeArgList [
+                                        PathType {
+                                            path: Path {
+                                                qualifier: missing (optional),
+                                                segment: PathSegment {
+                                                    root: Name {
+                                                        value_token: IDENT@594..595 "a" [] [],
+                                                    },
+                                                    type_args: missing (optional),
+                                                },
+                                            },
+                                        },
+                                    ],
+                                    r_brack_token: R_BRACK@595..597 "]" [] [Whitespace(" ")],
+                                },
+                            },
+                        },
+                    },
+                ],
+            },
+            eq_token: EQ@597..598 "=" [] [],
+            members: ClassMemberList [
+                FunDecl {
+                    attributes: AttributeList [],
+                    visibility_token: missing (optional),
+                    fun_token: FUN_KW@598..607 "fun" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")],
+                    name: Name {
+                        value_token: IDENT@607..614 "compare" [] [],
+                    },
+                    type_parameters: missing (optional),
+                    constraints: missing (optional),
+                    parameters: Parameters {
+                        l_paren_token: L_PAREN@614..615 "(" [] [],
+                        items: ParameterList [
+                            Parameter {
+                                pat: PathPat {
+                                    path: Path {
+                                        qualifier: missing (optional),
+                                        segment: PathSegment {
+                                            root: Name {
+                                                value_token: IDENT@615..616 "x" [] [],
+                                            },
+                                            type_args: missing (optional),
+                                        },
+                                    },
+                                },
+                                type_annotation: TypeAnnotation {
+                                    colon_token: COLON@616..618 ":" [] [Whitespace(" ")],
+                                    ty: PathType {
+                                        path: Path {
+                                            qualifier: missing (optional),
+                                            segment: PathSegment {
+                                                root: Name {
+                                                    value_token: IDENT@618..619 "a" [] [],
+                                                },
+                                                type_args: missing (optional),
+                                            },
+                                        },
+                                    },
+                                },
+                            },
+                            COMMA@619..621 "," [] [Whitespace(" ")],
+                            Parameter {
+                                pat: PathPat {
+                                    path: Path {
+                                        qualifier: missing (optional),
+                                        segment: PathSegment {
+                                            root: Name {
+                                                value_token: IDENT@621..622 "y" [] [],
+                                            },
+                                            type_args: missing (optional),
+                                        },
+                                    },
+                                },
+                                type_annotation: TypeAnnotation {
+                                    colon_token: COLON@622..624 ":" [] [Whitespace(" ")],
+                                    ty: PathType {
+                                        path: Path {
+                                            qualifier: missing (optional),
+                                            segment: PathSegment {
+                                                root: Name {
+                                                    value_token: IDENT@624..625 "a" [] [],
+                                                },
+                                                type_args: missing (optional),
+                                            },
+                                        },
+                                    },
+                                },
+                            },
+                        ],
+                        r_paren_token: R_PAREN@625..626 ")" [] [],
+                    },
+                    return_type_annotation: FunReturnTypeAnnotation {
+                        colon_token: COLON@626..628 ":" [] [Whitespace(" ")],
+                        return_type: PathType {
+                            path: Path {
+                                qualifier: missing (optional),
+                                segment: PathSegment {
+                                    root: Name {
+                                        value_token: IDENT@628..636 "Ordering" [] [],
+                                    },
+                                    type_args: missing (optional),
+                                },
+                            },
+                        },
+                    },
+                    body: missing (optional),
+                },
+            ],
+            end_token: END_KW@636..640 "end" [Newline("\n")] [],
+        },
+        ClassDecl {
+            attributes: AttributeList [],
+            visibility_token: PUB_KW@640..646 "pub" [Newline("\n"), Newline("\n")] [Whitespace(" ")],
+            class_token: CLASS_KW@646..652 "class" [] [Whitespace(" ")],
+            name: Name {
+                value_token: IDENT@652..657 "Index" [] [],
+            },
+            parameters: TypeParameters {
+                l_brack_token: L_BRACK@657..658 "[" [] [],
+                parameters: TypeParameterList [
+                    TypeParameter {
+                        name: Name {
+                            value_token: IDENT@658..668 "Collection" [] [],
+                        },
+                        kind: missing (optional),
+                    },
+                    COMMA@668..670 "," [] [Whitespace(" ")],
+                    TypeParameter {
+                        name: Name {
+                            value_token: IDENT@670..673 "Key" [] [],
+                        },
+                        kind: missing (optional),
+                    },
+                ],
+                r_brack_token: R_BRACK@673..675 "]" [] [Whitespace(" ")],
+            },
+            superclasses: missing (optional),
+            eq_token: EQ@675..676 "=" [] [],
+            members: ClassMemberList [
+                AssocTypeDecl {
+                    type_token: TYPE_KW@676..686 "type" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")],
+                    name: Name {
+                        value_token: IDENT@686..692 "Output" [] [],
+                    },
+                    parameters: missing (optional),
+                    equation: missing (optional),
+                },
+                FunDecl {
+                    attributes: AttributeList [],
+                    visibility_token: missing (optional),
+                    fun_token: FUN_KW@692..701 "fun" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")],
+                    name: Name {
+                        value_token: IDENT@701..704 "get" [] [],
+                    },
+                    type_parameters: missing (optional),
+                    constraints: missing (optional),
+                    parameters: Parameters {
+                        l_paren_token: L_PAREN@704..705 "(" [] [],
+                        items: ParameterList [
+                            Parameter {
+                                pat: PathPat {
+                                    path: Path {
+                                        qualifier: missing (optional),
+                                        segment: PathSegment {
+                                            root: Name {
+                                                value_token: IDENT@705..715 "collection" [] [],
+                                            },
+                                            type_args: missing (optional),
+                                        },
+                                    },
+                                },
+                                type_annotation: TypeAnnotation {
+                                    colon_token: COLON@715..717 ":" [] [Whitespace(" ")],
+                                    ty: PathType {
+                                        path: Path {
+                                            qualifier: missing (optional),
+                                            segment: PathSegment {
+                                                root: Name {
+                                                    value_token: IDENT@717..727 "Collection" [] [],
+                                                },
+                                                type_args: missing (optional),
+                                            },
+                                        },
+                                    },
+                                },
+                            },
+                            COMMA@727..729 "," [] [Whitespace(" ")],
+                            Parameter {
+                                pat: PathPat {
+                                    path: Path {
+                                        qualifier: missing (optional),
+                                        segment: PathSegment {
+                                            root: Name {
+                                                value_token: IDENT@729..732 "key" [] [],
+                                            },
+                                            type_args: missing (optional),
+                                        },
+                                    },
+                                },
+                                type_annotation: TypeAnnotation {
+                                    colon_token: COLON@732..734 ":" [] [Whitespace(" ")],
+                                    ty: PathType {
+                                        path: Path {
+                                            qualifier: missing (optional),
+                                            segment: PathSegment {
+                                                root: Name {
+                                                    value_token: IDENT@734..737 "Key" [] [],
+                                                },
+                                                type_args: missing (optional),
+                                            },
+                                        },
+                                    },
+                                },
+                            },
+                        ],
+                        r_paren_token: R_PAREN@737..738 ")" [] [],
+                    },
+                    return_type_annotation: FunReturnTypeAnnotation {
+                        colon_token: COLON@738..740 ":" [] [Whitespace(" ")],
+                        return_type: PathType {
+                            path: Path {
+                                qualifier: missing (optional),
+                                segment: PathSegment {
+                                    root: Name {
+                                        value_token: IDENT@740..746 "Output" [] [],
+                                    },
+                                    type_args: missing (optional),
+                                },
+                            },
+                        },
+                    },
+                    body: missing (optional),
+                },
+            ],
+            end_token: END_KW@746..750 "end" [Newline("\n")] [],
+        },
+        AdtDecl {
+            attributes: AttributeList [],
+            visibility_token: PUB_KW@750..756 "pub" [Newline("\n"), Newline("\n")] [Whitespace(" ")],
+            data_token: DATA_KW@756..761 "data" [] [Whitespace(" ")],
+            name: Name {
+                value_token: IDENT@761..767 "Color" [] [Whitespace(" ")],
+            },
+            parameters: missing (optional),
+            fields: missing (optional),
+            constructors: AdtConstructors {
+                eq_token: EQ@767..769 "=" [] [Whitespace(" ")],
+                bitwise_or_token: missing (optional),
+                constructors: ConstructorList [
+                    Constructor {
+                        visibility_token: missing (optional),
+                        name: Name {
+                            value_token: IDENT@769..773 "Red" [] [Whitespace(" ")],
+                        },
+                        fields: missing (optional),
+                    },
+                    PIPE_BAR@773..775 "|" [] [Whitespace(" ")],
+                    Constructor {
+                        visibility_token: missing (optional),
+                        name: Name {
+                            value_token: IDENT@775..781 "Green" [] [Whitespace(" ")],
+                        },
+                        fields: missing (optional),
+                    },
+                    PIPE_BAR@781..783 "|" [] [Whitespace(" ")],
+                    Constructor {
+                        visibility_token: missing (optional),
+                        name: Name {
+                            value_token: IDENT@783..787 "Blue" [] [],
+                        },
+                        fields: missing (optional),
+                    },
+                ],
+            },
+            deriving: DerivingClause {
+                keyword: Name {
+                    value_token: IDENT@787..801 "deriving" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")],
+                },
+                entries: DerivingList [
+                    DeriveEntry {
+                        visibility_token: missing (optional),
+                        name: Name {
+                            value_token: IDENT@801..810 "color-eq" [] [Whitespace(" ")],
+                        },
+                        colon_token: COLON@810..812 ":" [] [Whitespace(" ")],
+                        class: PathType {
+                            path: Path {
+                                qualifier: missing (optional),
+                                segment: PathSegment {
+                                    root: Name {
+                                        value_token: IDENT@812..814 "Eq" [] [],
+                                    },
+                                    type_args: missing (optional),
+                                },
+                            },
+                        },
+                        constraints: missing (optional),
+                    },
+                    COMMA@814..815 "," [] [],
+                    DeriveEntry {
+                        visibility_token: missing (optional),
+                        name: Name {
+                            value_token: IDENT@815..839 "color-ord" [Newline("\n"), Whitespace("             ")] [Whitespace(" ")],
+                        },
+                        colon_token: COLON@839..841 ":" [] [Whitespace(" ")],
+                        class: PathType {
+                            path: Path {
+                                qualifier: missing (optional),
+                                segment: PathSegment {
+                                    root: Name {
+                                        value_token: IDENT@841..844 "Ord" [] [],
+                                    },
+                                    type_args: missing (optional),
+                                },
+                            },
+                        },
+                        constraints: missing (optional),
+                    },
+                ],
+            },
+        },
+        ImplDecl {
+            attributes: AttributeList [],
+            visibility_token: PUB_KW@844..850 "pub" [Newline("\n"), Newline("\n")] [Whitespace(" ")],
+            explicit_token: missing (optional),
+            impl_token: IMPL_KW@850..855 "impl" [] [Whitespace(" ")],
+            name: Name {
+                value_token: IDENT@855..864 "eq-color" [] [Whitespace(" ")],
+            },
+            parameters: missing (optional),
+            constraints: missing (optional),
+            colon_token: COLON@864..866 ":" [] [Whitespace(" ")],
+            head: PathType {
+                path: Path {
+                    qualifier: missing (optional),
+                    segment: PathSegment {
+                        root: Name {
+                            value_token: IDENT@866..868 "Eq" [] [],
+                        },
+                        type_args: TypeArgs {
+                            l_brack_token: L_BRACK@868..869 "[" [] [],
+                            type_arg_list: TypeArgList [
+                                PathType {
+                                    path: Path {
+                                        qualifier: missing (optional),
+                                        segment: PathSegment {
+                                            root: Name {
+                                                value_token: IDENT@869..874 "Color" [] [],
+                                            },
+                                            type_args: missing (optional),
+                                        },
+                                    },
+                                },
+                            ],
+                            r_brack_token: R_BRACK@874..876 "]" [] [Whitespace(" ")],
+                        },
+                    },
+                },
+            },
+            eq_token: EQ@876..877 "=" [] [],
+            body: ImplMembers {
+                members: ImplMemberList [
+                    FunDecl {
+                        attributes: AttributeList [],
+                        visibility_token: missing (optional),
+                        fun_token: FUN_KW@877..886 "fun" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")],
+                        name: Name {
+                            value_token: IDENT@886..888 "eq" [] [],
+                        },
+                        type_parameters: missing (optional),
+                        constraints: missing (optional),
+                        parameters: Parameters {
+                            l_paren_token: L_PAREN@888..889 "(" [] [],
+                            items: ParameterList [
+                                Parameter {
+                                    pat: PathPat {
+                                        path: Path {
+                                            qualifier: missing (optional),
+                                            segment: PathSegment {
+                                                root: Name {
+                                                    value_token: IDENT@889..890 "x" [] [],
+                                                },
+                                                type_args: missing (optional),
+                                            },
+                                        },
+                                    },
+                                    type_annotation: TypeAnnotation {
+                                        colon_token: COLON@890..892 ":" [] [Whitespace(" ")],
+                                        ty: PathType {
+                                            path: Path {
+                                                qualifier: missing (optional),
+                                                segment: PathSegment {
+                                                    root: Name {
+                                                        value_token: IDENT@892..897 "Color" [] [],
+                                                    },
+                                                    type_args: missing (optional),
+                                                },
+                                            },
+                                        },
+                                    },
+                                },
+                                COMMA@897..899 "," [] [Whitespace(" ")],
+                                Parameter {
+                                    pat: PathPat {
+                                        path: Path {
+                                            qualifier: missing (optional),
+                                            segment: PathSegment {
+                                                root: Name {
+                                                    value_token: IDENT@899..900 "y" [] [],
+                                                },
+                                                type_args: missing (optional),
+                                            },
+                                        },
+                                    },
+                                    type_annotation: TypeAnnotation {
+                                        colon_token: COLON@900..902 ":" [] [Whitespace(" ")],
+                                        ty: PathType {
+                                            path: Path {
+                                                qualifier: missing (optional),
+                                                segment: PathSegment {
+                                                    root: Name {
+                                                        value_token: IDENT@902..907 "Color" [] [],
+                                                    },
+                                                    type_args: missing (optional),
+                                                },
+                                            },
+                                        },
+                                    },
+                                },
+                            ],
+                            r_paren_token: R_PAREN@907..908 ")" [] [],
+                        },
+                        return_type_annotation: FunReturnTypeAnnotation {
+                            colon_token: COLON@908..910 ":" [] [Whitespace(" ")],
+                            return_type: PathType {
+                                path: Path {
+                                    qualifier: missing (optional),
+                                    segment: PathSegment {
+                                        root: Name {
+                                            value_token: IDENT@910..915 "Bool" [] [Whitespace(" ")],
+                                        },
+                                        type_args: missing (optional),
+                                    },
+                                },
+                            },
+                        },
+                        body: FunBody {
+                            eq_token: EQ@915..917 "=" [] [Whitespace(" ")],
+                            expr: BoolLiteral {
+                                value: FALSE_KW@917..922 "false" [] [],
+                            },
+                        },
+                    },
+                ],
+                end_token: END_KW@922..926 "end" [Newline("\n")] [],
+            },
+        },
+        ImplDecl {
+            attributes: AttributeList [],
+            visibility_token: PUB_KW@926..932 "pub" [Newline("\n"), Newline("\n")] [Whitespace(" ")],
+            explicit_token: EXPLICIT_KW@932..941 "explicit" [] [Whitespace(" ")],
+            impl_token: IMPL_KW@941..946 "impl" [] [Whitespace(" ")],
+            name: Name {
+                value_token: IDENT@946..954 "show-all" [] [],
+            },
+            parameters: TypeParameters {
+                l_brack_token: L_BRACK@954..955 "[" [] [],
+                parameters: TypeParameterList [
+                    TypeParameter {
+                        name: Name {
+                            value_token: IDENT@955..956 "a" [] [],
+                        },
+                        kind: missing (optional),
+                    },
+                ],
+                r_brack_token: R_BRACK@956..957 "]" [] [],
+            },
+            constraints: ConstraintList {
+                l_curly_token: L_CURLY@957..958 "{" [] [],
+                constraints: ConstraintListInner [
+                    ConstraintBinder {
+                        name: Name {
+                            value_token: IDENT@958..965 "show-a" [] [Whitespace(" ")],
+                        },
+                        colon_token: COLON@965..967 ":" [] [Whitespace(" ")],
+                        ty: PathType {
+                            path: Path {
+                                qualifier: missing (optional),
+                                segment: PathSegment {
+                                    root: Name {
+                                        value_token: IDENT@967..971 "Show" [] [],
+                                    },
+                                    type_args: TypeArgs {
+                                        l_brack_token: L_BRACK@971..972 "[" [] [],
+                                        type_arg_list: TypeArgList [
+                                            PathType {
+                                                path: Path {
+                                                    qualifier: missing (optional),
+                                                    segment: PathSegment {
+                                                        root: Name {
+                                                            value_token: IDENT@972..973 "a" [] [],
+                                                        },
+                                                        type_args: missing (optional),
+                                                    },
+                                                },
+                                            },
+                                        ],
+                                        r_brack_token: R_BRACK@973..974 "]" [] [],
+                                    },
+                                },
+                            },
+                        },
+                    },
+                ],
+                r_curly_token: R_CURLY@974..976 "}" [] [Whitespace(" ")],
+            },
+            colon_token: COLON@976..978 ":" [] [Whitespace(" ")],
+            head: PathType {
+                path: Path {
+                    qualifier: missing (optional),
+                    segment: PathSegment {
+                        root: Name {
+                            value_token: IDENT@978..982 "Show" [] [],
+                        },
+                        type_args: TypeArgs {
+                            l_brack_token: L_BRACK@982..983 "[" [] [],
+                            type_arg_list: TypeArgList [
+                                PathType {
+                                    path: Path {
+                                        qualifier: missing (optional),
+                                        segment: PathSegment {
+                                            root: Name {
+                                                value_token: IDENT@983..984 "a" [] [],
+                                            },
+                                            type_args: missing (optional),
+                                        },
+                                    },
+                                },
+                            ],
+                            r_brack_token: R_BRACK@984..986 "]" [] [Whitespace(" ")],
+                        },
+                    },
+                },
+            },
+            eq_token: EQ@986..987 "=" [] [],
+            body: ImplMembers {
+                members: ImplMemberList [
+                    FunDecl {
+                        attributes: AttributeList [],
+                        visibility_token: missing (optional),
+                        fun_token: FUN_KW@987..996 "fun" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")],
+                        name: Name {
+                            value_token: IDENT@996..1000 "show" [] [],
+                        },
+                        type_parameters: missing (optional),
+                        constraints: missing (optional),
+                        parameters: Parameters {
+                            l_paren_token: L_PAREN@1000..1001 "(" [] [],
+                            items: ParameterList [
+                                Parameter {
+                                    pat: PathPat {
+                                        path: Path {
+                                            qualifier: missing (optional),
+                                            segment: PathSegment {
+                                                root: Name {
+                                                    value_token: IDENT@1001..1002 "x" [] [],
+                                                },
+                                                type_args: missing (optional),
+                                            },
+                                        },
+                                    },
+                                    type_annotation: TypeAnnotation {
+                                        colon_token: COLON@1002..1004 ":" [] [Whitespace(" ")],
+                                        ty: PathType {
+                                            path: Path {
+                                                qualifier: missing (optional),
+                                                segment: PathSegment {
+                                                    root: Name {
+                                                        value_token: IDENT@1004..1005 "a" [] [],
+                                                    },
+                                                    type_args: missing (optional),
+                                                },
+                                            },
+                                        },
+                                    },
+                                },
+                            ],
+                            r_paren_token: R_PAREN@1005..1006 ")" [] [],
+                        },
+                        return_type_annotation: FunReturnTypeAnnotation {
+                            colon_token: COLON@1006..1008 ":" [] [Whitespace(" ")],
+                            return_type: PathType {
+                                path: Path {
+                                    qualifier: missing (optional),
+                                    segment: PathSegment {
+                                        root: Name {
+                                            value_token: IDENT@1008..1015 "String" [] [Whitespace(" ")],
+                                        },
+                                        type_args: missing (optional),
+                                    },
+                                },
+                            },
+                        },
+                        body: FunBody {
+                            eq_token: EQ@1015..1017 "=" [] [Whitespace(" ")],
+                            expr: CallExpr {
+                                function: PathExpr {
+                                    path: Path {
+                                        qualifier: missing (optional),
+                                        segment: PathSegment {
+                                            root: Name {
+                                                value_token: IDENT@1017..1021 "show" [] [],
+                                            },
+                                            type_args: missing (optional),
+                                        },
+                                    },
+                                },
+                                dictionaries: DictionaryList {
+                                    l_curly_token: L_CURLY@1021..1022 "{" [] [],
+                                    entries: DictionaryEntryList [
+                                        Entry {
+                                            name: Name {
+                                                value_token: IDENT@1022..1028 "show-a" [] [],
+                                            },
+                                            type_args: missing (optional),
+                                            dictionaries: missing (optional),
+                                        },
+                                    ],
+                                    r_curly_token: R_CURLY@1028..1029 "}" [] [],
+                                },
+                                l_paren_token: L_PAREN@1029..1030 "(" [] [],
+                                arguments: ArgumentList [
+                                    PathExpr {
+                                        path: Path {
+                                            qualifier: missing (optional),
+                                            segment: PathSegment {
+                                                root: Name {
+                                                    value_token: IDENT@1030..1031 "x" [] [],
+                                                },
+                                                type_args: missing (optional),
+                                            },
+                                        },
+                                    },
+                                ],
+                                r_paren_token: R_PAREN@1031..1032 ")" [] [],
+                            },
+                        },
+                    },
+                ],
+                end_token: END_KW@1032..1036 "end" [Newline("\n")] [],
+            },
+        },
+        ImplDecl {
+            attributes: AttributeList [],
+            visibility_token: missing (optional),
+            explicit_token: missing (optional),
+            impl_token: IMPL_KW@1036..1043 "impl" [Newline("\n"), Newline("\n")] [Whitespace(" ")],
+            name: Name {
+                value_token: IDENT@1043..1054 "show-color" [] [Whitespace(" ")],
+            },
+            parameters: missing (optional),
+            constraints: missing (optional),
+            colon_token: COLON@1054..1056 ":" [] [Whitespace(" ")],
+            head: PathType {
+                path: Path {
+                    qualifier: missing (optional),
+                    segment: PathSegment {
+                        root: Name {
+                            value_token: IDENT@1056..1060 "Show" [] [],
+                        },
+                        type_args: TypeArgs {
+                            l_brack_token: L_BRACK@1060..1061 "[" [] [],
+                            type_arg_list: TypeArgList [
+                                PathType {
+                                    path: Path {
+                                        qualifier: missing (optional),
+                                        segment: PathSegment {
+                                            root: Name {
+                                                value_token: IDENT@1061..1066 "Color" [] [],
+                                            },
+                                            type_args: missing (optional),
+                                        },
+                                    },
+                                },
+                            ],
+                            r_brack_token: R_BRACK@1066..1068 "]" [] [Whitespace(" ")],
+                        },
+                    },
+                },
+            },
+            eq_token: EQ@1068..1070 "=" [] [Whitespace(" ")],
+            body: ImplEntry {
+                name: Name {
+                    value_token: IDENT@1070..1078 "show-all" [] [],
+                },
+                type_args: TypeArgs {
+                    l_brack_token: L_BRACK@1078..1079 "[" [] [],
+                    type_arg_list: TypeArgList [
+                        PathType {
+                            path: Path {
+                                qualifier: missing (optional),
+                                segment: PathSegment {
+                                    root: Name {
+                                        value_token: IDENT@1079..1084 "Color" [] [],
+                                    },
+                                    type_args: missing (optional),
+                                },
+                            },
+                        },
+                    ],
+                    r_brack_token: R_BRACK@1084..1085 "]" [] [],
+                },
+                dictionaries: DictionaryList {
+                    l_curly_token: L_CURLY@1085..1086 "{" [] [],
+                    entries: DictionaryEntryList [
+                        Entry {
+                            name: Name {
+                                value_token: IDENT@1086..1096 "show-color" [] [],
+                            },
+                            type_args: missing (optional),
+                            dictionaries: missing (optional),
+                        },
+                    ],
+                    r_curly_token: R_CURLY@1096..1097 "}" [] [],
+                },
+            },
+        },
+        FunDecl {
+            attributes: AttributeList [],
+            visibility_token: missing (optional),
+            fun_token: FUN_KW@1097..1103 "fun" [Newline("\n"), Newline("\n")] [Whitespace(" ")],
+            name: Name {
+                value_token: IDENT@1103..1107 "sort" [] [],
+            },
+            type_parameters: TypeParameters {
+                l_brack_token: L_BRACK@1107..1108 "[" [] [],
+                parameters: TypeParameterList [
+                    TypeParameter {
+                        name: Name {
+                            value_token: IDENT@1108..1109 "a" [] [],
+                        },
+                        kind: missing (optional),
+                    },
+                ],
+                r_brack_token: R_BRACK@1109..1110 "]" [] [],
+            },
+            constraints: ConstraintList {
+                l_curly_token: L_CURLY@1110..1111 "{" [] [],
+                constraints: ConstraintListInner [
+                    ConstraintBinder {
+                        name: Name {
+                            value_token: IDENT@1111..1117 "ord-a" [] [Whitespace(" ")],
+                        },
+                        colon_token: COLON@1117..1119 ":" [] [Whitespace(" ")],
+                        ty: PathType {
+                            path: Path {
+                                qualifier: missing (optional),
+                                segment: PathSegment {
+                                    root: Name {
+                                        value_token: IDENT@1119..1122 "Ord" [] [],
+                                    },
+                                    type_args: TypeArgs {
+                                        l_brack_token: L_BRACK@1122..1123 "[" [] [],
+                                        type_arg_list: TypeArgList [
+                                            PathType {
+                                                path: Path {
+                                                    qualifier: missing (optional),
+                                                    segment: PathSegment {
+                                                        root: Name {
+                                                            value_token: IDENT@1123..1124 "a" [] [],
+                                                        },
+                                                        type_args: missing (optional),
+                                                    },
+                                                },
+                                            },
+                                        ],
+                                        r_brack_token: R_BRACK@1124..1125 "]" [] [],
+                                    },
+                                },
+                            },
+                        },
+                    },
+                ],
+                r_curly_token: R_CURLY@1125..1126 "}" [] [],
+            },
+            parameters: Parameters {
+                l_paren_token: L_PAREN@1126..1127 "(" [] [],
+                items: ParameterList [
+                    Parameter {
+                        pat: PathPat {
+                            path: Path {
+                                qualifier: missing (optional),
+                                segment: PathSegment {
+                                    root: Name {
+                                        value_token: IDENT@1127..1130 "xs" [] [Whitespace(" ")],
+                                    },
+                                    type_args: missing (optional),
+                                },
+                            },
+                        },
+                        type_annotation: TypeAnnotation {
+                            colon_token: COLON@1130..1132 ":" [] [Whitespace(" ")],
+                            ty: PathType {
+                                path: Path {
+                                    qualifier: missing (optional),
+                                    segment: PathSegment {
+                                        root: Name {
+                                            value_token: IDENT@1132..1133 "a" [] [],
+                                        },
+                                        type_args: missing (optional),
+                                    },
+                                },
+                            },
+                        },
+                    },
+                ],
+                r_paren_token: R_PAREN@1133..1135 ")" [] [Whitespace(" ")],
+            },
+            return_type_annotation: FunReturnTypeAnnotation {
+                colon_token: COLON@1135..1137 ":" [] [Whitespace(" ")],
+                return_type: PathType {
+                    path: Path {
+                        qualifier: missing (optional),
+                        segment: PathSegment {
+                            root: Name {
+                                value_token: IDENT@1137..1139 "a" [] [Whitespace(" ")],
+                            },
+                            type_args: missing (optional),
+                        },
+                    },
+                },
+            },
+            body: FunBody {
+                eq_token: EQ@1139..1140 "=" [] [],
+                expr: PathExpr {
+                    path: Path {
+                        qualifier: missing (optional),
+                        segment: PathSegment {
+                            root: Name {
+                                value_token: IDENT@1140..1147 "xs" [Newline("\n"), Whitespace("    ")] [],
+                            },
+                            type_args: missing (optional),
+                        },
+                    },
+                },
+            },
+        },
+        FunDecl {
+            attributes: AttributeList [],
+            visibility_token: missing (optional),
+            fun_token: FUN_KW@1147..1153 "fun" [Newline("\n"), Newline("\n")] [Whitespace(" ")],
+            name: Name {
+                value_token: IDENT@1153..1162 "described" [] [],
+            },
+            type_parameters: missing (optional),
+            constraints: missing (optional),
+            parameters: Parameters {
+                l_paren_token: L_PAREN@1162..1163 "(" [] [],
+                items: ParameterList [
+                    Parameter {
+                        pat: PathPat {
+                            path: Path {
+                                qualifier: missing (optional),
+                                segment: PathSegment {
+                                    root: Name {
+                                        value_token: IDENT@1163..1168 "value" [] [],
+                                    },
+                                    type_args: missing (optional),
+                                },
+                            },
+                        },
+                        type_annotation: TypeAnnotation {
+                            colon_token: COLON@1168..1170 ":" [] [Whitespace(" ")],
+                            ty: PathType {
+                                path: Path {
+                                    qualifier: missing (optional),
+                                    segment: PathSegment {
+                                        root: Name {
+                                            value_token: IDENT@1170..1175 "Color" [] [],
+                                        },
+                                        type_args: missing (optional),
+                                    },
+                                },
+                            },
+                        },
+                    },
+                ],
+                r_paren_token: R_PAREN@1175..1176 ")" [] [],
+            },
+            return_type_annotation: FunReturnTypeAnnotation {
+                colon_token: COLON@1176..1178 ":" [] [Whitespace(" ")],
+                return_type: PathType {
+                    path: Path {
+                        qualifier: missing (optional),
+                        segment: PathSegment {
+                            root: Name {
+                                value_token: IDENT@1178..1185 "String" [] [Whitespace(" ")],
+                            },
+                            type_args: missing (optional),
+                        },
+                    },
+                },
+            },
+            body: FunBody {
+                eq_token: EQ@1185..1186 "=" [] [],
+                expr: CallExpr {
+                    function: PathExpr {
+                        path: Path {
+                            qualifier: missing (optional),
+                            segment: PathSegment {
+                                root: Name {
+                                    value_token: IDENT@1186..1195 "show" [Newline("\n"), Whitespace("    ")] [],
+                                },
+                                type_args: missing (optional),
+                            },
+                        },
+                    },
+                    dictionaries: DictionaryList {
+                        l_curly_token: L_CURLY@1195..1196 "{" [] [],
+                        entries: DictionaryEntryList [
+                            Entry {
+                                name: Name {
+                                    value_token: IDENT@1196..1206 "show-color" [] [],
+                                },
+                                type_args: missing (optional),
+                                dictionaries: missing (optional),
+                            },
+                        ],
+                        r_curly_token: R_CURLY@1206..1207 "}" [] [],
+                    },
+                    l_paren_token: L_PAREN@1207..1208 "(" [] [],
+                    arguments: ArgumentList [
+                        PathExpr {
+                            path: Path {
+                                qualifier: missing (optional),
+                                segment: PathSegment {
+                                    root: Name {
+                                        value_token: IDENT@1208..1213 "value" [] [],
+                                    },
+                                    type_args: missing (optional),
+                                },
+                            },
+                        },
+                    ],
+                    r_paren_token: R_PAREN@1213..1214 ")" [] [],
+                },
+            },
+        },
+    ],
+    eof_token: EOF@1214..1215 "" [Newline("\n")] [],
+}
+```
+
+## CST
+
+```
+0: MODULE_ROOT@0..1215
+  0: (empty)
+  1: MODULE_PREAMBLE@0..431
+    0: ATTRIBUTE_LIST@0..0
+    1: MODULE_KW@0..415 "module" [Comments("// Classes, impls, th ..."), Newline("\n"), Comments("// ([ADR-0036], [ADR- ..."), Newline("\n"), Comments("//"), Newline("\n"), Comments("// [adr-0036]: ../../ ..."), Newline("\n"), Comments("// [adr-0037]: ../../ ..."), Newline("\n"), Comments("// [adr-0039]: ../../ ..."), Newline("\n"), Newline("\n")] [Whitespace(" ")]
+    2: PATH@415..431
+      0: PATH_QUALIFIER@415..424
+        0: PATH@415..422
+          0: (empty)
+          1: PATH_SEGMENT@415..422
+            0: PROJECT@415..422
+              0: PROJECT_KW@415..422 "project" [] []
+            1: (empty)
+        1: COLON_COLON@422..424 "::" [] []
+      1: PATH_SEGMENT@424..431
+        0: NAME@424..431
+          0: IDENT@424..431 "classes" [] []
+        1: (empty)
+  2: MODULE_ITEM_LIST@431..1214
+    0: CLASS_DECL@431..570
+      0: ATTRIBUTE_LIST@431..431
+      1: PUB_KW@431..437 "pub" [Newline("\n"), Newline("\n")] [Whitespace(" ")]
+      2: CLASS_KW@437..443 "class" [] [Whitespace(" ")]
+      3: NAME@443..445
+        0: IDENT@443..445 "Eq" [] []
+      4: TYPE_PARAMETERS@445..449
+        0: L_BRACK@445..446 "[" [] []
+        1: TYPE_PARAMETER_LIST@446..447
+          0: TYPE_PARAMETER@446..447
+            0: NAME@446..447
+              0: IDENT@446..447 "a" [] []
+            1: (empty)
+        2: R_BRACK@447..449 "]" [] [Whitespace(" ")]
+      5: (empty)
+      6: EQ@449..450 "=" [] []
+      7: CLASS_MEMBER_LIST@450..566
+        0: REQUIRED_DECL@450..474
+          0: REQUIRED_KW@450..464 "required" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")]
+          1: REQUIRED_GROUP@464..474
+            0: L_PAREN@464..465 "(" [] []
+            1: REQUIRED_DISJUNCTION@465..473
+              0: REQUIRED_NAME@465..468
+                0: NAME@465..468
+                  0: IDENT@465..468 "eq" [] [Whitespace(" ")]
+              1: PIPE_BAR@468..470 "|" [] [Whitespace(" ")]
+              2: REQUIRED_NAME@470..473
+                0: NAME@470..473
+                  0: IDENT@470..473 "neq" [] []
+            2: R_PAREN@473..474 ")" [] []
+        1: FUN_DECL@474..520
+          0: ATTRIBUTE_LIST@474..474
+          1: (empty)
+          2: FUN_KW@474..483 "fun" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")]
+          3: NAME@483..485
+            0: IDENT@483..485 "eq" [] []
+          4: (empty)
+          5: (empty)
+          6: PARAMETERS@485..497
+            0: L_PAREN@485..486 "(" [] []
+            1: PARAMETER_LIST@486..496
+              0: PARAMETER@486..490
+                0: PATH_PAT@486..487
+                  0: PATH@486..487
+                    0: (empty)
+                    1: PATH_SEGMENT@486..487
+                      0: NAME@486..487
+                        0: IDENT@486..487 "x" [] []
+                      1: (empty)
+                1: TYPE_ANNOTATION@487..490
+                  0: COLON@487..489 ":" [] [Whitespace(" ")]
+                  1: PATH_TYPE@489..490
+                    0: PATH@489..490
+                      0: (empty)
+                      1: PATH_SEGMENT@489..490
+                        0: NAME@489..490
+                          0: IDENT@489..490 "a" [] []
+                        1: (empty)
+              1: COMMA@490..492 "," [] [Whitespace(" ")]
+              2: PARAMETER@492..496
+                0: PATH_PAT@492..493
+                  0: PATH@492..493
+                    0: (empty)
+                    1: PATH_SEGMENT@492..493
+                      0: NAME@492..493
+                        0: IDENT@492..493 "y" [] []
+                      1: (empty)
+                1: TYPE_ANNOTATION@493..496
+                  0: COLON@493..495 ":" [] [Whitespace(" ")]
+                  1: PATH_TYPE@495..496
+                    0: PATH@495..496
+                      0: (empty)
+                      1: PATH_SEGMENT@495..496
+                        0: NAME@495..496
+                          0: IDENT@495..496 "a" [] []
+                        1: (empty)
+            2: R_PAREN@496..497 ")" [] []
+          7: FUN_RETURN_TYPE_ANNOTATION@497..504
+            0: COLON@497..499 ":" [] [Whitespace(" ")]
+            1: PATH_TYPE@499..504
+              0: PATH@499..504
+                0: (empty)
+                1: PATH_SEGMENT@499..504
+                  0: NAME@499..504
+                    0: IDENT@499..504 "Bool" [] [Whitespace(" ")]
+                  1: (empty)
+          8: FUN_BODY@504..520
+            0: EQ@504..506 "=" [] [Whitespace(" ")]
+            1: CALL_EXPR@506..520
+              0: PATH_EXPR@506..509
+                0: PATH@506..509
+                  0: (empty)
+                  1: PATH_SEGMENT@506..509
+                    0: NAME@506..509
+                      0: IDENT@506..509 "not" [] []
+                    1: (empty)
+              1: (empty)
+              2: L_PAREN@509..510 "(" [] []
+              3: ARGUMENT_LIST@510..519
+                0: CALL_EXPR@510..519
+                  0: PATH_EXPR@510..513
+                    0: PATH@510..513
+                      0: (empty)
+                      1: PATH_SEGMENT@510..513
+                        0: NAME@510..513
+                          0: IDENT@510..513 "neq" [] []
+                        1: (empty)
+                  1: (empty)
+                  2: L_PAREN@513..514 "(" [] []
+                  3: ARGUMENT_LIST@514..518
+                    0: PATH_EXPR@514..515
+                      0: PATH@514..515
+                        0: (empty)
+                        1: PATH_SEGMENT@514..515
+                          0: NAME@514..515
+                            0: IDENT@514..515 "x" [] []
+                          1: (empty)
+                    1: COMMA@515..517 "," [] [Whitespace(" ")]
+                    2: PATH_EXPR@517..518
+                      0: PATH@517..518
+                        0: (empty)
+                        1: PATH_SEGMENT@517..518
+                          0: NAME@517..518
+                            0: IDENT@517..518 "y" [] []
+                          1: (empty)
+                  4: R_PAREN@518..519 ")" [] []
+              4: R_PAREN@519..520 ")" [] []
+        2: FUN_DECL@520..566
+          0: ATTRIBUTE_LIST@520..520
+          1: (empty)
+          2: FUN_KW@520..529 "fun" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")]
+          3: NAME@529..532
+            0: IDENT@529..532 "neq" [] []
+          4: (empty)
+          5: (empty)
+          6: PARAMETERS@532..544
+            0: L_PAREN@532..533 "(" [] []
+            1: PARAMETER_LIST@533..543
+              0: PARAMETER@533..537
+                0: PATH_PAT@533..534
+                  0: PATH@533..534
+                    0: (empty)
+                    1: PATH_SEGMENT@533..534
+                      0: NAME@533..534
+                        0: IDENT@533..534 "x" [] []
+                      1: (empty)
+                1: TYPE_ANNOTATION@534..537
+                  0: COLON@534..536 ":" [] [Whitespace(" ")]
+                  1: PATH_TYPE@536..537
+                    0: PATH@536..537
+                      0: (empty)
+                      1: PATH_SEGMENT@536..537
+                        0: NAME@536..537
+                          0: IDENT@536..537 "a" [] []
+                        1: (empty)
+              1: COMMA@537..539 "," [] [Whitespace(" ")]
+              2: PARAMETER@539..543
+                0: PATH_PAT@539..540
+                  0: PATH@539..540
+                    0: (empty)
+                    1: PATH_SEGMENT@539..540
+                      0: NAME@539..540
+                        0: IDENT@539..540 "y" [] []
+                      1: (empty)
+                1: TYPE_ANNOTATION@540..543
+                  0: COLON@540..542 ":" [] [Whitespace(" ")]
+                  1: PATH_TYPE@542..543
+                    0: PATH@542..543
+                      0: (empty)
+                      1: PATH_SEGMENT@542..543
+                        0: NAME@542..543
+                          0: IDENT@542..543 "a" [] []
+                        1: (empty)
+            2: R_PAREN@543..544 ")" [] []
+          7: FUN_RETURN_TYPE_ANNOTATION@544..551
+            0: COLON@544..546 ":" [] [Whitespace(" ")]
+            1: PATH_TYPE@546..551
+              0: PATH@546..551
+                0: (empty)
+                1: PATH_SEGMENT@546..551
+                  0: NAME@546..551
+                    0: IDENT@546..551 "Bool" [] [Whitespace(" ")]
+                  1: (empty)
+          8: FUN_BODY@551..566
+            0: EQ@551..553 "=" [] [Whitespace(" ")]
+            1: CALL_EXPR@553..566
+              0: PATH_EXPR@553..556
+                0: PATH@553..556
+                  0: (empty)
+                  1: PATH_SEGMENT@553..556
+                    0: NAME@553..556
+                      0: IDENT@553..556 "not" [] []
+                    1: (empty)
+              1: (empty)
+              2: L_PAREN@556..557 "(" [] []
+              3: ARGUMENT_LIST@557..565
+                0: CALL_EXPR@557..565
+                  0: PATH_EXPR@557..559
+                    0: PATH@557..559
+                      0: (empty)
+                      1: PATH_SEGMENT@557..559
+                        0: NAME@557..559
+                          0: IDENT@557..559 "eq" [] []
+                        1: (empty)
+                  1: (empty)
+                  2: L_PAREN@559..560 "(" [] []
+                  3: ARGUMENT_LIST@560..564
+                    0: PATH_EXPR@560..561
+                      0: PATH@560..561
+                        0: (empty)
+                        1: PATH_SEGMENT@560..561
+                          0: NAME@560..561
+                            0: IDENT@560..561 "x" [] []
+                          1: (empty)
+                    1: COMMA@561..563 "," [] [Whitespace(" ")]
+                    2: PATH_EXPR@563..564
+                      0: PATH@563..564
+                        0: (empty)
+                        1: PATH_SEGMENT@563..564
+                          0: NAME@563..564
+                            0: IDENT@563..564 "y" [] []
+                          1: (empty)
+                  4: R_PAREN@564..565 ")" [] []
+              4: R_PAREN@565..566 ")" [] []
+      8: END_KW@566..570 "end" [Newline("\n")] []
+    1: CLASS_DECL@570..640
+      0: ATTRIBUTE_LIST@570..570
+      1: PUB_KW@570..576 "pub" [Newline("\n"), Newline("\n")] [Whitespace(" ")]
+      2: CLASS_KW@576..582 "class" [] [Whitespace(" ")]
+      3: NAME@582..585
+        0: IDENT@582..585 "Ord" [] []
+      4: TYPE_PARAMETERS@585..589
+        0: L_BRACK@585..586 "[" [] []
+        1: TYPE_PARAMETER_LIST@586..587
+          0: TYPE_PARAMETER@586..587
+            0: NAME@586..587
+              0: IDENT@586..587 "a" [] []
+            1: (empty)
+        2: R_BRACK@587..589 "]" [] [Whitespace(" ")]
+      5: SUPERCLASS_LIST@589..597
+        0: COLON@589..591 ":" [] [Whitespace(" ")]
+        1: TYPE_LIST@591..597
+          0: PATH_TYPE@591..597
+            0: PATH@591..597
+              0: (empty)
+              1: PATH_SEGMENT@591..597
+                0: NAME@591..593
+                  0: IDENT@591..593 "Eq" [] []
+                1: TYPE_ARGS@593..597
+                  0: L_BRACK@593..594 "[" [] []
+                  1: TYPE_ARG_LIST@594..595
+                    0: PATH_TYPE@594..595
+                      0: PATH@594..595
+                        0: (empty)
+                        1: PATH_SEGMENT@594..595
+                          0: NAME@594..595
+                            0: IDENT@594..595 "a" [] []
+                          1: (empty)
+                  2: R_BRACK@595..597 "]" [] [Whitespace(" ")]
+      6: EQ@597..598 "=" [] []
+      7: CLASS_MEMBER_LIST@598..636
+        0: FUN_DECL@598..636
+          0: ATTRIBUTE_LIST@598..598
+          1: (empty)
+          2: FUN_KW@598..607 "fun" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")]
+          3: NAME@607..614
+            0: IDENT@607..614 "compare" [] []
+          4: (empty)
+          5: (empty)
+          6: PARAMETERS@614..626
+            0: L_PAREN@614..615 "(" [] []
+            1: PARAMETER_LIST@615..625
+              0: PARAMETER@615..619
+                0: PATH_PAT@615..616
+                  0: PATH@615..616
+                    0: (empty)
+                    1: PATH_SEGMENT@615..616
+                      0: NAME@615..616
+                        0: IDENT@615..616 "x" [] []
+                      1: (empty)
+                1: TYPE_ANNOTATION@616..619
+                  0: COLON@616..618 ":" [] [Whitespace(" ")]
+                  1: PATH_TYPE@618..619
+                    0: PATH@618..619
+                      0: (empty)
+                      1: PATH_SEGMENT@618..619
+                        0: NAME@618..619
+                          0: IDENT@618..619 "a" [] []
+                        1: (empty)
+              1: COMMA@619..621 "," [] [Whitespace(" ")]
+              2: PARAMETER@621..625
+                0: PATH_PAT@621..622
+                  0: PATH@621..622
+                    0: (empty)
+                    1: PATH_SEGMENT@621..622
+                      0: NAME@621..622
+                        0: IDENT@621..622 "y" [] []
+                      1: (empty)
+                1: TYPE_ANNOTATION@622..625
+                  0: COLON@622..624 ":" [] [Whitespace(" ")]
+                  1: PATH_TYPE@624..625
+                    0: PATH@624..625
+                      0: (empty)
+                      1: PATH_SEGMENT@624..625
+                        0: NAME@624..625
+                          0: IDENT@624..625 "a" [] []
+                        1: (empty)
+            2: R_PAREN@625..626 ")" [] []
+          7: FUN_RETURN_TYPE_ANNOTATION@626..636
+            0: COLON@626..628 ":" [] [Whitespace(" ")]
+            1: PATH_TYPE@628..636
+              0: PATH@628..636
+                0: (empty)
+                1: PATH_SEGMENT@628..636
+                  0: NAME@628..636
+                    0: IDENT@628..636 "Ordering" [] []
+                  1: (empty)
+          8: (empty)
+      8: END_KW@636..640 "end" [Newline("\n")] []
+    2: CLASS_DECL@640..750
+      0: ATTRIBUTE_LIST@640..640
+      1: PUB_KW@640..646 "pub" [Newline("\n"), Newline("\n")] [Whitespace(" ")]
+      2: CLASS_KW@646..652 "class" [] [Whitespace(" ")]
+      3: NAME@652..657
+        0: IDENT@652..657 "Index" [] []
+      4: TYPE_PARAMETERS@657..675
+        0: L_BRACK@657..658 "[" [] []
+        1: TYPE_PARAMETER_LIST@658..673
+          0: TYPE_PARAMETER@658..668
+            0: NAME@658..668
+              0: IDENT@658..668 "Collection" [] []
+            1: (empty)
+          1: COMMA@668..670 "," [] [Whitespace(" ")]
+          2: TYPE_PARAMETER@670..673
+            0: NAME@670..673
+              0: IDENT@670..673 "Key" [] []
+            1: (empty)
+        2: R_BRACK@673..675 "]" [] [Whitespace(" ")]
+      5: (empty)
+      6: EQ@675..676 "=" [] []
+      7: CLASS_MEMBER_LIST@676..746
+        0: ASSOC_TYPE_DECL@676..692
+          0: TYPE_KW@676..686 "type" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")]
+          1: NAME@686..692
+            0: IDENT@686..692 "Output" [] []
+          2: (empty)
+          3: (empty)
+        1: FUN_DECL@692..746
+          0: ATTRIBUTE_LIST@692..692
+          1: (empty)
+          2: FUN_KW@692..701 "fun" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")]
+          3: NAME@701..704
+            0: IDENT@701..704 "get" [] []
+          4: (empty)
+          5: (empty)
+          6: PARAMETERS@704..738
+            0: L_PAREN@704..705 "(" [] []
+            1: PARAMETER_LIST@705..737
+              0: PARAMETER@705..727
+                0: PATH_PAT@705..715
+                  0: PATH@705..715
+                    0: (empty)
+                    1: PATH_SEGMENT@705..715
+                      0: NAME@705..715
+                        0: IDENT@705..715 "collection" [] []
+                      1: (empty)
+                1: TYPE_ANNOTATION@715..727
+                  0: COLON@715..717 ":" [] [Whitespace(" ")]
+                  1: PATH_TYPE@717..727
+                    0: PATH@717..727
+                      0: (empty)
+                      1: PATH_SEGMENT@717..727
+                        0: NAME@717..727
+                          0: IDENT@717..727 "Collection" [] []
+                        1: (empty)
+              1: COMMA@727..729 "," [] [Whitespace(" ")]
+              2: PARAMETER@729..737
+                0: PATH_PAT@729..732
+                  0: PATH@729..732
+                    0: (empty)
+                    1: PATH_SEGMENT@729..732
+                      0: NAME@729..732
+                        0: IDENT@729..732 "key" [] []
+                      1: (empty)
+                1: TYPE_ANNOTATION@732..737
+                  0: COLON@732..734 ":" [] [Whitespace(" ")]
+                  1: PATH_TYPE@734..737
+                    0: PATH@734..737
+                      0: (empty)
+                      1: PATH_SEGMENT@734..737
+                        0: NAME@734..737
+                          0: IDENT@734..737 "Key" [] []
+                        1: (empty)
+            2: R_PAREN@737..738 ")" [] []
+          7: FUN_RETURN_TYPE_ANNOTATION@738..746
+            0: COLON@738..740 ":" [] [Whitespace(" ")]
+            1: PATH_TYPE@740..746
+              0: PATH@740..746
+                0: (empty)
+                1: PATH_SEGMENT@740..746
+                  0: NAME@740..746
+                    0: IDENT@740..746 "Output" [] []
+                  1: (empty)
+          8: (empty)
+      8: END_KW@746..750 "end" [Newline("\n")] []
+    3: ADT_DECL@750..844
+      0: ATTRIBUTE_LIST@750..750
+      1: PUB_KW@750..756 "pub" [Newline("\n"), Newline("\n")] [Whitespace(" ")]
+      2: DATA_KW@756..761 "data" [] [Whitespace(" ")]
+      3: NAME@761..767
+        0: IDENT@761..767 "Color" [] [Whitespace(" ")]
+      4: (empty)
+      5: (empty)
+      6: ADT_CONSTRUCTORS@767..787
+        0: EQ@767..769 "=" [] [Whitespace(" ")]
+        1: (empty)
+        2: CONSTRUCTOR_LIST@769..787
+          0: CONSTRUCTOR@769..773
+            0: (empty)
+            1: NAME@769..773
+              0: IDENT@769..773 "Red" [] [Whitespace(" ")]
+            2: (empty)
+          1: PIPE_BAR@773..775 "|" [] [Whitespace(" ")]
+          2: CONSTRUCTOR@775..781
+            0: (empty)
+            1: NAME@775..781
+              0: IDENT@775..781 "Green" [] [Whitespace(" ")]
+            2: (empty)
+          3: PIPE_BAR@781..783 "|" [] [Whitespace(" ")]
+          4: CONSTRUCTOR@783..787
+            0: (empty)
+            1: NAME@783..787
+              0: IDENT@783..787 "Blue" [] []
+            2: (empty)
+      7: DERIVING_CLAUSE@787..844
+        0: NAME@787..801
+          0: IDENT@787..801 "deriving" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")]
+        1: DERIVING_LIST@801..844
+          0: DERIVE_ENTRY@801..814
+            0: (empty)
+            1: NAME@801..810
+              0: IDENT@801..810 "color-eq" [] [Whitespace(" ")]
+            2: COLON@810..812 ":" [] [Whitespace(" ")]
+            3: PATH_TYPE@812..814
+              0: PATH@812..814
+                0: (empty)
+                1: PATH_SEGMENT@812..814
+                  0: NAME@812..814
+                    0: IDENT@812..814 "Eq" [] []
+                  1: (empty)
+            4: (empty)
+          1: COMMA@814..815 "," [] []
+          2: DERIVE_ENTRY@815..844
+            0: (empty)
+            1: NAME@815..839
+              0: IDENT@815..839 "color-ord" [Newline("\n"), Whitespace("             ")] [Whitespace(" ")]
+            2: COLON@839..841 ":" [] [Whitespace(" ")]
+            3: PATH_TYPE@841..844
+              0: PATH@841..844
+                0: (empty)
+                1: PATH_SEGMENT@841..844
+                  0: NAME@841..844
+                    0: IDENT@841..844 "Ord" [] []
+                  1: (empty)
+            4: (empty)
+    4: IMPL_DECL@844..926
+      0: ATTRIBUTE_LIST@844..844
+      1: PUB_KW@844..850 "pub" [Newline("\n"), Newline("\n")] [Whitespace(" ")]
+      2: (empty)
+      3: IMPL_KW@850..855 "impl" [] [Whitespace(" ")]
+      4: NAME@855..864
+        0: IDENT@855..864 "eq-color" [] [Whitespace(" ")]
+      5: (empty)
+      6: (empty)
+      7: COLON@864..866 ":" [] [Whitespace(" ")]
+      8: PATH_TYPE@866..876
+        0: PATH@866..876
+          0: (empty)
+          1: PATH_SEGMENT@866..876
+            0: NAME@866..868
+              0: IDENT@866..868 "Eq" [] []
+            1: TYPE_ARGS@868..876
+              0: L_BRACK@868..869 "[" [] []
+              1: TYPE_ARG_LIST@869..874
+                0: PATH_TYPE@869..874
+                  0: PATH@869..874
+                    0: (empty)
+                    1: PATH_SEGMENT@869..874
+                      0: NAME@869..874
+                        0: IDENT@869..874 "Color" [] []
+                      1: (empty)
+              2: R_BRACK@874..876 "]" [] [Whitespace(" ")]
+      9: EQ@876..877 "=" [] []
+      10: IMPL_MEMBERS@877..926
+        0: IMPL_MEMBER_LIST@877..922
+          0: FUN_DECL@877..922
+            0: ATTRIBUTE_LIST@877..877
+            1: (empty)
+            2: FUN_KW@877..886 "fun" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")]
+            3: NAME@886..888
+              0: IDENT@886..888 "eq" [] []
+            4: (empty)
+            5: (empty)
+            6: PARAMETERS@888..908
+              0: L_PAREN@888..889 "(" [] []
+              1: PARAMETER_LIST@889..907
+                0: PARAMETER@889..897
+                  0: PATH_PAT@889..890
+                    0: PATH@889..890
+                      0: (empty)
+                      1: PATH_SEGMENT@889..890
+                        0: NAME@889..890
+                          0: IDENT@889..890 "x" [] []
+                        1: (empty)
+                  1: TYPE_ANNOTATION@890..897
+                    0: COLON@890..892 ":" [] [Whitespace(" ")]
+                    1: PATH_TYPE@892..897
+                      0: PATH@892..897
+                        0: (empty)
+                        1: PATH_SEGMENT@892..897
+                          0: NAME@892..897
+                            0: IDENT@892..897 "Color" [] []
+                          1: (empty)
+                1: COMMA@897..899 "," [] [Whitespace(" ")]
+                2: PARAMETER@899..907
+                  0: PATH_PAT@899..900
+                    0: PATH@899..900
+                      0: (empty)
+                      1: PATH_SEGMENT@899..900
+                        0: NAME@899..900
+                          0: IDENT@899..900 "y" [] []
+                        1: (empty)
+                  1: TYPE_ANNOTATION@900..907
+                    0: COLON@900..902 ":" [] [Whitespace(" ")]
+                    1: PATH_TYPE@902..907
+                      0: PATH@902..907
+                        0: (empty)
+                        1: PATH_SEGMENT@902..907
+                          0: NAME@902..907
+                            0: IDENT@902..907 "Color" [] []
+                          1: (empty)
+              2: R_PAREN@907..908 ")" [] []
+            7: FUN_RETURN_TYPE_ANNOTATION@908..915
+              0: COLON@908..910 ":" [] [Whitespace(" ")]
+              1: PATH_TYPE@910..915
+                0: PATH@910..915
+                  0: (empty)
+                  1: PATH_SEGMENT@910..915
+                    0: NAME@910..915
+                      0: IDENT@910..915 "Bool" [] [Whitespace(" ")]
+                    1: (empty)
+            8: FUN_BODY@915..922
+              0: EQ@915..917 "=" [] [Whitespace(" ")]
+              1: BOOL_LITERAL@917..922
+                0: FALSE_KW@917..922 "false" [] []
+        1: END_KW@922..926 "end" [Newline("\n")] []
+    5: IMPL_DECL@926..1036
+      0: ATTRIBUTE_LIST@926..926
+      1: PUB_KW@926..932 "pub" [Newline("\n"), Newline("\n")] [Whitespace(" ")]
+      2: EXPLICIT_KW@932..941 "explicit" [] [Whitespace(" ")]
+      3: IMPL_KW@941..946 "impl" [] [Whitespace(" ")]
+      4: NAME@946..954
+        0: IDENT@946..954 "show-all" [] []
+      5: TYPE_PARAMETERS@954..957
+        0: L_BRACK@954..955 "[" [] []
+        1: TYPE_PARAMETER_LIST@955..956
+          0: TYPE_PARAMETER@955..956
+            0: NAME@955..956
+              0: IDENT@955..956 "a" [] []
+            1: (empty)
+        2: R_BRACK@956..957 "]" [] []
+      6: CONSTRAINT_LIST@957..976
+        0: L_CURLY@957..958 "{" [] []
+        1: CONSTRAINT_LIST_INNER@958..974
+          0: CONSTRAINT_BINDER@958..974
+            0: NAME@958..965
+              0: IDENT@958..965 "show-a" [] [Whitespace(" ")]
+            1: COLON@965..967 ":" [] [Whitespace(" ")]
+            2: PATH_TYPE@967..974
+              0: PATH@967..974
+                0: (empty)
+                1: PATH_SEGMENT@967..974
+                  0: NAME@967..971
+                    0: IDENT@967..971 "Show" [] []
+                  1: TYPE_ARGS@971..974
+                    0: L_BRACK@971..972 "[" [] []
+                    1: TYPE_ARG_LIST@972..973
+                      0: PATH_TYPE@972..973
+                        0: PATH@972..973
+                          0: (empty)
+                          1: PATH_SEGMENT@972..973
+                            0: NAME@972..973
+                              0: IDENT@972..973 "a" [] []
+                            1: (empty)
+                    2: R_BRACK@973..974 "]" [] []
+        2: R_CURLY@974..976 "}" [] [Whitespace(" ")]
+      7: COLON@976..978 ":" [] [Whitespace(" ")]
+      8: PATH_TYPE@978..986
+        0: PATH@978..986
+          0: (empty)
+          1: PATH_SEGMENT@978..986
+            0: NAME@978..982
+              0: IDENT@978..982 "Show" [] []
+            1: TYPE_ARGS@982..986
+              0: L_BRACK@982..983 "[" [] []
+              1: TYPE_ARG_LIST@983..984
+                0: PATH_TYPE@983..984
+                  0: PATH@983..984
+                    0: (empty)
+                    1: PATH_SEGMENT@983..984
+                      0: NAME@983..984
+                        0: IDENT@983..984 "a" [] []
+                      1: (empty)
+              2: R_BRACK@984..986 "]" [] [Whitespace(" ")]
+      9: EQ@986..987 "=" [] []
+      10: IMPL_MEMBERS@987..1036
+        0: IMPL_MEMBER_LIST@987..1032
+          0: FUN_DECL@987..1032
+            0: ATTRIBUTE_LIST@987..987
+            1: (empty)
+            2: FUN_KW@987..996 "fun" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")]
+            3: NAME@996..1000
+              0: IDENT@996..1000 "show" [] []
+            4: (empty)
+            5: (empty)
+            6: PARAMETERS@1000..1006
+              0: L_PAREN@1000..1001 "(" [] []
+              1: PARAMETER_LIST@1001..1005
+                0: PARAMETER@1001..1005
+                  0: PATH_PAT@1001..1002
+                    0: PATH@1001..1002
+                      0: (empty)
+                      1: PATH_SEGMENT@1001..1002
+                        0: NAME@1001..1002
+                          0: IDENT@1001..1002 "x" [] []
+                        1: (empty)
+                  1: TYPE_ANNOTATION@1002..1005
+                    0: COLON@1002..1004 ":" [] [Whitespace(" ")]
+                    1: PATH_TYPE@1004..1005
+                      0: PATH@1004..1005
+                        0: (empty)
+                        1: PATH_SEGMENT@1004..1005
+                          0: NAME@1004..1005
+                            0: IDENT@1004..1005 "a" [] []
+                          1: (empty)
+              2: R_PAREN@1005..1006 ")" [] []
+            7: FUN_RETURN_TYPE_ANNOTATION@1006..1015
+              0: COLON@1006..1008 ":" [] [Whitespace(" ")]
+              1: PATH_TYPE@1008..1015
+                0: PATH@1008..1015
+                  0: (empty)
+                  1: PATH_SEGMENT@1008..1015
+                    0: NAME@1008..1015
+                      0: IDENT@1008..1015 "String" [] [Whitespace(" ")]
+                    1: (empty)
+            8: FUN_BODY@1015..1032
+              0: EQ@1015..1017 "=" [] [Whitespace(" ")]
+              1: CALL_EXPR@1017..1032
+                0: PATH_EXPR@1017..1021
+                  0: PATH@1017..1021
+                    0: (empty)
+                    1: PATH_SEGMENT@1017..1021
+                      0: NAME@1017..1021
+                        0: IDENT@1017..1021 "show" [] []
+                      1: (empty)
+                1: DICTIONARY_LIST@1021..1029
+                  0: L_CURLY@1021..1022 "{" [] []
+                  1: DICTIONARY_ENTRY_LIST@1022..1028
+                    0: ENTRY@1022..1028
+                      0: NAME@1022..1028
+                        0: IDENT@1022..1028 "show-a" [] []
+                      1: (empty)
+                      2: (empty)
+                  2: R_CURLY@1028..1029 "}" [] []
+                2: L_PAREN@1029..1030 "(" [] []
+                3: ARGUMENT_LIST@1030..1031
+                  0: PATH_EXPR@1030..1031
+                    0: PATH@1030..1031
+                      0: (empty)
+                      1: PATH_SEGMENT@1030..1031
+                        0: NAME@1030..1031
+                          0: IDENT@1030..1031 "x" [] []
+                        1: (empty)
+                4: R_PAREN@1031..1032 ")" [] []
+        1: END_KW@1032..1036 "end" [Newline("\n")] []
+    6: IMPL_DECL@1036..1097
+      0: ATTRIBUTE_LIST@1036..1036
+      1: (empty)
+      2: (empty)
+      3: IMPL_KW@1036..1043 "impl" [Newline("\n"), Newline("\n")] [Whitespace(" ")]
+      4: NAME@1043..1054
+        0: IDENT@1043..1054 "show-color" [] [Whitespace(" ")]
+      5: (empty)
+      6: (empty)
+      7: COLON@1054..1056 ":" [] [Whitespace(" ")]
+      8: PATH_TYPE@1056..1068
+        0: PATH@1056..1068
+          0: (empty)
+          1: PATH_SEGMENT@1056..1068
+            0: NAME@1056..1060
+              0: IDENT@1056..1060 "Show" [] []
+            1: TYPE_ARGS@1060..1068
+              0: L_BRACK@1060..1061 "[" [] []
+              1: TYPE_ARG_LIST@1061..1066
+                0: PATH_TYPE@1061..1066
+                  0: PATH@1061..1066
+                    0: (empty)
+                    1: PATH_SEGMENT@1061..1066
+                      0: NAME@1061..1066
+                        0: IDENT@1061..1066 "Color" [] []
+                      1: (empty)
+              2: R_BRACK@1066..1068 "]" [] [Whitespace(" ")]
+      9: EQ@1068..1070 "=" [] [Whitespace(" ")]
+      10: IMPL_ENTRY@1070..1097
+        0: NAME@1070..1078
+          0: IDENT@1070..1078 "show-all" [] []
+        1: TYPE_ARGS@1078..1085
+          0: L_BRACK@1078..1079 "[" [] []
+          1: TYPE_ARG_LIST@1079..1084
+            0: PATH_TYPE@1079..1084
+              0: PATH@1079..1084
+                0: (empty)
+                1: PATH_SEGMENT@1079..1084
+                  0: NAME@1079..1084
+                    0: IDENT@1079..1084 "Color" [] []
+                  1: (empty)
+          2: R_BRACK@1084..1085 "]" [] []
+        2: DICTIONARY_LIST@1085..1097
+          0: L_CURLY@1085..1086 "{" [] []
+          1: DICTIONARY_ENTRY_LIST@1086..1096
+            0: ENTRY@1086..1096
+              0: NAME@1086..1096
+                0: IDENT@1086..1096 "show-color" [] []
+              1: (empty)
+              2: (empty)
+          2: R_CURLY@1096..1097 "}" [] []
+    7: FUN_DECL@1097..1147
+      0: ATTRIBUTE_LIST@1097..1097
+      1: (empty)
+      2: FUN_KW@1097..1103 "fun" [Newline("\n"), Newline("\n")] [Whitespace(" ")]
+      3: NAME@1103..1107
+        0: IDENT@1103..1107 "sort" [] []
+      4: TYPE_PARAMETERS@1107..1110
+        0: L_BRACK@1107..1108 "[" [] []
+        1: TYPE_PARAMETER_LIST@1108..1109
+          0: TYPE_PARAMETER@1108..1109
+            0: NAME@1108..1109
+              0: IDENT@1108..1109 "a" [] []
+            1: (empty)
+        2: R_BRACK@1109..1110 "]" [] []
+      5: CONSTRAINT_LIST@1110..1126
+        0: L_CURLY@1110..1111 "{" [] []
+        1: CONSTRAINT_LIST_INNER@1111..1125
+          0: CONSTRAINT_BINDER@1111..1125
+            0: NAME@1111..1117
+              0: IDENT@1111..1117 "ord-a" [] [Whitespace(" ")]
+            1: COLON@1117..1119 ":" [] [Whitespace(" ")]
+            2: PATH_TYPE@1119..1125
+              0: PATH@1119..1125
+                0: (empty)
+                1: PATH_SEGMENT@1119..1125
+                  0: NAME@1119..1122
+                    0: IDENT@1119..1122 "Ord" [] []
+                  1: TYPE_ARGS@1122..1125
+                    0: L_BRACK@1122..1123 "[" [] []
+                    1: TYPE_ARG_LIST@1123..1124
+                      0: PATH_TYPE@1123..1124
+                        0: PATH@1123..1124
+                          0: (empty)
+                          1: PATH_SEGMENT@1123..1124
+                            0: NAME@1123..1124
+                              0: IDENT@1123..1124 "a" [] []
+                            1: (empty)
+                    2: R_BRACK@1124..1125 "]" [] []
+        2: R_CURLY@1125..1126 "}" [] []
+      6: PARAMETERS@1126..1135
+        0: L_PAREN@1126..1127 "(" [] []
+        1: PARAMETER_LIST@1127..1133
+          0: PARAMETER@1127..1133
+            0: PATH_PAT@1127..1130
+              0: PATH@1127..1130
+                0: (empty)
+                1: PATH_SEGMENT@1127..1130
+                  0: NAME@1127..1130
+                    0: IDENT@1127..1130 "xs" [] [Whitespace(" ")]
+                  1: (empty)
+            1: TYPE_ANNOTATION@1130..1133
+              0: COLON@1130..1132 ":" [] [Whitespace(" ")]
+              1: PATH_TYPE@1132..1133
+                0: PATH@1132..1133
+                  0: (empty)
+                  1: PATH_SEGMENT@1132..1133
+                    0: NAME@1132..1133
+                      0: IDENT@1132..1133 "a" [] []
+                    1: (empty)
+        2: R_PAREN@1133..1135 ")" [] [Whitespace(" ")]
+      7: FUN_RETURN_TYPE_ANNOTATION@1135..1139
+        0: COLON@1135..1137 ":" [] [Whitespace(" ")]
+        1: PATH_TYPE@1137..1139
+          0: PATH@1137..1139
+            0: (empty)
+            1: PATH_SEGMENT@1137..1139
+              0: NAME@1137..1139
+                0: IDENT@1137..1139 "a" [] [Whitespace(" ")]
+              1: (empty)
+      8: FUN_BODY@1139..1147
+        0: EQ@1139..1140 "=" [] []
+        1: PATH_EXPR@1140..1147
+          0: PATH@1140..1147
+            0: (empty)
+            1: PATH_SEGMENT@1140..1147
+              0: NAME@1140..1147
+                0: IDENT@1140..1147 "xs" [Newline("\n"), Whitespace("    ")] []
+              1: (empty)
+    8: FUN_DECL@1147..1214
+      0: ATTRIBUTE_LIST@1147..1147
+      1: (empty)
+      2: FUN_KW@1147..1153 "fun" [Newline("\n"), Newline("\n")] [Whitespace(" ")]
+      3: NAME@1153..1162
+        0: IDENT@1153..1162 "described" [] []
+      4: (empty)
+      5: (empty)
+      6: PARAMETERS@1162..1176
+        0: L_PAREN@1162..1163 "(" [] []
+        1: PARAMETER_LIST@1163..1175
+          0: PARAMETER@1163..1175
+            0: PATH_PAT@1163..1168
+              0: PATH@1163..1168
+                0: (empty)
+                1: PATH_SEGMENT@1163..1168
+                  0: NAME@1163..1168
+                    0: IDENT@1163..1168 "value" [] []
+                  1: (empty)
+            1: TYPE_ANNOTATION@1168..1175
+              0: COLON@1168..1170 ":" [] [Whitespace(" ")]
+              1: PATH_TYPE@1170..1175
+                0: PATH@1170..1175
+                  0: (empty)
+                  1: PATH_SEGMENT@1170..1175
+                    0: NAME@1170..1175
+                      0: IDENT@1170..1175 "Color" [] []
+                    1: (empty)
+        2: R_PAREN@1175..1176 ")" [] []
+      7: FUN_RETURN_TYPE_ANNOTATION@1176..1185
+        0: COLON@1176..1178 ":" [] [Whitespace(" ")]
+        1: PATH_TYPE@1178..1185
+          0: PATH@1178..1185
+            0: (empty)
+            1: PATH_SEGMENT@1178..1185
+              0: NAME@1178..1185
+                0: IDENT@1178..1185 "String" [] [Whitespace(" ")]
+              1: (empty)
+      8: FUN_BODY@1185..1214
+        0: EQ@1185..1186 "=" [] []
+        1: CALL_EXPR@1186..1214
+          0: PATH_EXPR@1186..1195
+            0: PATH@1186..1195
+              0: (empty)
+              1: PATH_SEGMENT@1186..1195
+                0: NAME@1186..1195
+                  0: IDENT@1186..1195 "show" [Newline("\n"), Whitespace("    ")] []
+                1: (empty)
+          1: DICTIONARY_LIST@1195..1207
+            0: L_CURLY@1195..1196 "{" [] []
+            1: DICTIONARY_ENTRY_LIST@1196..1206
+              0: ENTRY@1196..1206
+                0: NAME@1196..1206
+                  0: IDENT@1196..1206 "show-color" [] []
+                1: (empty)
+                2: (empty)
+            2: R_CURLY@1206..1207 "}" [] []
+          2: L_PAREN@1207..1208 "(" [] []
+          3: ARGUMENT_LIST@1208..1213
+            0: PATH_EXPR@1208..1213
+              0: PATH@1208..1213
+                0: (empty)
+                1: PATH_SEGMENT@1208..1213
+                  0: NAME@1208..1213
+                    0: IDENT@1208..1213 "value" [] []
+                  1: (empty)
+          4: R_PAREN@1213..1214 ")" [] []
+  3: EOF@1214..1215 "" [Newline("\n")] []
+
+```
+
+## Diagnostics
+
+No diagnostics.

@@ -29,6 +29,8 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@199..205 "broken" [] [],
             },
+            type_parameters: missing (optional),
+            constraints: missing (optional),
             parameters: Parameters {
                 l_paren_token: L_PAREN@205..206 "(" [] [],
                 items: ParameterList [
@@ -171,6 +173,7 @@ ModuleRoot {
                                 },
                             },
                         },
+                        dictionaries: missing (optional),
                         l_paren_token: L_PAREN@305..306 "(" [] [],
                         arguments: ArgumentList [
                             PathExpr {
@@ -208,7 +211,9 @@ ModuleRoot {
       2: FUN_KW@0..199 "fun" [Comments("// `project` written  ..."), Newline("\n"), Comments("// starts at. The pat ..."), Newline("\n"), Comments("// whole."), Newline("\n"), Newline("\n")] [Whitespace(" ")]
       3: NAME@199..205
         0: IDENT@199..205 "broken" [] []
-      4: PARAMETERS@205..236
+      4: (empty)
+      5: (empty)
+      6: PARAMETERS@205..236
         0: L_PAREN@205..206 "(" [] []
         1: PARAMETER_LIST@206..235
           0: PARAMETER@206..235
@@ -243,7 +248,7 @@ ModuleRoot {
                       0: IDENT@229..235 "Handle" [] []
                     1: (empty)
         2: R_PAREN@235..236 ")" [] []
-      5: FUN_RETURN_TYPE_ANNOTATION@236..242
+      7: FUN_RETURN_TYPE_ANNOTATION@236..242
         0: COLON@236..238 ":" [] [Whitespace(" ")]
         1: PATH_TYPE@238..242
           0: PATH@238..242
@@ -252,7 +257,7 @@ ModuleRoot {
               0: NAME@238..242
                 0: IDENT@238..242 "Int" [] [Whitespace(" ")]
               1: (empty)
-      6: FUN_BODY@242..308
+      8: FUN_BODY@242..308
         0: EQ@242..243 "=" [] []
         1: LET_EXPR@243..308
           0: LET_KW@243..252 "let" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")]
@@ -301,8 +306,9 @@ ModuleRoot {
                   0: NAME@296..305
                     0: IDENT@296..305 "start-app" [] []
                   1: (empty)
-            1: L_PAREN@305..306 "(" [] []
-            2: ARGUMENT_LIST@306..307
+            1: (empty)
+            2: L_PAREN@305..306 "(" [] []
+            3: ARGUMENT_LIST@306..307
               0: PATH_EXPR@306..307
                 0: PATH@306..307
                   0: (empty)
@@ -310,7 +316,7 @@ ModuleRoot {
                     0: NAME@306..307
                       0: IDENT@306..307 "x" [] []
                     1: (empty)
-            3: R_PAREN@307..308 ")" [] []
+            4: R_PAREN@307..308 ")" [] []
   3: EOF@308..309 "" [Newline("\n")] []
 
 ```

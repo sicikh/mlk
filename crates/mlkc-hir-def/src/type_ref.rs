@@ -185,6 +185,8 @@ pub struct TypeVarId {
 pub enum TypeVarOwner {
     /// A module-level entity: a function, a data type, an alias, a class, or an impl.
     Entity(EntityLoc),
+    /// A class or impl member: a method or an associated type.
+    Member(crate::id::MemberLoc),
     /// A local entity of a body: a function, a constant, a data type, or an impl.
     Local(LocalDefId),
 }

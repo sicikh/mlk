@@ -730,6 +730,22 @@ fn entity_data_lines(data: &EntityData, module: ModuleId, item: &ItemLoc) -> Vec
         EntityData::Adt(data) => {
             lines.push(visibility_line(data.visibility));
 
+            for parameter in &data.parameters {
+                match &parameter.kind {
+                    Some(kind) => {
+                        lines.push(type_line(
+                            &format!("parameter {}", parameter.name),
+                            Some(kind),
+                            None,
+                            module,
+                        ))
+                    },
+                    None => {
+                        lines.push(field_node(format!("parameter {}", parameter.name)));
+                    },
+                }
+            }
+
             for (index, field) in data.fields.iter().enumerate() {
                 lines.push(type_line(
                     &field_label("header", field, index),

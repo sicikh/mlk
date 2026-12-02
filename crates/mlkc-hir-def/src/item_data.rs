@@ -9,11 +9,11 @@
 
 use crate::{
     def_map::LocalScope,
-    id::ItemKind,
+    id::{AdtLoc, EntityLoc, ItemKind, ItemLoc, ModuleId},
     macros::{define_entity_data, for_each_item_kind},
     name::Name,
     path::PlainPathId,
-    type_ref::TypeRef,
+    type_ref::{TypeRef, TypeVarId},
 };
 
 /// How far an entity is visible.
@@ -202,6 +202,18 @@ pub struct FunctionData {
     pub signature: Signature,
 }
 
+/// One parameter of a data type: the name it is written under and the kind it stands for.
+///
+/// An omitted kind is `Type`, which is what `None` says; the kind is a type of the type
+/// language, and the names it is made of are read where a type belongs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TypeParameterData {
+    /// The name the parameter is declared under.
+    pub name: Name,
+    /// The kind the parameter stands for, where the declaration writes one.
+    pub kind: Option<TypeRef>,
+}
+
 /// One field of a data type or of a constructor.
 ///
 /// A field is named when it declares a label, and positional when it does not. A positional
@@ -247,6 +259,8 @@ pub struct AdtData {
     pub attributes: Attributes,
     /// How far the data type is visible.
     pub visibility: Visibility,
+    /// The parameters the data type is applied to, in the order they are declared.
+    pub parameters: Vec<TypeParameterData>,
     /// The header fields, in the order they are written.
     pub fields: Vec<FieldData>,
     /// The constructors, in the order they are written.
@@ -257,6 +271,58 @@ pub struct AdtData {
     /// Whether the type exposes the generated type pattern `T(...)`: it is public, has exactly
     /// one constructor, that constructor is private, and the type's name is cased.
     pub type_pattern: bool,
+}
+
+impl AdtData {
+    /// Resolves the anchors the paths of this data left unresolved.
+    ///
+    /// A field type is read where a type belongs: the name of a parameter of the data is a type
+    /// variable of it, and every other name is looked for in the type namespace of the module.
+    /// The owner of a type variable is the data type itself, and the index is the position of
+    /// the parameter in its declaration ([ADR-0034], [ADR-0038]).
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    pub(crate) fn resolve(&mut self, module: ModuleId, adt: AdtLoc, scope: &LocalScope) {
+        let owner = EntityLoc {
+            module,
+            item: ItemLoc::Adt(adt),
+        };
+        let vars: Vec<(Name, TypeVarId)> = self
+            .parameters
+            .iter()
+            .enumerate()
+            .map(|(index, parameter)| {
+                let var = TypeVarId {
+                    owner: owner.clone(),
+                    index: index as u32,
+                };
+
+                (parameter.name.clone(), var)
+            })
+            .collect();
+
+        for parameter in &mut self.parameters {
+            if let Some(kind) = &mut parameter.kind {
+                kind.resolve(scope);
+            }
+        }
+
+        for field in &mut self.fields {
+            field.ty.resolve_with(scope, &vars);
+        }
+
+        for constructor in &mut self.constructors {
+            for field in &mut constructor.fields {
+                field.ty.resolve_with(scope, &vars);
+            }
+        }
+    }
+
+    /// How many parameters the data type takes.
+    pub fn arity(&self) -> usize {
+        self.parameters.len()
+    }
 }
 
 /// What a module-level constant is.
@@ -323,17 +389,12 @@ impl EntityData {
     /// The paths a kind of entity holds are read where the language writes them: a constant
     /// and an `impl` name types, and a `use` names an import, which is a path of the import
     /// table rather than a path in a namespace of the module.
-    pub(crate) fn resolve(&mut self, scope: &LocalScope) {
+    pub(crate) fn resolve(&mut self, module: ModuleId, item: &ItemLoc, scope: &LocalScope) {
         match self {
             Self::Function(data) => data.signature.resolve(scope),
             Self::Adt(data) => {
-                for field in &mut data.fields {
-                    field.ty.resolve(scope);
-                }
-                for constructor in &mut data.constructors {
-                    for field in &mut constructor.fields {
-                        field.ty.resolve(scope);
-                    }
+                if let Ok(adt) = AdtLoc::try_from(item.clone()) {
+                    data.resolve(module, adt, scope);
                 }
             },
             Self::Const(data) => {

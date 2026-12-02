@@ -33,6 +33,37 @@ impl TypeRef {
             Self::Infer | Self::Missing => {},
         }
     }
+
+    /// Resolves the type, with the parameters of the entity it is written in as type variables.
+    ///
+    /// A path of one name that is a parameter of the data type is the type variable of that
+    /// parameter, and every other type is read the way [`TypeRef::resolve`] reads it. A
+    /// parameter applied to arguments is not a bare variable: the application is left for the
+    /// stage that holds the kinds ([ADR-0034]).
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    pub(crate) fn resolve_with(
+        &mut self,
+        scope: &LocalScope,
+        vars: &[(crate::name::Name, TypeVarId)],
+    ) {
+        match self {
+            Self::Path(path) => {
+                if path.root_args.is_empty()
+                    && path.segments.is_empty()
+                    && let crate::path::PathRoot::Named(name) = &path.root
+                    && let Some((_, var)) = vars.iter().find(|(param, _)| param == name)
+                {
+                    path.anchor = crate::path::PathAnchor::TypeVar(var.clone());
+
+                    return;
+                }
+
+                path.resolve(scope, Namespace::Ty);
+            },
+            Self::Infer | Self::Missing => {},
+        }
+    }
 }
 
 /// A type variable of an entity, named by its owner and its index in the declaration.

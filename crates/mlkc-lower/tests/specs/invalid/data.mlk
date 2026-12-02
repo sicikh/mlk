@@ -17,3 +17,5 @@ data PositionalHeader(Int) = C
 data NotCased = c
 
 data lower(Int)
+
+data RepeatedParameter[a, a] = C(a)

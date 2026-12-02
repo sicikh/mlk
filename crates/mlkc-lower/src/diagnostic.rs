@@ -99,6 +99,13 @@ pub enum LoweringError {
         /// The name the constructor is written with.
         name: Name,
     },
+    /// A data type declares one parameter name twice.
+    DuplicateDataParameter {
+        /// The data type.
+        data: Name,
+        /// The name the second parameter is written with.
+        name: Name,
+    },
     /// A string literal holds an escape the language has no meaning for.
     ///
     /// What an escape the language does know is a character it stands for, and one it does
@@ -361,6 +368,12 @@ impl LoweringError {
                      binding does not",
                 )
             },
+            Self::DuplicateDataParameter { data, name } => {
+                format!(
+                    "`{data:?}` declares the parameter `{name:?}` more than once, and a field \
+                     type cannot tell the two apart",
+                )
+            },
             Self::UnknownEscape { escape } => {
                 format!("the language has no escape `{escape}`")
             },
@@ -537,6 +550,7 @@ impl DiagKind for LoweringError {
             Self::ConstructorFieldRepeatsHeader { .. } => "26",
             Self::PositionalFieldWithoutAName { .. } => "27",
             Self::ConstructorNotCased { .. } => "28",
+            Self::DuplicateDataParameter { .. } => "29",
         }
     }
 }

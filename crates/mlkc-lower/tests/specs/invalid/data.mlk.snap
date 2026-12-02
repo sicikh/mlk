@@ -25,6 +25,8 @@ data NotCased = c
 
 data lower(Int)
 
+data RepeatedParameter[a, a] = C(a)
+
 ```
 
 ## Item Tree
@@ -68,6 +70,12 @@ ITEM TREE
     visibility: private
     constructor: lower (primary, private)
     field #0: Int -> use Int
+  data RepeatedParameter  @2.8
+    visibility: private
+    parameter a
+    parameter a
+    constructor: C (private)
+    field #0: a -> typevar data RepeatedParameter[0]
   use Int  prelude
     path: std::prelude::Int
     visibility: private
@@ -102,6 +110,7 @@ No bodies.
 483..486: the header of `PositionalHeader` writes a field positionally, and a header field names itself
 509..510: the constructor `c` of `NotCased` begins with a letter that is not uppercase, and a constructor begins with an uppercase letter while a binding does not
 517..522: the constructor `lower` of `lower` begins with a letter that is not uppercase, and a constructor begins with an uppercase letter while a binding does not
+555..556: `RepeatedParameter` declares the parameter `a` more than once, and a field type cannot tell the two apart
 
 ## Parse Diagnostics
 

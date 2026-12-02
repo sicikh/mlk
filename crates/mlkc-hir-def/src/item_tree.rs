@@ -117,8 +117,8 @@ impl Entity {
     }
 
     /// Resolves the anchors the paths of this entity's data left unresolved.
-    pub(crate) fn resolve(&mut self, scope: &LocalScope) {
-        self.data.resolve(scope);
+    pub(crate) fn resolve(&mut self, module: ModuleId, scope: &LocalScope) {
+        self.data.resolve(module, &self.loc, scope);
     }
 }
 
@@ -457,7 +457,7 @@ impl ItemTreeBuilder {
     /// Finishes the tree, resolving the anchors that no caller resolved.
     pub fn finish(mut self) -> ItemTree {
         for entity in self.entities.values_mut() {
-            entity.resolve(&self.scope);
+            entity.resolve(self.module, &self.scope);
         }
 
         ItemTree {

@@ -4,7 +4,7 @@ use mlkc_hir_def::{
     AdtData, AdtLoc, Attributes, BodyEntityLoc, ConstructorData, EntityData, EntityLoc, FieldData,
     FunctionData, FunctionLoc, ItemLoc, ItemSyntaxLoc, ItemTree, ItemTreeBuilder, LocalTarget,
     ModuleAttributes, ModuleId, Name, PathRoot, PlainPath, PlainPathId, Prelude, ProjectId,
-    UseData, UseLoc, Visibility,
+    TypeParameterData, UseData, UseLoc, Visibility,
 };
 use mlkc_rowan::{AstNode, AstSeparatedList};
 use mlkc_span::Span;
@@ -34,6 +34,12 @@ struct LoweredConstructor {
     name_span: Span,
     visibility: Visibility,
     fields: Vec<LoweredField>,
+}
+
+/// One parameter of a data type as the lowering reads it, with where its name is written.
+struct LoweredTypeParameter {
+    data: TypeParameterData,
+    name_span: Span,
 }
 
 /// Whether a name begins with an uppercase letter.
@@ -555,6 +561,9 @@ impl ItemLowering<'_> {
         let attributes = self.attributes(&decl.attributes());
         let visibility = decl::visibility(decl.visibility_token());
         let data_name = syntax::name(decl.name());
+        let parameters = self.adt_parameters(decl);
+
+        self.repeated_data_parameters(&data_name, &parameters);
 
         let header = if decl.constructors().is_some() {
             decl.fields()
@@ -613,6 +622,10 @@ impl ItemLowering<'_> {
         let data = EntityData::Adt(AdtData {
             attributes,
             visibility,
+            parameters: parameters
+                .into_iter()
+                .map(|parameter| parameter.data)
+                .collect(),
             fields: header.into_iter().map(|field| field.data).collect(),
             constructors: constructors
                 .into_iter()
@@ -649,6 +662,51 @@ impl ItemLowering<'_> {
         if attributes.external {
             let error = LoweringError::ExternAdt { adt };
             let diagnostic = LoweringDiag::new(error, syntax::span(self.file, decl.syntax()));
+
+            self.diagnostics.push(diagnostic);
+        }
+    }
+
+    /// Lowers the parameters a data type declares.
+    fn adt_parameters(&mut self, decl: &AdtDecl) -> Vec<LoweredTypeParameter> {
+        let Some(parameters) = decl.parameters() else {
+            return Vec::new();
+        };
+
+        parameters
+            .parameters()
+            .iter()
+            .filter_map(|parameter| parameter.ok())
+            .map(|parameter| {
+                let name = syntax::name(parameter.name());
+                let kind = parameter
+                    .kind()
+                    .and_then(|kind| kind.kind().ok())
+                    .map(|kind| ty::type_ref(Some(kind), self.file, &mut self.diagnostics));
+
+                LoweredTypeParameter {
+                    data: TypeParameterData { name, kind },
+                    name_span: self.name_span(parameter.name(), parameter.syntax()),
+                }
+            })
+            .collect()
+    }
+
+    /// Reports a parameter name another parameter of the same data type is written with.
+    fn repeated_data_parameters(&mut self, data: &Name, parameters: &[LoweredTypeParameter]) {
+        let mut seen: Vec<Name> = Vec::new();
+
+        for parameter in parameters {
+            if !seen.contains(&parameter.data.name) {
+                seen.push(parameter.data.name.clone());
+                continue;
+            }
+
+            let error = LoweringError::DuplicateDataParameter {
+                data: data.clone(),
+                name: parameter.data.name.clone(),
+            };
+            let diagnostic = LoweringDiag::new(error, parameter.name_span);
 
             self.diagnostics.push(diagnostic);
         }

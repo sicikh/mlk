@@ -23,3 +23,9 @@ pub data Email(value: String) = private MkEmail
 // A private alternative of a multi-constructor type: the type is open, and the interface
 // lists only the public constructor.
 pub data Opened(value: String) = private First | Second
+
+// A data type applied to two parameters, with its fields written in terms of them.
+pub data Pair[a, b](first: a, second: b)
+
+// A parameter may write the kind it stands for.
+pub data Free[f : Type, a] = Pure(a)

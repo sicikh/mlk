@@ -48,9 +48,10 @@ MODULE #0 project::match
 ITEM TREE
   data Option  @2.0
     visibility: public
+    parameter a
     constructor: None
     constructor: Some
-    field #0: a -> unresolved
+    field #0: a -> typevar data Option[0]
   data Shape  @2.1
     visibility: public
     constructor: Rect

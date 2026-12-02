@@ -1,0 +1,278 @@
+---
+source: crates/mlkc-lower/tests/project_spec.rs
+expression: snapshot
+---
+## `project::main`
+
+### Item Tree
+
+```
+MODULE #3 project::main
+
+ITEM TREE
+  class Show  @2.0
+    visibility: public
+    parameter a: Type
+    member show:
+    param: a -> typevar class Show[0]
+    ret: String -> use String
+  class Loop  @2.1
+    visibility: public
+    parameter a: Type
+    superclass: Loop[a -> typevar class Loop[0]] -> class Loop
+  data Person  @2.2
+    visibility: public
+    constructor: Person (primary)
+  impl show-person  @2.3
+    visibility: public
+    head: Show[Person -> data Person] -> class Show
+    member show:
+    param: Person -> data Person
+    ret: String -> use String
+  data List  @2.4
+    visibility: public
+    parameter a: Type
+    constructor: Nil
+    constructor: Cons
+    field head: a -> typevar data List[0]
+    field tail: List[a -> typevar data List[0]] -> data List
+  impl show-list  @2.5
+    visibility: public
+    parameter a: Type
+    constraint s: class: Show[List[a -> typevar impl show-list[0]] -> data List] -> class Show
+    head: Show[List[a -> typevar impl show-list[0]] -> data List] -> class Show
+    member show:
+    param: List[a -> typevar impl show-list[0]] -> data List
+    ret: String -> use String
+  data Secret  @2.6
+    visibility: private
+    constructor: Secret (primary, private)
+  impl show-secret  @2.7
+    visibility: public
+    head: Show[Secret -> data Secret] -> class Show
+    member show:
+    param: Secret -> data Secret
+    ret: String -> use String
+  class Index  @2.8
+    visibility: public
+    parameter Collection: Type
+    parameter Key: Type
+    member Output:
+    associated type
+  impl index-person  @2.9
+    visibility: private
+    head: Index[Person -> data Person, Int -> use Int] -> class Index
+    member Output:
+    equation: Int -> use Int
+  use Int  prelude
+    path: std::prelude::Int
+    visibility: private
+  use Unit  prelude
+    path: std::prelude::Unit
+    visibility: private
+  use String  prelude
+    path: std::prelude::String
+    visibility: private
+  use Bool  prelude
+    path: std::prelude::Bool
+    visibility: private
+  use Show  prelude
+    path: std::prelude::Show
+    visibility: private
+  use show-int  prelude
+    path: std::prelude::show-int
+    visibility: private
+  use show-string  prelude
+    path: std::prelude::show-string
+    visibility: private
+  use print-int  prelude
+    path: std::prelude::print-int
+    visibility: private
+  use print-bool  prelude
+    path: std::prelude::print-bool
+    visibility: private
+  use print-string  prelude
+    path: std::prelude::print-string
+    visibility: private
+```
+
+### Bodies
+
+`member impl show-person::show`
+
+```
+BODY member impl show-person::show in module #3
+
+root expr#0
+params
+  pat#0
+exprs
+  expr#0  literal "person"
+pats
+  pat#0  bind x
+```
+
+`member impl show-list::show`
+
+```
+BODY member impl show-list::show in module #3
+
+root expr#0
+params
+  pat#0
+exprs
+  expr#0  literal "list"
+pats
+  pat#0  bind x
+```
+
+`member impl show-secret::show`
+
+```
+BODY member impl show-secret::show in module #3
+
+root expr#0
+params
+  pat#0
+exprs
+  expr#0  literal "secret"
+pats
+  pat#0  bind x
+```
+
+## `project::rogue`
+
+### Item Tree
+
+```
+MODULE #5 project::rogue
+
+ITEM TREE
+  use Show  @2.0.2
+    path: project::main::Show
+    visibility: private
+  use Shape  @2.1.2
+    path: project::shapes::Shape
+    visibility: private
+  impl show-shape-rogue  @2.2
+    visibility: public
+    head: Show[Shape -> use Shape] -> use Show
+    member show:
+    param: Shape -> use Shape
+    ret: String -> use String
+  use Int  prelude
+    path: std::prelude::Int
+    visibility: private
+  use Unit  prelude
+    path: std::prelude::Unit
+    visibility: private
+  use String  prelude
+    path: std::prelude::String
+    visibility: private
+  use Bool  prelude
+    path: std::prelude::Bool
+    visibility: private
+  use Show#1  prelude
+    path: std::prelude::Show
+    visibility: private
+  use show-int  prelude
+    path: std::prelude::show-int
+    visibility: private
+  use show-string  prelude
+    path: std::prelude::show-string
+    visibility: private
+  use print-int  prelude
+    path: std::prelude::print-int
+    visibility: private
+  use print-bool  prelude
+    path: std::prelude::print-bool
+    visibility: private
+  use print-string  prelude
+    path: std::prelude::print-string
+    visibility: private
+```
+
+### Bodies
+
+`member impl show-shape-rogue::show`
+
+```
+BODY member impl show-shape-rogue::show in module #5
+
+root expr#0
+params
+  pat#0
+exprs
+  expr#0  literal "shape from rogue"
+pats
+  pat#0  bind x
+```
+
+## `project::shapes`
+
+### Item Tree
+
+```
+MODULE #4 project::shapes
+
+ITEM TREE
+  use Show  @2.0.2
+    path: project::main::Show
+    visibility: private
+  data Shape  @2.1
+    visibility: public
+    constructor: Circle
+    constructor: Square
+  impl show-shape  @2.2
+    visibility: public
+    head: Show[Shape -> data Shape] -> use Show
+    member show:
+    param: Shape -> data Shape
+    ret: String -> use String
+  use Int  prelude
+    path: std::prelude::Int
+    visibility: private
+  use Unit  prelude
+    path: std::prelude::Unit
+    visibility: private
+  use String  prelude
+    path: std::prelude::String
+    visibility: private
+  use Bool  prelude
+    path: std::prelude::Bool
+    visibility: private
+  use Show#1  prelude
+    path: std::prelude::Show
+    visibility: private
+  use show-int  prelude
+    path: std::prelude::show-int
+    visibility: private
+  use show-string  prelude
+    path: std::prelude::show-string
+    visibility: private
+  use print-int  prelude
+    path: std::prelude::print-int
+    visibility: private
+  use print-bool  prelude
+    path: std::prelude::print-bool
+    visibility: private
+  use print-string  prelude
+    path: std::prelude::print-string
+    visibility: private
+```
+
+### Bodies
+
+`member impl show-shape::show`
+
+```
+BODY member impl show-shape::show in module #4
+
+root expr#0
+params
+  pat#0
+exprs
+  expr#0  literal "shape"
+pats
+  pat#0  bind x
+```

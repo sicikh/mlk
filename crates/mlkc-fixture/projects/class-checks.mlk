@@ -1,0 +1,68 @@
+// The checks of the class and impl tables ([ADR-0036]): a superclass cycle, a context goal that
+// is no subterm of the head, a private type in a public impl, a private impl whose head is not
+// sealed, and a public impl that lives in no module its head names ([ADR-0036], [ADR-0004]).
+//
+// [adr-0004]: ../../../../docs/adr/0004-module-system.md
+// [adr-0036]: ../../../../docs/adr/0036-classes-impls-associated-types.md
+
+//- /main.mlk
+
+pub class Show[a] =
+    fun show(x: a): String
+end
+
+// A class may not name itself, directly or through another superclass.
+pub class Loop[a] : Loop[a] =
+end
+
+pub data Person = Person
+
+pub impl show-person : Show[Person] =
+    fun show(x: Person): String = "person"
+end
+
+pub data List[a] = Nil | Cons(head: a, tail: List[a])
+
+// `Show[List[a]]` is no proper subterm of the head `Show[List[a]]`, so context reduction for
+// this impl would not shrink.
+pub impl show-list[a]{s : Show[List[a]]} : Show[List[a]] =
+    fun show(x: List[a]): String = "list"
+end
+
+// The data type is not public, and the head of a public impl is part of its interface.
+data Secret = Secret
+
+pub impl show-secret : Show[Secret] =
+    fun show(x: Secret): String = "secret"
+end
+
+pub class Index[Collection, Key] =
+    type Output
+end
+
+// A non-public impl may carry equations only over a head sealed to its module, and this head
+// names a public type of it.
+impl index-person : Index[Person, Int] =
+    type Output = Int
+end
+
+//- /shapes.mlk
+
+use project::main::Show
+
+pub data Shape = Circle | Square
+
+// The impl lives next to the type it implements, so a module that reads `Show` finds it.
+pub impl show-shape : Show[Shape] =
+    fun show(x: Shape): String = "shape"
+end
+
+//- /rogue.mlk
+
+use project::main::Show
+use project::shapes::Shape
+
+// Neither the class nor the implemented type lives here: the impl belongs next to one of them.
+pub impl show-shape-rogue : Show[Shape] =
+    fun show(x: Shape): String = "shape from rogue"
+end

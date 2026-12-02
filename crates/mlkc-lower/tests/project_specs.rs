@@ -119,6 +119,13 @@ project_specs! {
 
     // A derived `Eq` of a nullary, a parameterized, and a recursive data type ([ADR-0039]).
     deriving: "deriving",
+
+    // The checks of the class and impl tables: a superclass cycle, a context goal larger than
+    // the head, a private type in a public impl, an unsealed private equation, and a misplaced
+    // public impl ([ADR-0036]).
+    //
+    // [adr-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    class_checks: "class-checks",
 }
 
 /// A project of the corpus without a test is a snapshot nobody looks at.

@@ -392,6 +392,47 @@ pub enum TypeError {
         /// The formula the impl does not satisfy.
         formula: RequiredType,
     },
+    /// A class names itself as a superclass, directly or through the superclasses of its
+    /// superclasses ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    SuperclassCycle {
+        /// The class on the cycle.
+        class: Name,
+    },
+    /// An impl's context needs a goal that is no proper subterm of its head ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    ContextNotSubterm {
+        /// The impl whose context needs it.
+        implementation: mlkc_hir_def::ImplLoc,
+        /// The goal that is not smaller than the head.
+        goal: ClassApplication,
+    },
+    /// A public impl lives in a module none of the types of its head belongs to ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    MisplacedImpl {
+        /// The impl that is misplaced.
+        implementation: mlkc_hir_def::ImplLoc,
+    },
+    /// A non-public impl carries equations and its head is not sealed to its scope
+    /// ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    UnsealedPrivateImpl {
+        /// The impl whose head is not sealed.
+        implementation: mlkc_hir_def::ImplLoc,
+    },
+    /// A public impl mentions a type its readers cannot name ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    PrivateTypeInPublicImpl {
+        /// The impl that mentions it.
+        implementation: mlkc_hir_def::ImplLoc,
+        /// The type that is not public.
+        ty: Ty,
+    },
 }
 
 impl TypeError {
@@ -445,6 +486,33 @@ impl TypeError {
                 format!(
                     "`{implementation:?}` does not satisfy the `required` formula `{formula}` of \
                      its class"
+                )
+            },
+            Self::SuperclassCycle { class } => {
+                format!("the superclasses of `{class:?}` form a cycle")
+            },
+            Self::ContextNotSubterm {
+                implementation,
+                goal,
+            } => {
+                format!(
+                    "the context of `{implementation:?}` needs `{goal}`, and its head has no such \
+                     subterm"
+                )
+            },
+            Self::MisplacedImpl { implementation } => {
+                format!("`{implementation:?}` is public, and it lives in no module its head names")
+            },
+            Self::UnsealedPrivateImpl { implementation } => {
+                format!(
+                    "`{implementation:?}` is not public, carries equations, and its head names no \
+                     type sealed to its module"
+                )
+            },
+            Self::PrivateTypeInPublicImpl { implementation, ty } => {
+                format!(
+                    "the public impl `{implementation:?}` mentions the type `{ty}`, which is not \
+                     public"
                 )
             },
             Self::ImplMemberNotInClass {
@@ -809,6 +877,15 @@ impl TypeError {
             Self::UnsatisfiedRequired { .. } => {
                 "no alternative of this formula is satisfied".to_owned()
             },
+            Self::SuperclassCycle { .. } => "this class is on the cycle".to_owned(),
+            Self::ContextNotSubterm { .. } => "this goal is not smaller than the head".to_owned(),
+            Self::MisplacedImpl { .. } => {
+                "this impl is next to none of the types it names".to_owned()
+            },
+            Self::UnsealedPrivateImpl { .. } => "this head is not sealed".to_owned(),
+            Self::PrivateTypeInPublicImpl { .. } => {
+                "this type is not as visible as the impl".to_owned()
+            },
         }
     }
 
@@ -889,6 +966,42 @@ impl TypeError {
             Self::RedundantRequired { .. } => {
                 vec![
                     "naming it is redundant: a method without a body is always required".to_owned(),
+                ]
+            },
+            Self::SuperclassCycle { .. } => {
+                vec![
+                    "a class may not name itself, directly or through the superclasses of its \
+                     superclasses"
+                        .to_owned(),
+                ]
+            },
+            Self::ContextNotSubterm { .. } => {
+                vec![
+                    "a context argument is a parameter of the impl or a proper subterm of an \
+                     argument of its head, and the subterm order makes context reduction \
+                     terminate"
+                        .to_owned(),
+                ]
+            },
+            Self::MisplacedImpl { .. } => {
+                vec![
+                    "a public impl lives next to the class, next to the implemented type, or next \
+                     to a type used as a parameter"
+                        .to_owned(),
+                ]
+            },
+            Self::UnsealedPrivateImpl { .. } => {
+                vec![
+                    "a non-public impl may carry equations only when its head mentions a type \
+                     invisible outside its module, so that no public type depends on the equation"
+                        .to_owned(),
+                ]
+            },
+            Self::PrivateTypeInPublicImpl { .. } => {
+                vec![
+                    "a public impl's head, context, and equations are part of the interface, and \
+                     every type they mention must be public too"
+                        .to_owned(),
                 ]
             },
             Self::UnsatisfiedRequired { .. } => {
@@ -980,6 +1093,11 @@ impl DiagKind for TypeError {
             Self::RequiredNotAMember { .. } => "50",
             Self::RedundantRequired { .. } => "51",
             Self::UnsatisfiedRequired { .. } => "52",
+            Self::SuperclassCycle { .. } => "53",
+            Self::ContextNotSubterm { .. } => "54",
+            Self::MisplacedImpl { .. } => "55",
+            Self::UnsealedPrivateImpl { .. } => "56",
+            Self::PrivateTypeInPublicImpl { .. } => "57",
         }
     }
 }

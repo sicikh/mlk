@@ -1,0 +1,29 @@
+---
+source: crates/mlkc-driver/tests/project_spec.rs
+expression: snapshot
+---
+## `project::main`
+
+### Diagnostics
+
+typechecker[54]: the context of `impl show-list` needs `Show[List['0]]`, and its head has no such subterm  @452..556 (this goal is not smaller than the head)
+  note: a context argument is a parameter of the impl or a proper subterm of an argument of its head, and the subterm order makes context reduction terminate
+typechecker[53]: the superclasses of `Loop` form a cycle  @125..158 (this class is on the cycle)
+  note: a class may not name itself, directly or through the superclasses of its superclasses
+typechecker[57]: the public impl `impl show-secret` mentions the type `Secret`, which is not public  @668..752 (this type is not as visible as the impl)
+  note: a public impl's head, context, and equations are part of the interface, and every type they mention must be public too
+typechecker[56]: `impl index-person` is not public, carries equations, and its head names no type sealed to its module  @934..1000 (this head is not sealed)
+  note: a non-public impl may carry equations only when its head mentions a type invisible outside its module, so that no public type depends on the equation
+
+## `project::rogue`
+
+### Diagnostics
+
+typechecker[55]: `impl show-shape-rogue` is public, and it lives in no module its head names  @149..246 (this impl is next to none of the types it names)
+  note: a public impl lives next to the class, next to the implemented type, or next to a type used as a parameter
+
+## `project::shapes`
+
+### Diagnostics
+
+No diagnostics.

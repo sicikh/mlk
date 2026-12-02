@@ -1,0 +1,95 @@
+---
+source: crates/mlkc-typeck/tests/project_spec.rs
+expression: snapshot
+---
+## `project::main`
+
+### Type Surface
+
+```
+MODULE TYPES
+  data Person = Person
+  data List = Nil | Cons(head: '0, tail: List['0])
+  data Secret = Secret
+  class Show
+    parameter: Type
+    member show: ('0) -> String
+  class Loop
+    parameter: Type
+    superclass: Loop['0]
+  class Index
+    parameter: Type
+    parameter: Type
+    assoc Output
+  impl show-person: Show[Person]
+  impl show-list: Show[List['0]]
+    context: Show[List['0]]
+  impl show-secret: Show[Secret]
+  impl index-person: Index[Person, Int]
+    equation Output = Int
+```
+
+### Checked Bodies
+
+`member impl show-person::show`
+
+```
+CHECKED BODY
+  expr #0: String
+  pat #0: Person
+```
+
+`member impl show-list::show`
+
+```
+CHECKED BODY
+  expr #0: String
+  pat #0: List['0]
+```
+
+`member impl show-secret::show`
+
+```
+CHECKED BODY
+  expr #0: String
+  pat #0: Secret
+```
+
+## `project::rogue`
+
+### Type Surface
+
+```
+MODULE TYPES
+  impl show-shape-rogue: Show[Shape]
+```
+
+### Checked Bodies
+
+`member impl show-shape-rogue::show`
+
+```
+CHECKED BODY
+  expr #0: String
+  pat #0: Shape
+```
+
+## `project::shapes`
+
+### Type Surface
+
+```
+MODULE TYPES
+  data Shape = Circle | Square
+  impl show-shape: Show[Shape]
+```
+
+### Checked Bodies
+
+`member impl show-shape::show`
+
+```
+CHECKED BODY
+  expr #0: String
+  pat #0: Shape
+```

@@ -1,9 +1,14 @@
-//! The coherence of the impl tables of a project ([ADR-0036], [ADR-0038]).
+//! The conformance of the class and impl tables of a project ([ADR-0036], [ADR-0038]).
 //!
 //! A class with associated types needs one canonical equation per projection, so no two public
 //! searched impls of it may have unifiable heads ([ADR-0036]). A searched impl in turn covers
 //! every parameter of its head, and an explicit impl may not be declared for such a class: two
 //! explicit equations could give one projection different results.
+//!
+//! The other rules of the record are read here as well, because they are the same kind of fact:
+//! the superclass graph has no cycle; a context argument is no larger than the head; a public
+//! impl lives next to a type it names and mentions only public types; a non-public impl carries
+//! equations only over a sealed head.
 //!
 //! The pass is project-wide, pure, and deterministic: it reads the canonical surfaces of the
 //! project in the order of their modules and reports the places of the impls that disagree.
@@ -11,8 +16,13 @@
 //! [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
 //! [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
 
-use mlkc_hir_def::{EntityLoc, ImplLoc, ItemLoc, MemberOwner, ModuleId, TypeVarId, TypeVarOwner};
-use mlkc_hir_ty::{CanonicalTypes, ClassType, ImplType, ModuleTypes, Ty};
+use std::collections::{BTreeMap, BTreeSet};
+
+use mlkc_hir_def::{
+    AdtLoc, ClassLoc, EntityLoc, ImplLoc, ItemLoc, ItemLocLike, MemberOwner, ModuleId, Name,
+    TypeVarId, TypeVarOwner,
+};
+use mlkc_hir_ty::{CanonicalTypes, ClassApplication, ClassType, ImplType, ModuleTypes, Ty};
 
 use crate::diagnostic::{TypeDiag, TypeError, TypePlace};
 
@@ -46,6 +56,8 @@ pub fn check_coherence(canonical: &CanonicalTypes) -> Vec<CoherenceDiag> {
     let mut found = Vec::new();
     let mut overlapping: Vec<(EntityLoc<ImplLoc>, Vec<Ty>)> = Vec::new();
 
+    check_superclass_cycles(canonical, &mut found);
+
     for (_, surface) in &surfaces {
         for (implementation, shape) in surface.impls() {
             let Some(head) = shape.head() else {
@@ -56,8 +68,15 @@ pub fn check_coherence(canonical: &CanonicalTypes) -> Vec<CoherenceDiag> {
             };
 
             if !shape.is_public() {
+                check_sealed_head(implementation, shape, head, canonical, &mut found);
                 continue;
             }
+
+            if !shape.is_explicit() {
+                check_placement(implementation, class, head, &mut found);
+            }
+
+            check_public_types(implementation, shape, head, canonical, &mut found);
 
             if shape.is_explicit() {
                 if !class.associates().is_empty() {
@@ -105,6 +124,246 @@ pub fn check_coherence(canonical: &CanonicalTypes) -> Vec<CoherenceDiag> {
     }
 
     found
+}
+
+/// Reports every class on a cycle of the superclass graph ([ADR-0036]):
+///
+/// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+fn check_superclass_cycles(canonical: &CanonicalTypes, found: &mut Vec<CoherenceDiag>) {
+    let mut graph: BTreeMap<EntityLoc<ClassLoc>, Vec<EntityLoc<ClassLoc>>> = BTreeMap::new();
+
+    for (_, surface) in canonical.modules() {
+        for (class, shape) in surface.classes() {
+            graph.insert(
+                class.clone(),
+                shape
+                    .superclasses()
+                    .iter()
+                    .map(|superclass| superclass.class().clone())
+                    .collect(),
+            );
+        }
+    }
+
+    let mut on_cycle: BTreeSet<EntityLoc<ClassLoc>> = BTreeSet::new();
+
+    for class in graph.keys() {
+        if reaches(&graph, class, class, &mut Vec::new()) {
+            on_cycle.insert(class.clone());
+        }
+    }
+
+    for class in on_cycle {
+        let name = class.item.name().cloned().unwrap_or_else(Name::missing);
+
+        found.push(CoherenceDiag {
+            module: class.module,
+            diag: TypeDiag::new(
+                TypeError::SuperclassCycle { class: name },
+                TypePlace::Entity(ItemLoc::Class(class.item)),
+            ),
+        });
+    }
+}
+
+/// Whether a superclass path from `from` comes back to `target` without leaving the graph.
+fn reaches(
+    graph: &BTreeMap<EntityLoc<ClassLoc>, Vec<EntityLoc<ClassLoc>>>,
+    from: &EntityLoc<ClassLoc>,
+    target: &EntityLoc<ClassLoc>,
+    visiting: &mut Vec<EntityLoc<ClassLoc>>,
+) -> bool {
+    let Some(next) = graph.get(from) else {
+        return false;
+    };
+
+    for next in next {
+        if next == target {
+            return true;
+        }
+
+        if visiting.contains(next) {
+            continue;
+        }
+
+        visiting.push(next.clone());
+
+        if reaches(graph, next, target, visiting) {
+            return true;
+        }
+
+        visiting.pop();
+    }
+
+    false
+}
+
+/// Checks that a public searched impl lives next to a type its head names ([ADR-0036]).
+///
+/// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+fn check_placement(
+    implementation: &EntityLoc<ImplLoc>,
+    class: &ClassType,
+    head: &ClassApplication,
+    found: &mut Vec<CoherenceDiag>,
+) {
+    let module = implementation.module;
+
+    if class.class().module == module || head.args().iter().any(|arg| names_module(arg, module)) {
+        return;
+    }
+
+    found.push(diag(implementation, TypeError::MisplacedImpl {
+        implementation: implementation.item.clone(),
+    }));
+}
+
+/// Whether `ty` names a type constructor, a class, or a data type of `module`.
+fn names_module(ty: &Ty, module: ModuleId) -> bool {
+    match ty {
+        Ty::Adt { adt, args } => {
+            adt.module == module || args.iter().any(|arg| names_module(arg, module))
+        },
+        Ty::Project { class, args, .. } | Ty::Dict { class, args } => {
+            class.module == module || args.iter().any(|arg| names_module(arg, module))
+        },
+        Ty::App { fun, args } => {
+            names_module(fun, module) || args.iter().any(|arg| names_module(arg, module))
+        },
+        Ty::Fn { params, ret } => {
+            params.iter().any(|param| names_module(param, module)) || names_module(ret, module)
+        },
+        Ty::Lam { body, .. } => names_module(body, module),
+        Ty::Param(_) | Ty::Error | Ty::Arrow | Ty::Bound(_) => false,
+    }
+}
+
+/// Checks that a non-public impl with equations has a head sealed to its module ([ADR-0036]).
+///
+/// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+fn check_sealed_head(
+    implementation: &EntityLoc<ImplLoc>,
+    shape: &ImplType,
+    head: &ClassApplication,
+    canonical: &CanonicalTypes,
+    found: &mut Vec<CoherenceDiag>,
+) {
+    if shape.equations().is_empty() {
+        return;
+    }
+
+    let module = implementation.module;
+    let sealed = head
+        .args()
+        .iter()
+        .any(|arg| names_sealed_type(arg, module, canonical));
+
+    if !sealed {
+        found.push(diag(implementation, TypeError::UnsealedPrivateImpl {
+            implementation: implementation.item.clone(),
+        }));
+    }
+}
+
+/// Whether `ty` names a data type of `module` that is not public.
+fn names_sealed_type(ty: &Ty, module: ModuleId, canonical: &CanonicalTypes) -> bool {
+    match ty {
+        Ty::Adt { adt, args } => {
+            (adt.module == module && !is_public_data(canonical, adt))
+                || args
+                    .iter()
+                    .any(|arg| names_sealed_type(arg, module, canonical))
+        },
+        Ty::Project { args, .. } | Ty::Dict { args, .. } => {
+            args.iter()
+                .any(|arg| names_sealed_type(arg, module, canonical))
+        },
+        Ty::App { fun, args } => {
+            names_sealed_type(fun, module, canonical)
+                || args
+                    .iter()
+                    .any(|arg| names_sealed_type(arg, module, canonical))
+        },
+        Ty::Fn { params, ret } => {
+            params
+                .iter()
+                .any(|param| names_sealed_type(param, module, canonical))
+                || names_sealed_type(ret, module, canonical)
+        },
+        Ty::Lam { body, .. } => names_sealed_type(body, module, canonical),
+        Ty::Param(_) | Ty::Error | Ty::Arrow | Ty::Bound(_) => false,
+    }
+}
+
+/// Checks that a public impl mentions only public data types ([ADR-0036]).
+///
+/// The head, the context, and the right-hand sides of the equations are the interface of the
+/// impl; a reader outside the module must be able to name every type of it.
+///
+/// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+fn check_public_types(
+    implementation: &EntityLoc<ImplLoc>,
+    shape: &ImplType,
+    head: &ClassApplication,
+    canonical: &CanonicalTypes,
+    found: &mut Vec<CoherenceDiag>,
+) {
+    let types = head
+        .args()
+        .iter()
+        .chain(shape.constraints().iter().flat_map(|goal| goal.args()))
+        .chain(shape.equations().iter().map(|equation| equation.ty()));
+
+    for ty in types {
+        if let Some(private) = first_private_type(ty, canonical) {
+            found.push(diag(implementation, TypeError::PrivateTypeInPublicImpl {
+                implementation: implementation.item.clone(),
+                ty: private,
+            }));
+
+            return;
+        }
+    }
+}
+
+/// The first data type `ty` mentions that is not public, if there is one.
+fn first_private_type(ty: &Ty, canonical: &CanonicalTypes) -> Option<Ty> {
+    match ty {
+        Ty::Adt { adt, args } => {
+            if !is_public_data(canonical, adt) {
+                Some(ty.clone())
+            } else {
+                args.iter()
+                    .find_map(|arg| first_private_type(arg, canonical))
+            }
+        },
+        Ty::Project { args, .. } | Ty::Dict { args, .. } => {
+            args.iter()
+                .find_map(|arg| first_private_type(arg, canonical))
+        },
+        Ty::App { fun, args } => {
+            first_private_type(fun, canonical).or_else(|| {
+                args.iter()
+                    .find_map(|arg| first_private_type(arg, canonical))
+            })
+        },
+        Ty::Fn { params, ret } => {
+            params
+                .iter()
+                .find_map(|param| first_private_type(param, canonical))
+                .or_else(|| first_private_type(ret, canonical))
+        },
+        Ty::Lam { body, .. } => first_private_type(body, canonical),
+        Ty::Param(_) | Ty::Error | Ty::Arrow | Ty::Bound(_) => None,
+    }
+}
+
+/// Whether the data type is public in the canonical surface of its module.
+fn is_public_data(canonical: &CanonicalTypes, adt: &EntityLoc<AdtLoc>) -> bool {
+    canonical
+        .types(adt.module)
+        .and_then(|surface| surface.data(adt))
+        .is_some_and(|data| data.is_public())
 }
 
 /// Checks the members an impl of a class with associated types provides ([ADR-0036]).

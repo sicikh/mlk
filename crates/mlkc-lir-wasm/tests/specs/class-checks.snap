@@ -1,0 +1,104 @@
+---
+source: crates/mlkc-lir-wasm/tests/project_spec.rs
+expression: snapshot
+---
+## `project::main`
+
+`member impl show-person::show`
+
+show-person::show:
+```
+lir (entry b0) ret eqref
+  params: v0: (ref #1), v1: eqref, v2: eqref
+  locals: 
+  b0:
+    v3 = str "person"
+    return v3
+```
+
+Structure:
+
+```
+  leaf b0
+  return v3
+```
+
+`member impl show-list::show`
+
+show-list::show:
+```
+lir (entry b0) ret eqref
+  params: v0: (ref #1), v1: eqref, v2: eqref
+  locals: 
+  b0:
+    v3 = str "list"
+    return v3
+```
+
+Structure:
+
+```
+  leaf b0
+  return v3
+```
+
+`member impl show-secret::show`
+
+show-secret::show:
+```
+lir (entry b0) ret eqref
+  params: v0: (ref #1), v1: eqref, v2: eqref
+  locals: 
+  b0:
+    v3 = str "secret"
+    return v3
+```
+
+Structure:
+
+```
+  leaf b0
+  return v3
+```
+
+## `project::rogue`
+
+`member impl show-shape-rogue::show`
+
+show-shape-rogue::show:
+```
+lir (entry b0) ret eqref
+  params: v0: (ref #1), v1: eqref, v2: eqref
+  locals: 
+  b0:
+    v3 = str "shape from rogue"
+    return v3
+```
+
+Structure:
+
+```
+  leaf b0
+  return v3
+```
+
+## `project::shapes`
+
+`member impl show-shape::show`
+
+show-shape::show:
+```
+lir (entry b0) ret eqref
+  params: v0: (ref #1), v1: eqref, v2: eqref
+  locals: 
+  b0:
+    v3 = str "shape"
+    return v3
+```
+
+Structure:
+
+```
+  leaf b0
+  return v3
+```

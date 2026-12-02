@@ -1,0 +1,88 @@
+---
+source: crates/mlkc-resolve/tests/project_spec.rs
+expression: snapshot
+---
+## `project::main`
+
+### Resolution
+
+```
+SCOPE
+  Show
+  Person
+    ty: data Person in module #3 (public)
+  List
+    ty: data List in module #3 (public)
+  Secret
+    ty: data Secret in module #3 (private)
+  Int
+    ty: data Int in module #0 (private)
+  Unit
+    ty: data Unit in module #0 (private)
+  String
+    ty: data String in module #0 (private)
+  Bool
+    ty: data Bool in module #0 (private)
+  show-int
+  show-string
+  print-int
+    value: fun print-int in module #2 (private)
+  print-bool
+    value: fun print-bool in module #2 (private)
+  print-string
+    value: fun print-string in module #2 (private)
+```
+
+## `project::rogue`
+
+### Resolution
+
+```
+SCOPE
+  Show
+  Shape
+    ty: data Shape in module #4 (private)
+  Int
+    ty: data Int in module #0 (private)
+  Unit
+    ty: data Unit in module #0 (private)
+  String
+    ty: data String in module #0 (private)
+  Bool
+    ty: data Bool in module #0 (private)
+  show-int
+  show-string
+  print-int
+    value: fun print-int in module #2 (private)
+  print-bool
+    value: fun print-bool in module #2 (private)
+  print-string
+    value: fun print-string in module #2 (private)
+```
+
+## `project::shapes`
+
+### Resolution
+
+```
+SCOPE
+  Show
+  Shape
+    ty: data Shape in module #4 (public)
+  Int
+    ty: data Int in module #0 (private)
+  Unit
+    ty: data Unit in module #0 (private)
+  String
+    ty: data String in module #0 (private)
+  Bool
+    ty: data Bool in module #0 (private)
+  show-int
+  show-string
+  print-int
+    value: fun print-int in module #2 (private)
+  print-bool
+    value: fun print-bool in module #2 (private)
+  print-string
+    value: fun print-string in module #2 (private)
+```

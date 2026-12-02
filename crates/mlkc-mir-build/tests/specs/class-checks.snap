@@ -1,0 +1,135 @@
+---
+source: crates/mlkc-mir-build/tests/project_spec.rs
+expression: snapshot
+---
+## `project::main`
+
+### MIR
+
+`member impl show-person::show`
+
+CFG form:
+
+```
+fun show (entry b0)
+  params: v0: dict Show[Person], v1: '0
+  b0:
+    l0 = use v0
+    l1(x) = use v1
+    l2 = const "person"
+    return l2
+```
+
+SSA form:
+
+```
+fun show (entry b0)
+  params: v0: dict Show[Person], v1: '0
+  b0:
+    v2 = const "person"
+    return v2
+```
+
+`member impl show-list::show`
+
+CFG form:
+
+```
+fun show (entry b0)
+  params: v0: dict Show[List['0]], v1: '0
+  b0:
+    l0 = use v0
+    l1(x) = use v1
+    l2 = const "list"
+    return l2
+```
+
+SSA form:
+
+```
+fun show (entry b0)
+  params: v0: dict Show[List['0]], v1: '0
+  b0:
+    v2 = const "list"
+    return v2
+```
+
+`member impl show-secret::show`
+
+CFG form:
+
+```
+fun show (entry b0)
+  params: v0: dict Show[Secret], v1: '0
+  b0:
+    l0 = use v0
+    l1(x) = use v1
+    l2 = const "secret"
+    return l2
+```
+
+SSA form:
+
+```
+fun show (entry b0)
+  params: v0: dict Show[Secret], v1: '0
+  b0:
+    v2 = const "secret"
+    return v2
+```
+
+## `project::rogue`
+
+### MIR
+
+`member impl show-shape-rogue::show`
+
+CFG form:
+
+```
+fun show (entry b0)
+  params: v0: dict Show[Shape], v1: '0
+  b0:
+    l0 = use v0
+    l1(x) = use v1
+    l2 = const "shape from rogue"
+    return l2
+```
+
+SSA form:
+
+```
+fun show (entry b0)
+  params: v0: dict Show[Shape], v1: '0
+  b0:
+    v2 = const "shape from rogue"
+    return v2
+```
+
+## `project::shapes`
+
+### MIR
+
+`member impl show-shape::show`
+
+CFG form:
+
+```
+fun show (entry b0)
+  params: v0: dict Show[Shape], v1: '0
+  b0:
+    l0 = use v0
+    l1(x) = use v1
+    l2 = const "shape"
+    return l2
+```
+
+SSA form:
+
+```
+fun show (entry b0)
+  params: v0: dict Show[Shape], v1: '0
+  b0:
+    v2 = const "shape"
+    return v2
+```

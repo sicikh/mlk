@@ -414,6 +414,25 @@ pub fn resolve_module_types(
                 });
                 let head_class = head.as_ref().map(|head| head.class().clone());
 
+                // A derived impl's context is the structural one of the data, and its per-type
+                // binders are the exception of [ADR-0039]; every other impl keeps the subterm
+                // condition of [ADR-0036].
+                //
+                // [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+                // [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
+                if !data.derived
+                    && let Some(head) = &head
+                {
+                    check_context_subterms(
+                        &entity,
+                        head,
+                        &parameters,
+                        &constraints,
+                        &place,
+                        &mut diagnostics,
+                    );
+                }
+
                 let mut equations = Vec::new();
 
                 if let mlkc_hir_def::item_data::ImplBodyData::Members(members) = &data.body {
@@ -986,6 +1005,60 @@ fn member_type(
     (Ty::function(params, ret), diagnostics)
 }
 
+/// Checks that every context argument of an impl is no larger than its head ([ADR-0036]).
+///
+/// An argument of a context goal is a parameter of the impl or a proper subterm of an argument
+/// of the head; the subterm order is what makes context reduction terminate. An explicit impl
+/// may pass a free parameter unchanged, and that is the parameter case.
+///
+/// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+fn check_context_subterms(
+    implementation: &EntityLoc<ImplLoc>,
+    head: &ClassApplication,
+    parameters: &[Ty],
+    constraints: &[ClassApplication],
+    place: &TypePlace,
+    diagnostics: &mut Vec<TypeDiag>,
+) {
+    for goal in constraints {
+        let smaller = goal.args().iter().all(|arg| {
+            parameters.contains(arg)
+                || head
+                    .args()
+                    .iter()
+                    .any(|head_arg| proper_subterm(arg, head_arg))
+        });
+
+        if !smaller {
+            diagnostics.push(TypeDiag::new(
+                TypeError::ContextNotSubterm {
+                    implementation: implementation.item.clone(),
+                    goal: goal.clone(),
+                },
+                place.clone(),
+            ));
+        }
+    }
+}
+
+/// Whether `ty` occurs inside `within`, and is not the whole of it.
+fn proper_subterm(ty: &Ty, within: &Ty) -> bool {
+    match within {
+        Ty::Adt { args, .. }
+        | Ty::Project { args, .. }
+        | Ty::Dict { args, .. }
+        | Ty::App { args, .. } => args.iter().any(|arg| arg == ty || proper_subterm(ty, arg)),
+        Ty::Fn { params, ret } => {
+            params
+                .iter()
+                .any(|param| param == ty || proper_subterm(ty, param))
+                || proper_subterm(ty, ret)
+        },
+        Ty::Lam { body, .. } => **body == *ty || proper_subterm(ty, body),
+        Ty::Param(_) | Ty::Error | Ty::Arrow | Ty::Bound(_) => false,
+    }
+}
+
 /// Checks the names a `required` formula writes ([ADR-0036]).
 ///
 /// A name is a member of the class, and a member with a body is what the formula may require:
@@ -1062,7 +1135,7 @@ mod tests {
     use crate::{coherence::check_coherence, diagnostic::TypeDiag};
 
     /// The data types of the language, as a module of a test declares them.
-    const BUILTINS: &str = "#[builtin]\ndata Int\n\n#[builtin]\ndata Unit\n\n#[builtin]\ndata String\n\n#[builtin]\ndata Bool\n";
+    const BUILTINS: &str = "#[builtin]\npub data Int\n\n#[builtin]\npub data Unit\n\n#[builtin]\npub data String\n\n#[builtin]\npub data Bool\n";
 
     fn module(source: &str) -> ItemTree {
         let source = format!("{BUILTINS}\n{source}");
@@ -1378,6 +1451,59 @@ mod tests {
     }
 
     #[test]
+    fn a_class_may_not_be_its_own_superclass() {
+        let found = coherence_of("pub class A[a] : A[a] =\nend\n");
+
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(matches!(
+            found[0].diag().error(),
+            TypeError::SuperclassCycle { .. }
+        ));
+    }
+
+    #[test]
+    fn a_public_impl_mentions_only_public_types() {
+        let found = coherence_of(
+            "pub class Show[a] =\n    fun show(x: a): String\nend\n\n\
+             data Secret = Secret\n\n\
+             pub impl show-secret : Show[Secret] =\n    \
+             fun show(x: Secret): String = \"secret\"\nend\n",
+        );
+
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(matches!(
+            found[0].diag().error(),
+            TypeError::PrivateTypeInPublicImpl { .. }
+        ));
+    }
+
+    #[test]
+    fn a_private_impl_with_equations_needs_a_sealed_head() {
+        let found = coherence_of(
+            "pub class Index[Collection, Key] =\n    type Output\nend\n\n\
+             pub data Color = Red | Green\n\n\
+             impl color-index : Index[Color, Int] =\n    type Output = Int\nend\n",
+        );
+
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(matches!(
+            found[0].diag().error(),
+            TypeError::UnsealedPrivateImpl { .. }
+        ));
+    }
+
+    #[test]
+    fn a_private_impl_over_a_private_type_is_sealed() {
+        let found = coherence_of(
+            "pub class Index[Collection, Key] =\n    type Output\nend\n\n\
+             data Secret = Secret\n\n\
+             impl secret-index : Index[Secret, Int] =\n    type Output = Int\nend\n",
+        );
+
+        assert!(found.is_empty(), "{found:?}");
+    }
+
+    #[test]
     fn an_ascription_is_stored_against_the_binder_it_names() {
         let tree = module(
             "pub class Index[Collection, Key] =\n    type Output\nend\n\n\
@@ -1524,6 +1650,38 @@ mod tests {
             }),
             "{diagnostics:?}",
         );
+    }
+
+    #[test]
+    fn a_context_argument_is_no_larger_than_the_head() {
+        let tree = module(
+            "pub class Show[a] =\n    fun show(x: a): String\nend\n\n\
+             pub data List[a] = Nil | Cons(head: a, tail: List[a])\n\n\
+             pub impl show-list[a]{s : Show[List[a]]} : Show[List[a]] =\n    \
+             fun show(x: List[a]): String = \"list\"\nend\n",
+        );
+        let (resolution, deps) = world(&tree);
+        let (_, diagnostics) = resolve_module_types(&tree, &resolution, &deps);
+
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert!(matches!(
+            diagnostics[0].error(),
+            TypeError::ContextNotSubterm { .. }
+        ));
+    }
+
+    #[test]
+    fn a_context_argument_under_the_head_is_allowed() {
+        let tree = module(
+            "pub class Show[a] =\n    fun show(x: a): String\nend\n\n\
+             pub data List[a] = Nil | Cons(head: a, tail: List[a])\n\n\
+             pub impl show-list[a]{s : Show[a]} : Show[List[a]] =\n    \
+             fun show(x: List[a]): String = \"list\"\nend\n",
+        );
+        let (resolution, deps) = world(&tree);
+        let (_, diagnostics) = resolve_module_types(&tree, &resolution, &deps);
+
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
     }
 
     #[test]

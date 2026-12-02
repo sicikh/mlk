@@ -9,7 +9,7 @@
 
 use std::sync::Arc;
 
-use mlkc_hir_def::{AdtLoc, EntityLoc};
+use mlkc_hir_def::AdtRef;
 use mlkc_mir::FunctionLoc;
 
 /// One word.
@@ -57,8 +57,10 @@ pub enum Value {
 /// [adr-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DataValue {
-    /// The data type the value belongs to.
-    pub data: EntityLoc<AdtLoc>,
+    /// The data type the value belongs to ([ADR-0035]).
+    ///
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+    pub data: AdtRef,
     /// The constructor, by its place in the declaration.
     pub constructor: u32,
     /// The full fields, in declaration order.

@@ -104,6 +104,7 @@
 //! - [`diagnostic`] — what lowering found, as typed errors and the spans they are at.
 
 mod body;
+mod data;
 mod decl;
 pub mod derive;
 pub mod diagnostic;

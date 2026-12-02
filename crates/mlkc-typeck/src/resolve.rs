@@ -16,10 +16,10 @@
 //! [ADR-0016]: ../../docs/adr/0016-inter-module-resolution.md
 
 use mlkc_hir_def::{
-    AdtLoc, AliasLoc, AssocLoc, ClassLoc, ConstructorLoc, EntityLoc, Interface, ItemLocLike,
-    ItemTree, Kind, LocalTarget, ModuleId, Name, Namespace, PathAnchor, PathData, PatternMember,
-    ProjectId, Resolution, ResolveError, SelectorLoc, Target, TypePatternLoc, TypeRef, TypeVarId,
-    TypeVarOwner, ValueMember, Walk,
+    AdtLoc, AdtRef, AliasLoc, AssocLoc, ClassLoc, ConstructorLoc, EntityLoc, Interface,
+    ItemLocLike, ItemTree, Kind, LocalAdtId, LocalDefId, LocalTarget, ModuleId, Name, Namespace,
+    PathAnchor, PathData, PatternMember, ProjectId, Resolution, ResolveError, SelectorLoc, Target,
+    TypePatternLoc, TypeRef, TypeVarId, TypeVarOwner, ValueMember, Walk,
 };
 use mlkc_hir_ty::{AliasType, CheckDeps, ClassApplication, DataTypes, Ty};
 use rustc_hash::FxHashMap;
@@ -77,6 +77,15 @@ pub(crate) struct PathResolver<'a> {
     ///
     /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
     infer_allowed: bool,
+    /// The data types the body being checked declares, by their ids ([ADR-0035]).
+    ///
+    /// A local data type is not an entity of a module, so the module's surface does not hold
+    /// its shape: the check builds it where the `local` block is met and the resolver reads it
+    /// here. The ids are unique in the body, so a nested block adds to the map and no block
+    /// takes anything away.
+    ///
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+    local_datas: FxHashMap<LocalAdtId, DataTypes>,
 }
 
 impl<'a> PathResolver<'a> {
@@ -98,7 +107,25 @@ impl<'a> PathResolver<'a> {
             reported_cycles: Vec::new(),
             alias_diagnostics: Vec::new(),
             infer_allowed: false,
+            local_datas: FxHashMap::default(),
         }
+    }
+
+    /// Records the shape of a data type the body declares ([ADR-0035]).
+    ///
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+    pub(crate) fn declare_local_data(&mut self, id: LocalAdtId, shape: DataTypes) {
+        self.local_datas.insert(id, shape);
+    }
+
+    /// The shape of a data type the body declares.
+    pub(crate) fn local_data(&self, id: LocalAdtId) -> Option<&DataTypes> {
+        self.local_datas.get(&id)
+    }
+
+    /// The shapes of the data types the body declares, for the check to keep.
+    pub(crate) fn local_datas(&self) -> &FxHashMap<LocalAdtId, DataTypes> {
+        &self.local_datas
     }
 
     /// The type a written type denotes.
@@ -559,7 +586,7 @@ impl<'a> PathResolver<'a> {
 
             return (
                 Some(ValueMember::Constructor(ConstructorLoc::new(
-                    data.clone(),
+                    AdtRef::Module(data.clone()),
                     name,
                 ))),
                 Vec::new(),
@@ -578,7 +605,7 @@ impl<'a> PathResolver<'a> {
             if self.constructor_visible(data, shape, index, false) {
                 return (
                     Some(ValueMember::Constructor(ConstructorLoc::new(
-                        data.clone(),
+                        AdtRef::Module(data.clone()),
                         name,
                     ))),
                     Vec::new(),
@@ -591,7 +618,7 @@ impl<'a> PathResolver<'a> {
         if shape.total_label(&name).is_some() && self.label_visible(data, &name) {
             return (
                 Some(ValueMember::Selector(SelectorLoc {
-                    data: data.clone(),
+                    data: AdtRef::Module(data.clone()),
                     label: name,
                 })),
                 Vec::new(),
@@ -636,7 +663,7 @@ impl<'a> PathResolver<'a> {
 
             return (
                 Some(PatternMember::Constructor(ConstructorLoc::new(
-                    data.clone(),
+                    AdtRef::Module(data.clone()),
                     name,
                 ))),
                 Vec::new(),
@@ -656,7 +683,7 @@ impl<'a> PathResolver<'a> {
         {
             return (
                 Some(PatternMember::Constructor(ConstructorLoc::new(
-                    data.clone(),
+                    AdtRef::Module(data.clone()),
                     name,
                 ))),
                 Vec::new(),
@@ -783,6 +810,41 @@ impl<'a> PathResolver<'a> {
             return (ty, errors);
         }
 
+        // The name of a data type the body declares is not a name of the module: the shape the
+        // check built where the `local` block was met is what the name denotes ([ADR-0035]).
+        //
+        // [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+        if let PathAnchor::Local(LocalDefId::Data(id)) = path.anchor {
+            let arity = self
+                .local_data(id)
+                .map_or(0, |shape| shape.parameters().len());
+
+            if !path.segments.is_empty() {
+                errors.push(TypeError::NestedName {
+                    name: path.segments[0].name.clone(),
+                });
+            }
+
+            if args.len() != arity {
+                errors.push(TypeError::TypeArity {
+                    ty: Ty::Adt {
+                        adt: AdtRef::Local(id),
+                        args: args.clone(),
+                    },
+                    expected: arity,
+                    found: args.len(),
+                });
+            }
+
+            return (
+                Ty::Adt {
+                    adt: AdtRef::Local(id),
+                    args,
+                },
+                errors,
+            );
+        }
+
         let (entity, mut found) = self.entity_of(path, Namespace::Ty);
         errors.append(&mut found);
 
@@ -797,7 +859,13 @@ impl<'a> PathResolver<'a> {
                     item: adt,
                 };
 
-                (Ty::Adt { adt, args }, errors)
+                (
+                    Ty::Adt {
+                        adt: AdtRef::Module(adt),
+                        args,
+                    },
+                    errors,
+                )
             },
             Err(_) => {
                 match AliasLoc::try_from(entity.item.clone()) {
@@ -1401,7 +1469,20 @@ impl<'a> PathResolver<'a> {
     /// the stage was given ([ADR-0038]).
     ///
     /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
-    fn data_kinds(&self, adt: &EntityLoc<AdtLoc>) -> Option<Vec<Kind>> {
+    fn data_kinds(&self, adt: &AdtRef) -> Option<Vec<Kind>> {
+        let adt = match adt {
+            AdtRef::Module(adt) => adt,
+            // The kinds of a local data type come from the shape the check built for it: the
+            // body is where its declaration is, and no module surface holds it ([ADR-0035]).
+            //
+            // [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+            AdtRef::Local(id) => {
+                return self
+                    .local_data(*id)
+                    .map(|shape| shape.parameter_kinds().to_vec());
+            },
+        };
+
         if adt.module == self.module {
             return adt.item.data_in(self.tree).map(|data| {
                 data.parameters

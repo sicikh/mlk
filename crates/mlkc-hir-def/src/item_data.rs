@@ -16,7 +16,7 @@ use crate::{
     kind::Kind,
     macros::{define_entity_data, for_each_item_kind},
     name::Name,
-    path::PlainPathId,
+    path::{PathAnchor, PlainPathId},
     type_ref::{TypeRef, TypeVarId, TypeVarOwner},
 };
 
@@ -181,6 +181,19 @@ impl Signature {
         }
         if let Some(ret) = &mut self.ret {
             ret.resolve_with(scope, vars);
+        }
+    }
+
+    /// Anchors the names of the signature that name an entity the enclosing body declares.
+    pub(crate) fn anchor_locals(&mut self, locals: &[(Name, PathAnchor)]) {
+        for param in &mut self.params {
+            if let Some(ty) = &mut param.ty {
+                ty.anchor_locals(locals);
+            }
+        }
+
+        if let Some(ret) = &mut self.ret {
+            ret.anchor_locals(locals);
         }
     }
 }
@@ -506,6 +519,18 @@ impl ConstraintListData {
             equation.rhs.resolve_with(scope, vars);
         }
     }
+
+    /// Anchors the names of the constraints that name an entity the enclosing body declares.
+    pub(crate) fn anchor_locals(&mut self, locals: &[(Name, PathAnchor)]) {
+        for binder in &mut self.binders {
+            binder.ty.anchor_locals(locals);
+        }
+
+        for equation in &mut self.equations {
+            equation.lhs.anchor_locals(locals);
+            equation.rhs.anchor_locals(locals);
+        }
+    }
 }
 
 /// One constraint binder: the name a dictionary is passed under, and the class it is for.
@@ -806,6 +831,17 @@ impl EntryData {
             dictionary.resolve(scope, vars);
         }
     }
+
+    /// Anchors the names of the entry that name an entity the enclosing body declares.
+    pub(crate) fn anchor_locals(&mut self, locals: &[(Name, PathAnchor)]) {
+        for ty in &mut self.type_args {
+            ty.anchor_locals(locals);
+        }
+
+        for dictionary in &mut self.dictionaries {
+            dictionary.anchor_locals(locals);
+        }
+    }
 }
 
 /// One dictionary of a list a call or an entry supplies: an entry, or an entry filling a named
@@ -829,6 +865,14 @@ impl DictionaryEntryData {
         match self {
             Self::Plain(entry) => entry.resolve(scope, vars),
             Self::Named { entry, .. } => entry.resolve(scope, vars),
+        }
+    }
+
+    /// Anchors the names of the entry that name an entity the enclosing body declares.
+    pub(crate) fn anchor_locals(&mut self, locals: &[(Name, PathAnchor)]) {
+        match self {
+            Self::Plain(entry) => entry.anchor_locals(locals),
+            Self::Named { entry, .. } => entry.anchor_locals(locals),
         }
     }
 }

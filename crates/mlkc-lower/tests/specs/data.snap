@@ -109,6 +109,14 @@ ITEM TREE
     visibility: public
     param: Email -> data Email
     ret: String -> use String
+  fun boxed-sum  @2.23
+    visibility: public
+    param: Int -> use Int
+    ret: Int -> use Int
+  fun count-down  @2.24
+    visibility: public
+    param: Int -> use Int
+    ret: Int -> use Int
   use Int  prelude
     path: std::prelude::Int
     visibility: private
@@ -453,4 +461,82 @@ paths
   path#0  email -> binding pat#0
   path#1  Email -> unresolved
   path#2  value -> binding pat#1
+```
+
+`fun boxed-sum`
+
+```
+BODY fun boxed-sum in module #3
+
+root expr#7
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  field expr#0 value
+  expr#2  path path#1
+  expr#3  path path#2
+  expr#4  path path#3
+  expr#5  call expr#3 (expr#4)
+  expr#6  call expr#2 (expr#5)
+  expr#7  local (data#0, fun#0) in expr#6
+pats
+  pat#0  bind value
+  pat#1  bind box
+paths
+  path#0  box -> binding pat#1
+  path#1  unbox -> local fun#0
+  path#2  Box -> local data#0
+  path#3  value -> binding pat#0
+functions
+  fun#0  unbox  root expr#1
+    params pat#1
+    param: Box -> local data#0
+    ret: Int -> use Int
+```
+
+`fun count-down`
+
+```
+BODY fun count-down in module #3
+
+root expr#15
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  literal 0
+  expr#2  literal 1
+  expr#3  path path#3
+  expr#4  path path#4
+  expr#5  call expr#3 (expr#4)
+  expr#6  binary expr#2 + expr#5
+  expr#7  match expr#0 with | pat#2 => expr#1 | pat#4 => expr#6
+  expr#8  path path#3
+  expr#9  path path#5
+  expr#10  path path#5
+  expr#11  path path#6
+  expr#12  call expr#10 (expr#11)
+  expr#13  call expr#9 (expr#12)
+  expr#14  call expr#8 (expr#13)
+  expr#15  local (data#0, fun#0) in expr#14
+pats
+  pat#0  bind from
+  pat#1  bind nat
+  pat#2  path path#1
+  pat#3  bind pred
+  pat#4  constructor path#2 (pat#3)
+paths
+  path#0  nat -> binding pat#1
+  path#1  Nat::Zero -> local data#0
+  path#2  Nat::Succ -> local data#0
+  path#3  count -> local fun#0
+  path#4  pred -> binding pat#3
+  path#5  Succ -> local data#0
+  path#6  Zero -> local data#0
+functions
+  fun#0  count  root expr#7
+    params pat#1
+    param: Nat -> local data#0
+    ret: Int -> use Int
 ```

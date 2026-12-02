@@ -23,7 +23,7 @@
 //!
 //! [adr-0018]: ../../docs/adr/0018-values-as-words.md
 
-use mlkc_hir_def::{AdtLoc, EntityLoc};
+use mlkc_hir_def::AdtRef;
 use mlkc_hir_ty::{Builtins, Ty};
 use mlkc_mir::{
     BlockTarget, Callee, CodeRef, Const, Operand, PrimOp, Rvalue, StmtKind, Terminator, ValueId,
@@ -52,7 +52,7 @@ pub enum Refinement {
     /// A data value of a data type ([ADR-0040][adr-0040]).
     ///
     /// [adr-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
-    Data(EntityLoc<AdtLoc>),
+    Data(AdtRef),
     /// A word, and nothing more than that: an `eqref`.
     Word,
 }
@@ -132,11 +132,11 @@ pub(crate) fn of_ty(ty: &Ty, builtins: &Builtins) -> Refinement {
         return Refinement::Word;
     };
 
-    if adt == builtins.int() {
+    if adt.is(builtins.int()) {
         Refinement::Int
-    } else if adt == builtins.boolean() {
+    } else if adt.is(builtins.boolean()) {
         Refinement::Bool
-    } else if adt == builtins.unit() {
+    } else if adt.is(builtins.unit()) {
         Refinement::Unit
     } else {
         Refinement::Data(adt.clone())

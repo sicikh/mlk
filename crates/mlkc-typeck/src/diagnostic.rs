@@ -527,6 +527,16 @@ pub enum TypeError {
     ///
     /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
     InferenceHere,
+    /// A data type declared inside a `local` block leaves the block ([ADR-0035]).
+    ///
+    /// The block is the whole visibility of the data type: a value whose type names one cannot be
+    /// what the block gives back, and a closure whose type names one cannot leave it either.
+    ///
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+    LocalDataEscapes {
+        /// The data type.
+        data: mlkc_hir_def::Name,
+    },
     /// The entry of an alias leaves a parameter of its target free ([ADR-0036]).
     ///
     /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
@@ -757,6 +767,12 @@ impl TypeError {
             },
             Self::InferenceHere => {
                 "`?` leaves a type to inference, and only a body may write one".to_owned()
+            },
+            Self::LocalDataEscapes { data } => {
+                format!(
+                    "the block gives back a value of `{data:?}`, which is declared inside it and \
+                     cannot leave"
+                )
             },
             Self::ImplMemberNotInClass {
                 implementation,
@@ -1176,6 +1192,7 @@ impl TypeError {
             Self::LocalImplMissingMember { .. } => "the class requires this member".to_owned(),
             Self::LocalNameShadowed { .. } => "the name is already visible here".to_owned(),
             Self::InferenceHere => "a type belongs here".to_owned(),
+            Self::LocalDataEscapes { .. } => "the data type cannot leave the block".to_owned(),
         }
     }
 
@@ -1492,6 +1509,7 @@ impl DiagKind for TypeError {
             Self::LocalImplMissingMember { .. } => "70",
             Self::LocalNameShadowed { .. } => "71",
             Self::InferenceHere => "72",
+            Self::LocalDataEscapes { .. } => "73",
         }
     }
 }

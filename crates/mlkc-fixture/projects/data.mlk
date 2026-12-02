@@ -83,3 +83,29 @@ pub fun unwrap_email(email: Email): String =
     match email with
     | Email(value) => value
     end
+
+// A data type declared inside a body has the shape of a module one and none of its interface:
+// the `local` block is its whole visibility, and it cannot leave the block ([ADR-0035]).
+//
+// [adr-0035]: ../../../../docs/adr/0035-data-declarations-and-patterns.md
+pub fun boxed-sum(value: Int): Int =
+    local
+        data Box = Box(value: Int)
+        fun unbox(box: Box): Int = box.value
+    in
+        unbox(Box(value))
+
+// A local data type takes parameters, recurses, and is taken apart by patterns; a function of
+// the block may call itself ([ADR-0035]).
+//
+// [adr-0035]: ../../../../docs/adr/0035-data-declarations-and-patterns.md
+pub fun count-down(from: Int): Int =
+    local
+        data Nat = Zero | Succ(pred: Nat)
+        fun count(nat: Nat): Int =
+            match nat with
+            | Nat::Zero => 0
+            | Nat::Succ(pred) => 1 + count(pred)
+            end
+    in
+        count(Succ(Succ(Zero)))

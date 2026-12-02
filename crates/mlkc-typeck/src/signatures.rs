@@ -1416,7 +1416,7 @@ mod tests {
         let head = shape.head().expect("a head");
         assert_eq!(head.class(), &class);
         assert_eq!(head.args()[0], Ty::Adt {
-            adt: adt(&tree, "List"),
+            adt: adt(&tree, "List").into(),
             args: vec![Ty::Param(TypeVarId {
                 owner: TypeVarOwner::Entity(EntityLoc::from(implementation.clone())),
                 index: 0,
@@ -1458,7 +1458,7 @@ mod tests {
             .clone();
         let int = Ty::adt(adt(&tree, "Int"));
         let list_int = Ty::Adt {
-            adt: adt(&tree, "List"),
+            adt: adt(&tree, "List").into(),
             args: vec![int.clone()],
         };
         let projection = Ty::Project {
@@ -1926,7 +1926,7 @@ mod tests {
         let head = shape.head().expect("a head");
         assert_eq!(head.class(), &class);
         assert_eq!(head.args()[0], Ty::Adt {
-            adt: adt(&tree, "Box"),
+            adt: adt(&tree, "Box").into(),
             args: vec![Ty::Param(TypeVarId {
                 owner: TypeVarOwner::Entity(EntityLoc::from(implementation)),
                 index: 0,
@@ -2122,7 +2122,7 @@ mod tests {
             types.get(&entity(&tree, "f")),
             Some(&Ty::function(
                 vec![Ty::Adt {
-                    adt: pair,
+                    adt: pair.into(),
                     args: vec![int.clone(), boolean],
                 }],
                 int,

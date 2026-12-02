@@ -5,8 +5,9 @@ expression: snapshot
 ## Input
 
 ```mlk
-// The items of a `local` are the items of a module, and the language does not hold a type or an
-// import inside a body yet: the lowering reads the function and tells about the rest.
+// The items of a `local` are the items of a module, and the language does not hold every one of
+// them inside a body yet: the lowering reads the function and the data type, and tells about
+// the rest.
 
 #[builtin]
 data Int
@@ -81,7 +82,7 @@ exprs
   expr#3  path path#1
   expr#4  path path#2
   expr#5  call expr#3 (expr#4)
-  expr#6  local (fun#0) in expr#5
+  expr#6  local (data#0, fun#0) in expr#5
 pats
   pat#0  bind value
   pat#1  bind x
@@ -98,8 +99,7 @@ functions
 
 ## Lowering Diagnostics
 
-256..265: a `data` declared inside a body is not read yet
-274..303: a `use` declared inside a body is not read yet
+294..323: a `use` declared inside a body is not read yet
 
 ## Parse Diagnostics
 

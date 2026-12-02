@@ -14,8 +14,11 @@ use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::{
     def_map::{LocalScope, Namespace},
-    id::{LocalConstId, LocalDefId, LocalFunctionId, LocalImplId, LocalMemberId},
-    item_data::{ConstraintListData, DictionaryEntryData, Signature, TypeParameterData},
+    id::{LocalAdtId, LocalConstId, LocalDefId, LocalFunctionId, LocalImplId, LocalMemberId},
+    item_data::{
+        ConstraintListData, ConstructorData, DeriveData, DictionaryEntryData, FieldData, Signature,
+        TypeParameterData,
+    },
     name::Name,
     path::{PathAnchor, PathData, PathId},
     type_ref::{TypeRef, TypeVarId, TypeVarOwner},
@@ -349,6 +352,33 @@ pub struct LocalConstData {
     pub ty: Option<TypeRef>,
 }
 
+/// What a data type declared inside a body is ([ADR-0035], [ADR-0038]).
+///
+/// A local data type is declared in a `local` block: it has the shape of a module data type,
+/// and the block is its whole visibility. It has no attributes, no visibility, and no type
+/// pattern --- a private constructor is redundant where nothing outside the block can match ---
+/// and its field types may name its own parameters and module types only ([ADR-0035]).
+///
+/// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+/// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalAdtData {
+    /// The name the data type is declared under.
+    pub name: Name,
+    /// The parameters the data type is applied to, in the order they are declared.
+    pub parameters: Vec<TypeParameterData>,
+    /// The header fields, in the order they are written.
+    pub fields: Vec<FieldData>,
+    /// The constructors, in the order they are written.
+    pub constructors: Vec<ConstructorData>,
+    /// The impls the declaration derives ([ADR-0039]).
+    ///
+    /// A derived impl of a local data type is a local impl of the same block.
+    ///
+    /// [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
+    pub derives: Vec<DeriveData>,
+}
+
 /// What an impl declared inside a body is ([ADR-0036], [ADR-0038]).
 ///
 /// A local impl is a declaration of a `local` block: its parameters and context are the ones
@@ -397,6 +427,7 @@ pub struct Body {
     paths: Arena<PathData>,
     local_functions: Arena<LocalFunctionData>,
     local_consts: Arena<LocalConstData>,
+    local_adts: Arena<LocalAdtData>,
     local_impls: Arena<LocalImplData>,
     local_function_roots: ArenaMap<LocalFunctionId, ExprId>,
     local_const_roots: ArenaMap<LocalConstId, ExprId>,
@@ -455,6 +486,16 @@ impl Body {
     /// The root expression of a constant declared inside the body.
     pub fn local_const_root(&self, id: LocalConstId) -> Option<ExprId> {
         self.local_const_roots.get(id).copied()
+    }
+
+    /// The data types declared inside the body.
+    pub fn local_adts(&self) -> &Arena<LocalAdtData> {
+        &self.local_adts
+    }
+
+    /// The ids of the data types declared inside the body, in the order they are declared.
+    pub fn local_adt_ids(&self) -> impl Iterator<Item = LocalAdtId> + '_ {
+        self.local_adts.iter().map(|(id, _)| LocalAdtId(id))
     }
 
     /// The impls declared inside the body.
@@ -521,6 +562,14 @@ impl Index<LocalImplId> for Body {
     }
 }
 
+impl Index<LocalAdtId> for Body {
+    type Output = LocalAdtData;
+
+    fn index(&self, id: LocalAdtId) -> &Self::Output {
+        &self.local_adts[id.0]
+    }
+}
+
 /// Builds the body of one entity.
 ///
 /// The builder owns the arenas, so that a caller allocates nodes and declares local entities
@@ -536,6 +585,7 @@ pub struct BodyBuilder {
     path_ids: FxHashMap<PathData, PathId>,
     local_functions: Arena<LocalFunctionData>,
     local_consts: Arena<LocalConstData>,
+    local_adts: Arena<LocalAdtData>,
     local_impls: Arena<LocalImplData>,
     local_function_roots: ArenaMap<LocalFunctionId, ExprId>,
     local_const_roots: ArenaMap<LocalConstId, ExprId>,
@@ -595,6 +645,16 @@ impl BodyBuilder {
     /// Sets the root expression of a constant declared inside the body.
     pub fn set_local_const_root(&mut self, id: LocalConstId, root: ExprId) {
         self.local_const_roots.insert(id, root);
+    }
+
+    /// The data types declared inside the body so far.
+    pub fn local_adts(&self) -> &Arena<LocalAdtData> {
+        &self.local_adts
+    }
+
+    /// Declares a data type inside the body, and returns its id.
+    pub fn declare_local_adt(&mut self, data: LocalAdtData) -> LocalAdtId {
+        LocalAdtId(self.local_adts.alloc(data))
     }
 
     /// Declares an impl inside the body, and returns its id.
@@ -787,6 +847,24 @@ impl BodyBuilder {
     /// A body is the body of an entity, and an entity that owns one has a root;
     /// a lowering that forgets to set it is a bug, not an input to recover from.
     pub fn finish(mut self, scope: &LocalScope) -> Body {
+        // The names the body declares itself. A type written in the body may name a data type
+        // a `local` block declares, and a name of the block is not a name of the module: the
+        // resolution against the module leaves it unresolved, and it is anchored here, after the
+        // types of the module are resolved, so that a declaration of the block shadows the
+        // module ([ADR-0035]).
+        //
+        // [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+        let locals: Vec<(Name, PathAnchor)> = self
+            .local_adts
+            .iter()
+            .map(|(raw, data)| {
+                (
+                    data.name.clone(),
+                    PathAnchor::Local(LocalDefId::Data(LocalAdtId(raw))),
+                )
+            })
+            .collect();
+
         for path in self.paths.values_mut() {
             for arg in &mut path.root_args {
                 arg.resolve(scope);
@@ -828,12 +906,14 @@ impl BodyBuilder {
                     for param in params {
                         if let Some(ty) = &mut param.ty {
                             ty.resolve(scope);
+                            ty.anchor_locals(&locals);
                         }
                     }
                 },
                 Expr::Call { dictionaries, .. } => {
                     for dictionary in dictionaries {
                         dictionary.resolve(scope, &[]);
+                        dictionary.anchor_locals(&locals);
                     }
                 },
                 _ => {},
@@ -844,6 +924,40 @@ impl BodyBuilder {
         // a type is read where a type belongs, wherever it is written.
         for data in self.local_functions.values_mut() {
             data.signature.resolve(scope);
+            data.signature.anchor_locals(&locals);
+        }
+
+        // A data type declared inside a body names its own parameters the way a module data
+        // type does, and the owner of the variables is the local entity ([ADR-0035],
+        // [ADR-0038]).
+        //
+        // [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+        // [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+        for (raw, data) in self.local_adts.iter_mut() {
+            let data_id = LocalAdtId(raw);
+            let vars = parameters(
+                &data.parameters,
+                TypeVarOwner::Local(LocalDefId::Data(data_id)),
+            );
+
+            for field in &mut data.fields {
+                field.ty.resolve_with(scope, &vars);
+                field.ty.anchor_locals(&locals);
+            }
+
+            for constructor in &mut data.constructors {
+                for field in &mut constructor.fields {
+                    field.ty.resolve_with(scope, &vars);
+                    field.ty.anchor_locals(&locals);
+                }
+            }
+
+            for derive in &mut data.derives {
+                derive.class.resolve_with(scope, &vars);
+                derive.class.anchor_locals(&locals);
+                derive.constraints.resolve(scope, &vars);
+                derive.constraints.anchor_locals(&locals);
+            }
         }
 
         // An impl declared inside a body names its own parameters, and a method of it names
@@ -859,7 +973,9 @@ impl BodyBuilder {
             );
 
             data.head.resolve_with(scope, &vars);
+            data.head.anchor_locals(&locals);
             data.constraints.resolve(scope, &vars);
+            data.constraints.anchor_locals(&locals);
 
             for (index, member) in data.members.iter_mut().enumerate() {
                 let owner =
@@ -868,7 +984,9 @@ impl BodyBuilder {
 
                 member_vars.extend(parameters(&member.parameters, owner));
                 member.signature.resolve_with(scope, &member_vars);
+                member.signature.anchor_locals(&locals);
                 member.constraints.resolve(scope, &member_vars);
+                member.constraints.anchor_locals(&locals);
             }
         }
 
@@ -890,6 +1008,7 @@ impl BodyBuilder {
             paths: self.paths,
             local_functions: self.local_functions,
             local_consts: self.local_consts,
+            local_adts: self.local_adts,
             local_impls: self.local_impls,
             local_function_roots: self.local_function_roots,
             local_const_roots: self.local_const_roots,

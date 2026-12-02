@@ -23,6 +23,8 @@ MODULE TYPES
   fun make: (String) -> Email
   fun address: (Email) -> String
   fun unwrap_email: (Email) -> String
+  fun boxed-sum: (Int) -> Int
+  fun count-down: (Int) -> Int
   data Shape = Circle(radius: Int) | Rect(width: Int, height: Int)
   data Animal(name: String) = Dog(age: Int) | Cat(lives: Int)
   data Flag = On | Off
@@ -211,4 +213,49 @@ CHECKED BODY
   pat #0: Email
   pat #1: String
   pat #2: Email
+```
+
+`fun boxed-sum`
+
+```
+CHECKED BODY
+  expr #0: data#0
+  expr #1: Int
+  expr #2: (data#0) -> Int
+  expr #3: (Int) -> data#0
+  expr #4: Int
+  expr #5: data#0
+  expr #6: Int
+  expr #7: Int
+  pat #0: Int
+  pat #1: data#0
+  local fun#0: (data#0) -> Int
+```
+
+`fun count-down`
+
+```
+CHECKED BODY
+  expr #0: data#0
+  expr #1: Int
+  expr #2: Int
+  expr #3: (data#0) -> Int
+  expr #4: data#0
+  expr #5: Int
+  expr #6: Int
+  expr #7: Int
+  expr #8: (data#0) -> Int
+  expr #9: (data#0) -> data#0
+  expr #10: (data#0) -> data#0
+  expr #11: data#0
+  expr #12: data#0
+  expr #13: data#0
+  expr #14: Int
+  expr #15: Int
+  pat #0: Int
+  pat #1: data#0
+  pat #2: data#0
+  pat #3: data#0
+  pat #4: data#0
+  local fun#0: (data#0) -> Int
 ```

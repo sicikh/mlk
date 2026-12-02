@@ -34,10 +34,10 @@ use std::sync::Arc;
 
 use mlkc_diagnostics::ice;
 use mlkc_hir_def::{
-    AdtLoc, BinaryOp, Body, BodyEntityLoc, BodyLoc, BodySourceMap, ConstructorLoc, EntityLoc, Expr,
-    ExprId, ImplLoc, ItemLocLike, ItemTree, LambdaParam, Literal, LocalDefId, LocalImplId,
-    LocalMemberId, MemberOwner, ModuleId, Name, Namespace, Pat, PatArg, PatId, PathAnchor,
-    PathData, PatternMember, Resolution, SelectorLoc, UnaryOp, ValueMember, Walk,
+    AdtLoc, AdtRef, BinaryOp, Body, BodyEntityLoc, BodyLoc, BodySourceMap, ConstructorLoc,
+    EntityLoc, Expr, ExprId, ImplLoc, ItemLocLike, ItemTree, LambdaParam, Literal, LocalDefId,
+    LocalImplId, LocalMemberId, MemberOwner, ModuleId, Name, Namespace, Pat, PatArg, PatId,
+    PathAnchor, PathData, PatternMember, Resolution, SelectorLoc, UnaryOp, ValueMember, Walk,
 };
 use mlkc_hir_ty::{
     BuiltinFunction, CheckDeps, CheckedBody, ClassApplication, DataTypes, DictionaryMethod,
@@ -1116,7 +1116,7 @@ impl Lowerer<'_, '_> {
     /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
     fn tag_test(
         &mut self,
-        data: &EntityLoc<AdtLoc>,
+        data: &AdtRef,
         constructor: usize,
         value: Operand,
         success: BlockId,
@@ -1196,7 +1196,7 @@ impl Lowerer<'_, '_> {
     }
 
     /// The data type and the constructor a pattern matches.
-    fn pattern_constructor(&self, pat: PatId, span: Span) -> (EntityLoc<AdtLoc>, usize) {
+    fn pattern_constructor(&self, pat: PatId, span: Span) -> (AdtRef, usize) {
         let Some(member) = self.checked.pattern_member(pat) else {
             ice!("the lowering met a pattern whose path the check did not resolve")
         };
@@ -1215,7 +1215,8 @@ impl Lowerer<'_, '_> {
                 (loc.data.clone(), constructor)
             },
             PatternMember::TypePattern(loc) => {
-                let Some(shape) = self.data(&loc.data) else {
+                let data = AdtRef::Module(loc.data.clone());
+                let Some(shape) = self.data(&data) else {
                     ice!("the lowering met a pattern of a data type with no resolved shape")
                 };
                 let Some(constructor) = shape.type_pattern_constructor() else {
@@ -1224,7 +1225,7 @@ impl Lowerer<'_, '_> {
 
                 let _ = span;
 
-                (loc.data.clone(), constructor)
+                (data, constructor)
             },
         }
     }
@@ -1267,7 +1268,7 @@ impl Lowerer<'_, '_> {
     fn project_label(
         &mut self,
         slot: LocalId,
-        data: &EntityLoc<AdtLoc>,
+        data: &AdtRef,
         label: &Name,
         value: LocalId,
         span: Span,
@@ -2779,9 +2780,13 @@ impl Lowerer<'_, '_> {
         }
     }
 
-    /// The resolved shape of a data type, where the lowering was given its module's surface.
-    fn data(&self, adt: &EntityLoc<AdtLoc>) -> Option<DataTypes> {
-        self.deps.types(adt.module)?.data(adt).cloned()
+    /// The resolved shape of a data type, where the lowering was given the surface of its
+    /// module or the check of the body that declares it.
+    fn data(&self, adt: &AdtRef) -> Option<DataTypes> {
+        match adt {
+            AdtRef::Module(adt) => self.deps.types(adt.module)?.data(adt).cloned(),
+            AdtRef::Local(id) => self.checked.local_data(*id).cloned(),
+        }
     }
 
     /// Allocates a slot.
@@ -2833,7 +2838,7 @@ impl Lowerer<'_, '_> {
 
 /// Whether a type is a data type that takes no arguments, and that data type.
 fn is_adt(ty: &Ty, adt: &EntityLoc<AdtLoc>) -> bool {
-    matches!(ty, Ty::Adt { adt: found, args } if args.is_empty() && found == adt)
+    matches!(ty, Ty::Adt { adt: found, args } if args.is_empty() && found.is(adt))
 }
 
 #[cfg(test)]

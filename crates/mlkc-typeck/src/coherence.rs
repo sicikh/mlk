@@ -19,8 +19,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use mlkc_hir_def::{
-    AdtLoc, ClassLoc, EntityLoc, ImplLoc, ItemLoc, ItemLocLike, MemberOwner, ModuleId, Name,
-    TypeVarId, TypeVarOwner,
+    AdtLoc, AdtRef, ClassLoc, EntityLoc, ImplLoc, ItemLoc, ItemLocLike, MemberOwner, ModuleId,
+    Name, TypeVarId, TypeVarOwner,
 };
 use mlkc_hir_ty::{CanonicalTypes, ClassApplication, ClassType, ImplType, ModuleTypes, Ty};
 
@@ -224,7 +224,7 @@ fn check_placement(
 fn names_module(ty: &Ty, module: ModuleId) -> bool {
     match ty {
         Ty::Adt { adt, args } => {
-            adt.module == module || args.iter().any(|arg| names_module(arg, module))
+            adt.module() == Some(module) || args.iter().any(|arg| names_module(arg, module))
         },
         Ty::Project { class, args, .. } | Ty::Dict { class, args } => {
             class.module == module || args.iter().any(|arg| names_module(arg, module))
@@ -322,7 +322,12 @@ fn check_sealed_head(
 fn names_sealed_type(ty: &Ty, module: ModuleId, canonical: &CanonicalTypes) -> bool {
     match ty {
         Ty::Adt { adt, args } => {
-            (adt.module == module && !is_public_data(canonical, adt))
+            let sealed = match adt {
+                AdtRef::Module(adt) => adt.module == module && !is_public_data(canonical, adt),
+                AdtRef::Local(_) => false,
+            };
+
+            sealed
                 || args
                     .iter()
                     .any(|arg| names_sealed_type(arg, module, canonical))
@@ -383,7 +388,14 @@ fn check_public_types(
 fn first_private_type(ty: &Ty, canonical: &CanonicalTypes) -> Option<Ty> {
     match ty {
         Ty::Adt { adt, args } => {
-            if !is_public_data(canonical, adt) {
+            let private = match adt {
+                AdtRef::Module(adt) => !is_public_data(canonical, adt),
+                // A data type a body declares never enters an interface: were one here, it
+                // would be a type no client could name.
+                AdtRef::Local(_) => true,
+            };
+
+            if private {
                 Some(ty.clone())
             } else {
                 args.iter()

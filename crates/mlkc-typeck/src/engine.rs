@@ -10,7 +10,7 @@
 //! [ADR-0017]: ../../docs/adr/0017-resolved-types.md
 //! [okmij]: https://okmij.org/ftp/ML/generalization.html
 
-use mlkc_hir_def::{AdtLoc, EntityLoc, TypeVarId, TypeVarOwner};
+use mlkc_hir_def::{AdtRef, TypeVarId, TypeVarOwner};
 use mlkc_hir_ty::Ty;
 
 /// The id of an inference variable.
@@ -24,8 +24,10 @@ pub(crate) enum InferTy {
     Error,
     /// A data type, applied to its arguments.
     Adt {
-        /// The data type.
-        adt: EntityLoc<AdtLoc>,
+        /// The data type ([ADR-0035]).
+        ///
+        /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+        adt: AdtRef,
         /// The arguments.
         args: Vec<InferTy>,
     },
@@ -371,7 +373,7 @@ impl Engine {
         &mut self,
         fun: &InferTy,
         args: &[InferTy],
-        adt: &EntityLoc<AdtLoc>,
+        adt: &AdtRef,
         adt_args: &[InferTy],
     ) -> Result<(), UnifyError> {
         let mismatch = || {
@@ -642,7 +644,11 @@ impl Engine {
 
     /// Replaces every parameter of `owner` with a fresh variable: what a use of an entity does
     /// with the signature it read.
-    pub(crate) fn instantiate_owned(&mut self, ty: &InferTy, owner: &EntityLoc) -> InferTy {
+    pub(crate) fn instantiate_owned(
+        &mut self,
+        ty: &InferTy,
+        owner: &mlkc_hir_def::TypeVarOwner,
+    ) -> InferTy {
         self.instantiate_owned_with(ty, owner, &[]).0
     }
 
@@ -651,7 +657,7 @@ impl Engine {
     pub(crate) fn instantiate_owned_with(
         &mut self,
         ty: &InferTy,
-        owner: &EntityLoc,
+        owner: &mlkc_hir_def::TypeVarOwner,
         constraints: &[mlkc_hir_ty::ClassApplication],
     ) -> (InferTy, Vec<TypeVarId>, Vec<InferTy>) {
         let mut params = Vec::new();
@@ -674,12 +680,15 @@ impl Engine {
     }
 
     /// Collects the parameters of `owner` a type holds.
-    fn params_of(&self, ty: &InferTy, owner: &EntityLoc, params: &mut Vec<TypeVarId>) {
+    fn params_of(
+        &self,
+        ty: &InferTy,
+        owner: &mlkc_hir_def::TypeVarOwner,
+        params: &mut Vec<TypeVarId>,
+    ) {
         match self.repr(ty) {
             InferTy::Param(var) => {
-                if matches!(&var.owner, TypeVarOwner::Entity(owner_of_var) if owner_of_var == owner)
-                    && !params.contains(&var)
-                {
+                if &var.owner == owner && !params.contains(&var) {
                     params.push(var);
                 }
             },
@@ -838,7 +847,7 @@ mod tests {
         let (owner, int) = entities();
         let mut engine = Engine::new(TypeVarOwner::Entity(owner));
         let int_ty = InferTy::Adt {
-            adt: int.clone(),
+            adt: int.clone().into(),
             args: Vec::new(),
         };
         let reader = InferTy::of(&Ty::app(Ty::Arrow, vec![Ty::adt(int.clone())]));
@@ -870,7 +879,7 @@ mod tests {
         let mut engine = Engine::new(TypeVarOwner::Entity(owner));
         let var = engine.fresh_var();
         let int_ty = InferTy::Adt {
-            adt: int.clone(),
+            adt: int.clone().into(),
             args: Vec::new(),
         };
 

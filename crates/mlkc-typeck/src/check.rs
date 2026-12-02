@@ -17,11 +17,11 @@
 //! [ADR-0017]: ../../docs/adr/0017-resolved-types.md
 
 use mlkc_hir_def::{
-    AdtLoc, BinaryOp, Body, BodyEntityLoc, BodyLoc, ClassLoc, ConstructorLoc, DictionaryEntryData,
+    AdtRef, BinaryOp, Body, BodyEntityLoc, BodyLoc, ClassLoc, ConstructorLoc, DictionaryEntryData,
     EntityLoc, Expr, ExprId, IfArm, ImplLoc, ItemKind, ItemLoc, ItemLocLike, ItemTree, LambdaParam,
-    Literal, LocalDefId, LocalFunctionId, LocalImplId, LocalMemberId, MatchArm, Name, Namespace,
-    Pat, PatArg, PatId, PathAnchor, PathData, PathId, PatternMember, Resolution, SelectorLoc,
-    TypeRef, TypeVarId, TypeVarOwner, UnaryOp, ValueMember,
+    Literal, LocalAdtId, LocalDefId, LocalFunctionId, LocalImplId, LocalMemberId, MatchArm, Name,
+    Namespace, Pat, PatArg, PatId, PathAnchor, PathData, PathId, PatternMember, Resolution,
+    SelectorLoc, TypeRef, TypeVarId, TypeVarOwner, UnaryOp, ValueMember,
 };
 use mlkc_hir_ty::{
     CheckDeps, CheckedBody, ClassApplication, ConstraintEquation, DataTypes, DictionaryMethod,
@@ -872,7 +872,7 @@ impl Checker<'_> {
             Ty::Adt { adt, args } => {
                 let builtins = self.deps.builtins();
 
-                if adt == builtins.boolean() {
+                if adt.is(builtins.boolean()) {
                     for value in [false, true] {
                         let specialized = self.specialize_literal(matrix, value);
 
@@ -884,7 +884,7 @@ impl Checker<'_> {
                     return true;
                 }
 
-                if adt == builtins.unit() || adt == builtins.int() || adt == builtins.string() {
+                if adt.is(builtins.unit()) || adt.is(builtins.int()) || adt.is(builtins.string()) {
                     return !defaults.is_empty() && self.covers(&defaults, &tys[1..]);
                 }
 
@@ -895,7 +895,7 @@ impl Checker<'_> {
                 // Openness is a fact about what the module shows, and inside the module that
                 // declares the type every constructor is visible: a match over all of them is
                 // exhaustive there.
-                if shape.is_open() && shape.adt().module != self.owner.module() {
+                if shape.is_open() && shape.adt().module() != Some(self.owner.module()) {
                     return !defaults.is_empty() && self.covers(&defaults, &tys[1..]);
                 }
 
@@ -956,7 +956,7 @@ impl Checker<'_> {
     fn specialize_constructor(
         &self,
         matrix: &[Vec<Option<PatId>>],
-        adt: &EntityLoc<AdtLoc>,
+        adt: &AdtRef,
         constructor: usize,
         field_count: usize,
     ) -> Vec<Vec<Option<PatId>>> {
@@ -1036,7 +1036,7 @@ impl Checker<'_> {
     }
 
     /// The data type and the constructor a pattern matches, where the check resolved it.
-    fn pattern_constructor(&self, pat: PatId) -> Option<(EntityLoc<AdtLoc>, usize)> {
+    fn pattern_constructor(&self, pat: PatId) -> Option<(AdtRef, usize)> {
         let member = self.pattern_members.get(&pat)?;
 
         match member {
@@ -1048,18 +1048,23 @@ impl Checker<'_> {
                     .map(|constructor| (loc.data.clone(), constructor))
             },
             PatternMember::TypePattern(loc) => {
-                let shape = self.data(&loc.data)?;
+                let data = AdtRef::Module(loc.data.clone());
+                let shape = self.data(&data)?;
 
                 shape
                     .type_pattern_constructor()
-                    .map(|constructor| (loc.data.clone(), constructor))
+                    .map(|constructor| (data, constructor))
             },
         }
     }
 
-    /// The resolved shape of a data type, where the check was given its module's surface.
-    fn data(&self, adt: &EntityLoc<AdtLoc>) -> Option<DataTypes> {
-        self.deps.types(adt.module)?.data(adt).cloned()
+    /// The resolved shape of a data type, where the check was given the surface of its module
+    /// or checked the block that declares it.
+    fn data(&self, adt: &AdtRef) -> Option<DataTypes> {
+        match adt {
+            AdtRef::Module(adt) => self.deps.types(adt.module)?.data(adt).cloned(),
+            AdtRef::Local(id) => self.resolver.local_data(*id).cloned(),
+        }
     }
 
     /// The type of a path written where a value belongs.
@@ -1090,24 +1095,7 @@ impl Checker<'_> {
             // value at all, the way the name of a function of a module is ([ADR-0018]).
             //
             // [ADR-0018]: ../../docs/adr/0018-values-as-words.md
-            PathAnchor::Local(local) => {
-                // A local impl is a dictionary, not a value, and not a callee either: an entry
-                // names it ([ADR-0036]).
-                //
-                // [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
-                if matches!(local, LocalDefId::Impl(_)) || position == Position::Value {
-                    self.report(TypeError::NotAValue { name: path.name() }, expr);
-
-                    InferTy::Error
-                } else {
-                    // A function declared inside a body is checked before a call of it is read,
-                    // and a name of one the check did not reach is broken input.
-                    self.local_types
-                        .get(&local)
-                        .cloned()
-                        .unwrap_or(InferTy::Error)
-                }
-            },
+            PathAnchor::Local(local) => self.local_value(expr, &path, local, position),
             // A type variable is a type, and a value belongs here.
             PathAnchor::TypeVar(_) | PathAnchor::Bound(_) => {
                 self.report(
@@ -1205,40 +1193,10 @@ impl Checker<'_> {
                         }
                     },
                     Some(ValueMember::Constructor(loc)) => {
-                        self.value_members
-                            .insert(expr, ValueMember::Constructor(loc.clone()));
-
-                        // A constructor with no fields is a value of the data type. One with
-                        // fields is a function of them; passing it on as a value is not lowered
-                        // yet, and is reported rather than accepted.
-                        if position == Position::Value {
-                            if self.constructor_arity(&loc) == Some(0) {
-                                let constructor_ty = self.constructor_value(&loc);
-
-                                match self.engine.repr(&constructor_ty) {
-                                    InferTy::Fn { ret, .. } => *ret,
-                                    _ => InferTy::Error,
-                                }
-                            } else {
-                                self.report(TypeError::NotAValue { name: path.name() }, expr);
-
-                                InferTy::Error
-                            }
-                        } else {
-                            self.constructor_value(&loc)
-                        }
+                        self.constructor_at(expr, loc, position, path.name())
                     },
                     Some(ValueMember::Selector(loc)) => {
-                        self.value_members
-                            .insert(expr, ValueMember::Selector(loc.clone()));
-
-                        if position == Position::Value {
-                            self.report(TypeError::NotAValue { name: path.name() }, expr);
-
-                            InferTy::Error
-                        } else {
-                            self.selector_value(&loc)
-                        }
+                        self.selector_at(expr, loc, position, path.name())
                     },
                     // A member of the enclosing class and a member of a binder's class are
                     // recorded where the name is read; the resolver never answers with one.
@@ -1278,8 +1236,7 @@ impl Checker<'_> {
         let ty = shape.constructor_type(constructor);
         let ty = InferTy::of(&ty);
 
-        self.engine
-            .instantiate_owned(&ty, &EntityLoc::from(loc.data.clone()))
+        self.engine.instantiate_owned(&ty, &loc.data.var_owner())
     }
 
     /// The type of a selector: the data type, then the field of the total label.
@@ -1296,8 +1253,153 @@ impl Checker<'_> {
         };
         let ty = InferTy::of(&Ty::function(vec![data], field));
 
-        self.engine
-            .instantiate_owned(&ty, &EntityLoc::from(loc.data.clone()))
+        self.engine.instantiate_owned(&ty, &loc.data.var_owner())
+    }
+
+    /// The type of a name a `local` block declares, where the name is read as a value.
+    ///
+    /// A function declared inside a body is not a value, and a local impl is a dictionary: what
+    /// the name denotes is the type of a call, which the check may read in the callee position
+    /// only ([ADR-0036]). A data type is a constructor: its own name is the primary constructor
+    /// when it declares one, a constructor name is a value of the constructor, and a name after
+    /// the data type is a constructor or a total label ([ADR-0035]).
+    ///
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    fn local_value(
+        &mut self,
+        expr: ExprId,
+        path: &PathData,
+        local: LocalDefId,
+        position: Position,
+    ) -> InferTy {
+        match local {
+            LocalDefId::Impl(_) => {
+                self.report(TypeError::NotAValue { name: path.name() }, expr);
+
+                InferTy::Error
+            },
+            LocalDefId::Function(_) | LocalDefId::Const(_) => {
+                if position == Position::Value {
+                    self.report(TypeError::NotAValue { name: path.name() }, expr);
+
+                    InferTy::Error
+                } else {
+                    // A function declared inside a body is checked before a call of it is read,
+                    // and a name of one the check did not reach is broken input.
+                    self.local_types
+                        .get(&local)
+                        .cloned()
+                        .unwrap_or(InferTy::Error)
+                }
+            },
+            LocalDefId::Data(id) => self.local_data_value(expr, path, id, position),
+        }
+    }
+
+    /// The type of a name of a data type a `local` block declares, read as a value.
+    ///
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+    fn local_data_value(
+        &mut self,
+        expr: ExprId,
+        path: &PathData,
+        id: LocalAdtId,
+        position: Position,
+    ) -> InferTy {
+        let Some(shape) = self.resolver.local_data(id).cloned() else {
+            return InferTy::Error;
+        };
+
+        let selected = match path.segments.as_slice() {
+            [] => path.root.name().cloned(),
+            [segment] if segment.args.is_empty() => Some(segment.name.clone()),
+            _ => None,
+        };
+
+        let Some(name) = selected else {
+            self.report(TypeError::NotAValue { name: path.name() }, expr);
+
+            return InferTy::Error;
+        };
+
+        if shape.constructor_named(&name).is_some() {
+            let loc = ConstructorLoc::new(AdtRef::Local(id), name.clone());
+
+            return self.constructor_at(expr, loc, position, name);
+        }
+
+        if !path.segments.is_empty() && shape.total_label(&name).is_some() {
+            let loc = SelectorLoc {
+                data: AdtRef::Local(id),
+                label: name.clone(),
+            };
+
+            return self.selector_at(expr, loc, position, name);
+        }
+
+        self.report(TypeError::NotAValue { name }, expr);
+
+        InferTy::Error
+    }
+
+    /// The type of a constructor read as a value, and what the path denotes.
+    ///
+    /// A constructor with no fields is a value of the data type; one with fields is a function
+    /// of them, and passing it on as a value is not lowered yet. Both are called where a call
+    /// belongs ([ADR-0035]).
+    ///
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+    fn constructor_at(
+        &mut self,
+        expr: ExprId,
+        loc: ConstructorLoc,
+        position: Position,
+        name: Name,
+    ) -> InferTy {
+        self.value_members
+            .insert(expr, ValueMember::Constructor(loc.clone()));
+
+        if position == Position::Value {
+            if self.constructor_arity(&loc) == Some(0) {
+                let constructor_ty = self.constructor_value(&loc);
+
+                match self.engine.repr(&constructor_ty) {
+                    InferTy::Fn { ret, .. } => *ret,
+                    _ => InferTy::Error,
+                }
+            } else {
+                self.report(TypeError::NotAValue { name }, expr);
+
+                InferTy::Error
+            }
+        } else {
+            self.constructor_value(&loc)
+        }
+    }
+
+    /// The type of a selector read as a callee, and what the path denotes.
+    ///
+    /// A selector is a function, and a function is not a value the language has ([ADR-0018]).
+    ///
+    /// [ADR-0018]: ../../docs/adr/0018-values-as-words.md
+    fn selector_at(
+        &mut self,
+        expr: ExprId,
+        loc: SelectorLoc,
+        position: Position,
+        name: Name,
+    ) -> InferTy {
+        self.value_members
+            .insert(expr, ValueMember::Selector(loc.clone()));
+
+        if position == Position::Value {
+            self.report(TypeError::NotAValue { name }, expr);
+
+            InferTy::Error
+        } else {
+            self.selector_value(&loc)
+        }
     }
 
     /// The type of the entity a path denotes, with the parameters of the entity replaced by
@@ -1323,9 +1425,11 @@ impl Checker<'_> {
             .map(<[_]>::to_vec)
             .unwrap_or_default();
         let ty = InferTy::of(&ty);
-        let (ty, params, fresh) = self
-            .engine
-            .instantiate_owned_with(&ty, entity, &constraints);
+        let (ty, params, fresh) = self.engine.instantiate_owned_with(
+            &ty,
+            &mlkc_hir_def::TypeVarOwner::Entity(entity.clone()),
+            &constraints,
+        );
 
         self.instantiations.insert(expr, Instantiation {
             entity: entity.clone(),
@@ -2685,7 +2789,7 @@ impl Checker<'_> {
             .unwrap_or_default();
         let (ty, params, fresh) = self.engine.instantiate_owned_with(
             &InferTy::of(&declared),
-            &EntityLoc::from(class.clone()),
+            &mlkc_hir_def::TypeVarOwner::Entity(EntityLoc::from(class.clone())),
             &constraints,
         );
         let goals = std::iter::once(Some(FlexibleGoal {
@@ -2870,7 +2974,8 @@ impl Checker<'_> {
             InferTy::Error | InferTy::Var(_) => return,
             InferTy::Adt { adt, args } => {
                 args.is_empty()
-                    && (adt == self.deps.builtins().int() || adt == self.deps.builtins().boolean())
+                    && (adt.is(self.deps.builtins().int())
+                        || adt.is(self.deps.builtins().boolean()))
             },
             InferTy::Fn { .. } | InferTy::Param(_) | InferTy::App { .. } | InferTy::Opaque(_) => {
                 false
@@ -2974,6 +3079,133 @@ impl Checker<'_> {
         }
     }
 
+    /// Records the parameters of a data type a `local` block declares, before its fields are
+    /// resolved.
+    ///
+    /// A field may name the data type itself or a data type the same block declares later, so
+    /// the first pass publishes what every name of the block denotes --- the id and the arity
+    /// --- and the second pass fills the fields ([ADR-0035]).
+    ///
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+    fn declare_local_data_header(&mut self, id: LocalAdtId) {
+        if self.resolver.local_data(id).is_some() {
+            return;
+        }
+
+        let data = self.body[id].clone();
+        let owner = TypeVarOwner::Local(LocalDefId::Data(id));
+        let parameters: Vec<Ty> = data
+            .parameters
+            .iter()
+            .enumerate()
+            .map(|(index, _)| {
+                Ty::Param(TypeVarId {
+                    owner: owner.clone(),
+                    index: index as u32,
+                })
+            })
+            .collect();
+        let kinds: Vec<mlkc_hir_def::Kind> = data
+            .parameters
+            .iter()
+            .map(|parameter| parameter.kind.clone())
+            .collect();
+
+        self.resolver.declare_local_data(
+            id,
+            DataTypes::new(
+                AdtRef::Local(id),
+                parameters,
+                Vec::new(),
+                Vec::new(),
+                false,
+                false,
+                false,
+            )
+            .with_parameter_kinds(kinds),
+        );
+    }
+
+    /// Resolves the fields of a data type a `local` block declares, now that every data type of
+    /// the body has a shape ([ADR-0035]).
+    ///
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+    fn declare_local_data_fields(&mut self, expr: ExprId, id: LocalAdtId) {
+        let data = self.body[id].clone();
+        let owner = TypeVarOwner::Local(LocalDefId::Data(id));
+        let parameters: Vec<Ty> = data
+            .parameters
+            .iter()
+            .enumerate()
+            .map(|(index, _)| {
+                Ty::Param(TypeVarId {
+                    owner: owner.clone(),
+                    index: index as u32,
+                })
+            })
+            .collect();
+        let kinds: Vec<mlkc_hir_def::Kind> = data
+            .parameters
+            .iter()
+            .map(|parameter| parameter.kind.clone())
+            .collect();
+
+        let mut header = Vec::with_capacity(data.fields.len());
+
+        for field in &data.fields {
+            let (ty, errors) = self.resolver.type_of_in(&field.ty, &kinds);
+
+            for error in errors {
+                self.report(error, expr);
+            }
+
+            header.push(mlkc_hir_ty::FieldType {
+                label: field.label.clone(),
+                ty,
+            });
+        }
+
+        let mut constructors = Vec::with_capacity(data.constructors.len());
+
+        for constructor in &data.constructors {
+            let mut fields = Vec::with_capacity(constructor.fields.len());
+
+            for field in &constructor.fields {
+                let (ty, errors) = self.resolver.type_of_in(&field.ty, &kinds);
+
+                for error in errors {
+                    self.report(error, expr);
+                }
+
+                fields.push(mlkc_hir_ty::FieldType {
+                    label: field.label.clone(),
+                    ty,
+                });
+            }
+
+            constructors.push(mlkc_hir_ty::ConstructorType {
+                name: constructor.name.clone(),
+                visibility: constructor.visibility,
+                fields,
+                primary: constructor.primary,
+            });
+        }
+
+        self.resolver.declare_local_data(
+            id,
+            DataTypes::new(
+                AdtRef::Local(id),
+                parameters,
+                header,
+                constructors,
+                false,
+                false,
+                false,
+            )
+            .with_parameter_kinds(kinds),
+        );
+    }
+
     /// The type of a `local`: the functions it declares, and the expression their names are
     /// visible in.
     ///
@@ -2988,11 +3220,34 @@ impl Checker<'_> {
         let mut declared = Vec::new();
         let mut impls = Vec::new();
 
+        // The shapes of the data types of the block are built first: a function's signature,
+        // an impl's head, and the field types of the data types themselves may name them, and
+        // the names the lowering anchored are the ids the shapes are read by ([ADR-0035]).
+        //
+        // [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+        let datas: Vec<LocalAdtId> = items
+            .iter()
+            .filter_map(|item| {
+                match item {
+                    LocalDefId::Data(id) => Some(*id),
+                    _ => None,
+                }
+            })
+            .collect();
+
+        for id in &datas {
+            self.declare_local_data_header(*id);
+        }
+
+        for id in &datas {
+            self.declare_local_data_fields(expr, *id);
+        }
+
         for item in items {
             match item {
                 LocalDefId::Function(id) => declared.push(self.local_function(expr, *id)),
                 LocalDefId::Impl(id) => impls.push(*id),
-                LocalDefId::Const(_) => {},
+                LocalDefId::Data(_) | LocalDefId::Const(_) => {},
             }
         }
 
@@ -3058,6 +3313,19 @@ impl Checker<'_> {
         }
 
         let result = self.infer(body);
+
+        // The block is the whole visibility of the data types it declares: a value whose type
+        // names one cannot be what the block gives back, because nothing outside the block can
+        // name the type a reader of the value would have ([ADR-0035]).
+        //
+        // [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+        let escaped = self.engine.zonk(&result);
+
+        if let Some(id) = first_local(&escaped, &datas) {
+            let data = self.body[id].name.clone();
+
+            self.report(TypeError::LocalDataEscapes { data }, expr);
+        }
 
         self.local_impls.truncate(impls_mark);
         self.binder_names.truncate(names_mark);
@@ -3607,6 +3875,45 @@ impl Checker<'_> {
         }
     }
 
+    /// What a pattern path rooted at a data type a `local` block declares denotes.
+    ///
+    /// A local data type has no type pattern: the block is its whole visibility, so a private
+    /// constructor would say nothing. The name of a constructor, written bare or after the
+    /// type, is what a pattern names ([ADR-0035]).
+    ///
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+    fn local_pattern_member(
+        &mut self,
+        path: &PathData,
+        id: LocalAdtId,
+    ) -> (Option<PatternMember>, Vec<TypeError>) {
+        let Some(shape) = self.resolver.local_data(id) else {
+            return (None, Vec::new());
+        };
+
+        let selected = match path.segments.as_slice() {
+            [] => path.root.name().cloned(),
+            [segment] if segment.args.is_empty() => Some(segment.name.clone()),
+            _ => None,
+        };
+
+        let Some(name) = selected else {
+            return (None, vec![TypeError::NotAValue { name: path.name() }]);
+        };
+
+        if shape.constructor_named(&name).is_some() {
+            (
+                Some(PatternMember::Constructor(ConstructorLoc::new(
+                    AdtRef::Local(id),
+                    name,
+                ))),
+                Vec::new(),
+            )
+        } else {
+            (None, vec![TypeError::NotAValue { name }])
+        }
+    }
+
     /// Binds a constructor pattern, or a type pattern, to the type it is matched against.
     ///
     /// The constructor is a function of its full fields, and the pattern supplies one
@@ -3617,7 +3924,10 @@ impl Checker<'_> {
     /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
     fn bind_constructor_pat(&mut self, pat: PatId, path: PathId, args: &[PatArg], scheme: &Scheme) {
         let path = self.body[path].clone();
-        let (member, errors) = self.resolver.pattern_member(&path);
+        let (member, errors) = match path.anchor {
+            PathAnchor::Local(LocalDefId::Data(id)) => self.local_pattern_member(&path, id),
+            _ => self.resolver.pattern_member(&path),
+        };
 
         for error in errors {
             self.report_at(error, TypePlace::Pat(pat));
@@ -3650,7 +3960,8 @@ impl Checker<'_> {
                 (loc.data.clone(), constructor)
             },
             PatternMember::TypePattern(loc) => {
-                let Some(shape) = self.data(&loc.data) else {
+                let data = AdtRef::Module(loc.data.clone());
+                let Some(shape) = self.data(&data) else {
                     self.bind_constructor_children(args, &[]);
                     self.record_pat(pat, InferTy::Error);
 
@@ -3663,7 +3974,7 @@ impl Checker<'_> {
                     return;
                 };
 
-                (loc.data.clone(), constructor)
+                (data, constructor)
             },
         };
 
@@ -3677,7 +3988,7 @@ impl Checker<'_> {
         let constructor_ty = InferTy::of(&shape.constructor_type(constructor));
         let constructor_ty = self
             .engine
-            .instantiate_owned(&constructor_ty, &EntityLoc::from(data.clone()));
+            .instantiate_owned(&constructor_ty, &data.var_owner());
         let (params, ret) = match self.engine.repr(&constructor_ty) {
             InferTy::Fn { params, ret } => (params, *ret),
             _ => (Vec::new(), InferTy::Error),
@@ -3792,7 +4103,7 @@ impl Checker<'_> {
         };
 
         InferTy::Adt {
-            adt: adt.clone(),
+            adt: AdtRef::Module(adt.clone()),
             args: Vec::new(),
         }
     }
@@ -3886,7 +4197,49 @@ impl Checker<'_> {
             checked.set_local_impl(id, local);
         }
 
+        let mut datas: Vec<_> = self.resolver.local_datas().iter().collect();
+        datas.sort_by_key(|(id, _)| id.index());
+
+        for (id, shape) in datas {
+            checked.set_local_data(*id, shape.clone());
+        }
+
         (checked, self.diagnostics)
+    }
+}
+
+/// The first data type `ty` names that one of `locals` declares, at any depth.
+///
+/// The types of a closure's parameters and result are walked: a closure whose type names a local
+/// data type is one the block may not let out ([ADR-0035]).
+///
+/// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+fn first_local(ty: &Ty, locals: &[LocalAdtId]) -> Option<LocalAdtId> {
+    match ty {
+        Ty::Adt { adt, args } => {
+            if let AdtRef::Local(id) = adt
+                && locals.contains(id)
+            {
+                return Some(*id);
+            }
+
+            args.iter().find_map(|arg| first_local(arg, locals))
+        },
+        Ty::Project { args, .. } | Ty::Dict { args, .. } => {
+            args.iter().find_map(|arg| first_local(arg, locals))
+        },
+        Ty::App { fun, args } => {
+            first_local(fun, locals)
+                .or_else(|| args.iter().find_map(|arg| first_local(arg, locals)))
+        },
+        Ty::Fn { params, ret } => {
+            params
+                .iter()
+                .find_map(|param| first_local(param, locals))
+                .or_else(|| first_local(ret, locals))
+        },
+        Ty::Lam { body, .. } => first_local(body, locals),
+        Ty::Param(_) | Ty::Error | Ty::Arrow | Ty::Bound(_) => None,
     }
 }
 

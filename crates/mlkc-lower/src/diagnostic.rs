@@ -225,6 +225,50 @@ pub enum LoweringError {
         /// The associated type.
         member: Name,
     },
+    /// A data type declared inside a body writes an attribute.
+    ///
+    /// What an attribute of the language says is about an item of a module, and a local data
+    /// type is not one ([ADR-0035]).
+    ///
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+    LocalDataAttribute {
+        /// The data type.
+        data: Name,
+        /// The attribute as it is written.
+        attribute: Name,
+    },
+    /// A data type declared inside a body is declared `pub`.
+    ///
+    /// What `pub` reaches is a module, and a local data type is visible in its `local` block
+    /// alone ([ADR-0035]).
+    ///
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+    LocalDataVisibility {
+        /// The data type.
+        data: Name,
+    },
+    /// A constructor declared inside a body is declared `private`.
+    ///
+    /// The block is the whole visibility of the type, so the modifier says nothing; the
+    /// constructor is visible in the block either way ([ADR-0035]).
+    ///
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+    LocalPrivateConstructor {
+        /// The data type.
+        data: Name,
+        /// The constructor.
+        constructor: Name,
+    },
+    /// A data type declared inside a body writes a `deriving` clause.
+    ///
+    /// A derived impl of a local data type is a local impl of the same block, and the lowering
+    /// does not generate one yet ([ADR-0039]).
+    ///
+    /// [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
+    LocalDeriveNotRead {
+        /// The data type.
+        data: Name,
+    },
     /// An integer literal does not fit the value the HIR holds it in.
     IntegerLiteralTooLarge {
         /// The literal as the module wrote it.
@@ -552,6 +596,27 @@ impl LoweringError {
                      associated type `{member:?}`"
                 )
             },
+            Self::LocalDataAttribute { data, attribute } => {
+                format!(
+                    "`{data:?}` is a data type declared in a `local`, and it carries \
+                     `{attribute:?}`"
+                )
+            },
+            Self::LocalDataVisibility { data } => {
+                format!("`{data:?}` is a data type declared in a `local`, and it is `pub`")
+            },
+            Self::LocalPrivateConstructor { data, constructor } => {
+                format!(
+                    "`{constructor:?}` is a constructor of the data type `{data:?}` declared in a \
+                     `local`, and every constructor of the block is visible"
+                )
+            },
+            Self::LocalDeriveNotRead { data } => {
+                format!(
+                    "`{data:?}` is a data type declared in a `local`, and a derived impl of it is \
+                     not read yet"
+                )
+            },
             Self::UnresolvedName { name } => {
                 format!("the name `{name:?}` is not a name of this module, and names no project")
             },
@@ -816,7 +881,15 @@ impl LoweringError {
 
 impl DiagKind for LoweringError {
     fn level(&self) -> Level {
-        Level::Error
+        // A `private` on a constructor declared inside a body is the one modifier that says
+        // nothing and helps nobody: the ADR asks it be a warning rather than an error
+        // ([ADR-0035]).
+        //
+        // [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+        match self {
+            Self::LocalPrivateConstructor { .. } => Level::Warning,
+            _ => Level::Error,
+        }
     }
 
     /// Lowering a module is the local half of name resolution ([ADR-0005][adr-0005]): what a
@@ -880,6 +953,10 @@ impl DiagKind for LoweringError {
             Self::LocalImplExplicit { .. } => "47",
             Self::LocalImplAlias { .. } => "48",
             Self::LocalImplAssocType { .. } => "49",
+            Self::LocalDataAttribute { .. } => "50",
+            Self::LocalDataVisibility { .. } => "51",
+            Self::LocalPrivateConstructor { .. } => "52",
+            Self::LocalDeriveNotRead { .. } => "53",
         }
     }
 }

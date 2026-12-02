@@ -147,7 +147,7 @@ mod tests {
             index: 0,
         });
         let body = Ty::Adt {
-            adt: data.clone(),
+            adt: data.clone().into(),
             args: vec![parameter.clone(), parameter.clone()],
         };
 
@@ -157,14 +157,14 @@ mod tests {
             binder: BoundVar(0),
             kind: Kind::Type,
             body: Box::new(Ty::Adt {
-                adt: data.clone(),
+                adt: data.clone().into(),
                 args: vec![Ty::Bound(BoundVar(0)), Ty::Bound(BoundVar(0))],
             }),
         });
 
         let int = Ty::adt(adt("Int"));
         assert_eq!(Ty::app(constructor, vec![int.clone()]), Ty::Adt {
-            adt: data,
+            adt: data.into(),
             args: vec![int.clone(), int],
         });
     }

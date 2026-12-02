@@ -15,7 +15,7 @@
 //! [adr-0020]: ../../docs/adr/0020-wasm-backend.md
 //! [adr-0022]: ../../docs/adr/0022-wasm-lir.md
 
-use mlkc_hir_def::{AdtLoc, ClassLoc, EntityLoc};
+use mlkc_hir_def::{AdtRef, ClassLoc, EntityLoc};
 use mlkc_hir_ty::{BuiltinFunction, Ty as CheckedTy};
 use mlkc_lir_wasm::{
     Block, BlockId, BlockTarget as LirTarget, BodyBuilder, Inst, Op, RefTy, Terminator, Ty,
@@ -369,15 +369,16 @@ impl<'a> Selector<'a> {
     /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
     fn data_new(
         &mut self,
-        data: &EntityLoc<AdtLoc>,
+        data: &AdtRef,
         constructor: u32,
         fields: &[Operand],
         span: Span,
     ) -> ValueId {
+        let key = crate::module::DataKey::of(data, self.ctx.function.origin());
         let plan = self
             .ctx
             .layout
-            .data(data)
+            .data(&key)
             .cloned()
             .unwrap_or_else(|| panic!("a data type the module's code uses to be planned"));
         let value = &plan.constructors()[constructor as usize];
@@ -436,16 +437,17 @@ impl<'a> Selector<'a> {
     /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
     fn field_value(
         &mut self,
-        data: &EntityLoc<AdtLoc>,
+        data: &AdtRef,
         constructor: Option<u32>,
         field: u32,
         value: &Operand,
         span: Span,
     ) -> ValueId {
+        let key = crate::module::DataKey::of(data, self.ctx.function.origin());
         let plan = self
             .ctx
             .layout
-            .data(data)
+            .data(&key)
             .cloned()
             .unwrap_or_else(|| panic!("a data type the module's code uses to be planned"));
 
@@ -515,15 +517,16 @@ impl<'a> Selector<'a> {
     /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
     fn is_constructor(
         &mut self,
-        data: &EntityLoc<AdtLoc>,
+        data: &AdtRef,
         constructor: u32,
         value: &Operand,
         span: Span,
     ) -> ValueId {
+        let key = crate::module::DataKey::of(data, self.ctx.function.origin());
         let plan = self
             .ctx
             .layout
-            .data(data)
+            .data(&key)
             .cloned()
             .unwrap_or_else(|| panic!("a data type the module's code uses to be planned"));
 

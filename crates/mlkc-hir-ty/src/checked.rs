@@ -1,12 +1,12 @@
 //! The types of one checked body.
 
 use mlkc_hir_def::{
-    ClassLoc, EntityLoc, ExprId, ImplLoc, LocalDefId, LocalImplId, LocalMemberId, MemberLoc, PatId,
-    PatternMember, ValueMember,
+    ClassLoc, EntityLoc, ExprId, ImplLoc, LocalAdtId, LocalDefId, LocalImplId, LocalMemberId,
+    MemberLoc, PatId, PatternMember, ValueMember,
 };
 use rustc_hash::FxHashMap;
 
-use crate::{class_types::ClassApplication, ty::Ty};
+use crate::{class_types::ClassApplication, data_types::DataTypes, ty::Ty};
 
 /// Where a dictionary a call passes comes from ([ADR-0037]).
 ///
@@ -246,6 +246,10 @@ pub struct CheckedBody {
     dictionary_methods: FxHashMap<ExprId, DictionaryMethod>,
     /// The impls declared inside the body, with the dictionaries their uses pass.
     local_impls: FxHashMap<LocalImplId, CheckedLocalImpl>,
+    /// The shapes of the data types declared inside the body ([ADR-0035]).
+    ///
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+    local_datas: FxHashMap<LocalAdtId, DataTypes>,
 }
 
 /// What checking one impl declared inside a body left behind ([ADR-0036], [ADR-0037]).
@@ -371,6 +375,21 @@ impl CheckedBody {
     /// The impls declared inside the body, in the order the map holds them.
     pub fn local_impls(&self) -> impl Iterator<Item = (LocalImplId, &CheckedLocalImpl)> + '_ {
         self.local_impls.iter().map(|(id, checked)| (*id, checked))
+    }
+
+    /// Records the shape of a data type declared inside the body.
+    pub fn set_local_data(&mut self, id: LocalAdtId, shape: DataTypes) {
+        self.local_datas.insert(id, shape);
+    }
+
+    /// The shape of a data type declared inside the body, if the check reached it.
+    pub fn local_data(&self, id: LocalAdtId) -> Option<&DataTypes> {
+        self.local_datas.get(&id)
+    }
+
+    /// The shapes of the data types declared inside the body.
+    pub fn local_datas(&self) -> impl Iterator<Item = (LocalAdtId, &DataTypes)> + '_ {
+        self.local_datas.iter().map(|(id, shape)| (*id, shape))
     }
 
     /// Records the type of a pattern, replacing what it had.

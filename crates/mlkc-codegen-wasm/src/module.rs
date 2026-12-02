@@ -23,7 +23,9 @@ use std::{
     sync::Arc,
 };
 
-use mlkc_hir_def::{AdtLoc, ClassLoc, EntityLoc, FunctionLoc, Name};
+use mlkc_hir_def::{
+    AdtLoc, AdtRef, BodyEntityLoc, ClassLoc, EntityLoc, FunctionLoc, LocalAdtId, Name,
+};
 use mlkc_hir_ty::{BuiltinFunction, Builtins, DataTypes, Ty};
 use mlkc_lir_wasm::Body as LirBody;
 use mlkc_mir::{Body as MirBody, CodeRef, FunctionLoc as MirFunctionLoc, Rvalue, StmtKind};
@@ -404,6 +406,31 @@ pub struct ModuleFunction {
     pub body: Arc<MirBody>,
 }
 
+/// The key of a data type's shape in a module: one of a module, or one a body declares.
+///
+/// A local data type is identified by the body that declares it and its id inside that body
+/// ([ADR-0035]): an id is a position in the arena of one body, and two bodies number theirs
+/// from the start, so the pair is what a module-wide map of shapes needs.
+///
+/// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum DataKey {
+    /// A data type of a module.
+    Module(EntityLoc<AdtLoc>),
+    /// A data type the given body declares.
+    Local(BodyEntityLoc, LocalAdtId),
+}
+
+impl DataKey {
+    /// The key of `data`, whose local ids belong to `origin`.
+    pub fn of(data: &AdtRef, origin: &BodyEntityLoc) -> Self {
+        match data {
+            AdtRef::Module(adt) => Self::Module(adt.clone()),
+            AdtRef::Local(id) => Self::Local(origin.clone(), *id),
+        }
+    }
+}
+
 /// One module: the functions it imports, the ones it declares, and the data types of the language.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModuleMir {
@@ -423,7 +450,7 @@ pub struct ModuleMir {
     /// is what tells the back end how a value of it is represented ([ADR-0040]).
     ///
     /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
-    pub datas: BTreeMap<EntityLoc<AdtLoc>, DataTypes>,
+    pub datas: BTreeMap<DataKey, DataTypes>,
 }
 
 /// Where a string function of the compiler stands in the module ([ADR-0018]).
@@ -482,8 +509,8 @@ pub struct ModuleLayout {
     /// The environment groups of the type section, in index order; the group of `envs[i]` is at
     /// `env_base() + i`.
     envs: Vec<(FnShape, Vec<AbiType>)>,
-    /// The data types the module's code uses, in the order of their entities.
-    datas: BTreeMap<EntityLoc<AdtLoc>, DataPlan>,
+    /// The data types the module's code uses, in the order of their keys.
+    datas: BTreeMap<DataKey, DataPlan>,
     /// The classes whose dictionaries the module's code builds or reads, in the order of their
     /// entities.
     dicts: BTreeMap<EntityLoc<ClassLoc>, DictPlan>,
@@ -582,12 +609,12 @@ impl ModuleLayout {
     }
 
     /// The representation of a data type the module's code uses.
-    pub fn data(&self, data: &EntityLoc<AdtLoc>) -> Option<&DataPlan> {
+    pub fn data(&self, data: &DataKey) -> Option<&DataPlan> {
         self.datas.get(data)
     }
 
     /// The data types the type section declares, in index order.
-    pub fn data_plans(&self) -> impl ExactSizeIterator<Item = (&EntityLoc<AdtLoc>, &DataPlan)> {
+    pub fn data_plans(&self) -> impl ExactSizeIterator<Item = (&DataKey, &DataPlan)> {
         self.datas.iter()
     }
 
@@ -925,10 +952,12 @@ fn string_helpers_of(module: &ModuleMir) -> BTreeSet<BuiltinFunction> {
 /// entities, which is the order their types take in the type section ([ADR-0040]).
 ///
 /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
-fn data_types_of(module: &ModuleMir) -> BTreeSet<EntityLoc<AdtLoc>> {
+fn data_types_of(module: &ModuleMir) -> BTreeSet<DataKey> {
     let mut named = BTreeSet::new();
 
     for function in &module.functions {
+        let origin = function.function.origin();
+
         for (_, block) in function.body.code().blocks.iter() {
             for stmt in &block.stmts {
                 let StmtKind::Assign { rvalue, .. } = &stmt.kind;
@@ -937,7 +966,7 @@ fn data_types_of(module: &ModuleMir) -> BTreeSet<EntityLoc<AdtLoc>> {
                     Rvalue::Data { data, .. }
                     | Rvalue::Field { data, .. }
                     | Rvalue::IsConstructor { data, .. } => {
-                        named.insert(data.clone());
+                        named.insert(DataKey::of(data, origin));
                     },
                     _ => {},
                 }

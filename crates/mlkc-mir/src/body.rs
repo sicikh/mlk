@@ -10,7 +10,7 @@
 use std::sync::Arc;
 
 use mlkc_hir_def::{
-    AdtLoc, BodyEntityLoc, BodyLoc, ClassLoc, EntityLoc, LocalFunctionId, LocalMemberId, ModuleId,
+    AdtRef, BodyEntityLoc, BodyLoc, ClassLoc, EntityLoc, LocalFunctionId, LocalMemberId, ModuleId,
     Name,
 };
 use mlkc_hir_ty::Ty;
@@ -476,8 +476,10 @@ pub enum Rvalue {
     ///
     /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
     Data {
-        /// The data type the value belongs to.
-        data: EntityLoc<AdtLoc>,
+        /// The data type the value belongs to ([ADR-0035]).
+        ///
+        /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+        data: AdtRef,
         /// The constructor, by its place in the declaration.
         constructor: u32,
         /// The full fields, in declaration order: the header fields, then the constructor's own.
@@ -491,8 +493,10 @@ pub enum Rvalue {
     ///
     /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
     Field {
-        /// The data type the value belongs to.
-        data: EntityLoc<AdtLoc>,
+        /// The data type the value belongs to ([ADR-0035]).
+        ///
+        /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+        data: AdtRef,
         /// The constructor the value was built with, where the reader knows it.
         constructor: Option<u32>,
         /// The place of the field in the full field list of the constructor.
@@ -539,8 +543,10 @@ pub enum Rvalue {
     ///
     /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
     IsConstructor {
-        /// The data type the value belongs to.
-        data: EntityLoc<AdtLoc>,
+        /// The data type the value belongs to ([ADR-0035]).
+        ///
+        /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+        data: AdtRef,
         /// The constructor the value is tested against.
         constructor: u32,
         /// The data value.

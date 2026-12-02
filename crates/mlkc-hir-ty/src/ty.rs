@@ -3,7 +3,7 @@
 use std::fmt;
 
 use mlkc_hir_def::{
-    AdtLoc, AssocLoc, BoundVar, ClassLoc, EntityLoc, ItemLocLike, Kind, MemberLoc, TypeVarId,
+    AdtRef, AssocLoc, BoundVar, ClassLoc, EntityLoc, ItemLocLike, Kind, MemberLoc, TypeVarId,
     TypeVarOwner,
 };
 
@@ -35,8 +35,10 @@ pub enum Ty {
 
     /// A data type, applied to its arguments: `Int`, `Map[Int, Str]`.
     Adt {
-        /// The data type, named the way the project names it.
-        adt: EntityLoc<AdtLoc>,
+        /// The data type: one of a module, or of the body that declares it ([ADR-0035]).
+        ///
+        /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+        adt: AdtRef,
         /// The arguments, in the order they are applied.
         args: Vec<Ty>,
     },
@@ -132,9 +134,9 @@ pub enum Ty {
 
 impl Ty {
     /// The type of a data type that takes no arguments.
-    pub fn adt(adt: EntityLoc<AdtLoc>) -> Self {
+    pub fn adt(adt: impl Into<AdtRef>) -> Self {
         Self::Adt {
-            adt,
+            adt: adt.into(),
             args: Vec::new(),
         }
     }
@@ -600,11 +602,19 @@ impl fmt::Display for Ty {
         match self {
             Self::Error => f.write_str("{error}"),
             Self::Adt { adt, args } => {
-                let name = adt
-                    .item
-                    .name()
-                    .map_or_else(|| format!("{:?}", adt.item), ToString::to_string);
-                f.write_str(&name)?;
+                match adt {
+                    AdtRef::Module(adt) => {
+                        let name = adt
+                            .item
+                            .name()
+                            .map_or_else(|| format!("{:?}", adt.item), ToString::to_string);
+
+                        f.write_str(&name)?;
+                    },
+                    // A local data type has no name of its own outside the body that declares
+                    // it: what a message can say is the id the body names it by.
+                    AdtRef::Local(id) => write!(f, "{id:?}")?,
+                }
 
                 if !args.is_empty() {
                     f.write_str("[")?;
@@ -755,7 +765,7 @@ mod tests {
         );
         assert_eq!(
             Ty::Adt {
-                adt: adt("Map"),
+                adt: adt("Map").into(),
                 args: vec![int.clone(), bool_.clone()],
             }
             .to_string(),
@@ -808,7 +818,7 @@ mod tests {
         let boolean = Ty::adt(adt("Bool"));
 
         assert_eq!(Ty::app(map, vec![int.clone(), boolean.clone()]), Ty::Adt {
-            adt: adt("Map"),
+            adt: adt("Map").into(),
             args: vec![int, boolean],
         });
     }
@@ -820,14 +830,14 @@ mod tests {
         let int = Ty::adt(adt("Int"));
         let boolean = Ty::adt(adt("Bool"));
         let body = Ty::Adt {
-            adt: adt("Map"),
+            adt: adt("Map").into(),
             args: vec![Ty::Bound(BoundVar(0)), int.clone()],
         };
 
         assert_eq!(
             Ty::app(Ty::lam(Kind::Type, body), vec![boolean.clone()]),
             Ty::Adt {
-                adt: adt("Map"),
+                adt: adt("Map").into(),
                 args: vec![boolean, int],
             },
         );
@@ -838,7 +848,7 @@ mod tests {
         use mlkc_hir_def::{BoundVar, Kind};
 
         let body = Ty::Adt {
-            adt: adt("List"),
+            adt: adt("List").into(),
             args: vec![Ty::Bound(BoundVar(0))],
         };
 
@@ -890,7 +900,7 @@ mod tests {
             binder: BoundVar(0),
             kind: Kind::Type,
             body: Box::new(Ty::Adt {
-                adt: adt("Pair"),
+                adt: adt("Pair").into(),
                 args: vec![Ty::Bound(BoundVar(1)), Ty::Bound(BoundVar(0)), int],
             }),
         };
@@ -904,7 +914,7 @@ mod tests {
             binder: BoundVar(0),
             kind: Kind::Type,
             body: Box::new(Ty::Adt {
-                adt: adt("Pair"),
+                adt: adt("Pair").into(),
                 args: vec![boolean, Ty::Bound(BoundVar(0)), Ty::adt(adt("Int"))],
             }),
         },);

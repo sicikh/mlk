@@ -11,7 +11,7 @@ use mlkc_la_arena::{ArenaIndex, ArenaToken, Idx, RawIdx};
 use mlkc_vfs::FileId;
 
 use crate::{
-    body::{LocalConstData, LocalFunctionData, LocalImplData},
+    body::{LocalAdtData, LocalConstData, LocalFunctionData, LocalImplData},
     item_tree::Entity,
     macros::{define_identity_family, for_each_item_kind},
     name::Name,
@@ -365,8 +365,10 @@ pub struct TypePatternLoc {
 /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct ConstructorLoc {
-    /// The data type the constructor belongs to.
-    pub data: EntityLoc<AdtLoc>,
+    /// The data type the constructor belongs to ([ADR-0035]).
+    ///
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+    pub data: AdtRef,
     /// The name the constructor is declared under.
     pub name: Name,
     /// Which constructor of this name this is, counted from the start of the declaration.
@@ -377,9 +379,9 @@ pub struct ConstructorLoc {
 
 impl ConstructorLoc {
     /// The name of the first constructor of `data` written under `name`.
-    pub fn new(data: EntityLoc<AdtLoc>, name: Name) -> Self {
+    pub fn new(data: impl Into<AdtRef>, name: Name) -> Self {
         Self {
-            data,
+            data: data.into(),
             name,
             disambiguator: 0,
         }
@@ -395,8 +397,10 @@ impl ConstructorLoc {
 /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct SelectorLoc {
-    /// The data type the label belongs to.
-    pub data: EntityLoc<AdtLoc>,
+    /// The data type the label belongs to ([ADR-0035]).
+    ///
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+    pub data: AdtRef,
     /// The label the selector reads.
     pub label: Name,
 }
@@ -684,6 +688,100 @@ impl std::fmt::Debug for LocalMemberId {
     }
 }
 
+/// The id of a data type declared inside one body ([ADR-0035], [ADR-0038]).
+///
+/// A local data type has no interface: it is visible in the `local` block that declares it,
+/// and its identity is the body and the place inside it.
+///
+/// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+/// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct LocalAdtId(pub(crate) Idx<LocalAdtData>);
+
+impl std::fmt::Debug for LocalAdtId {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "data#{}", self.0.index())
+    }
+}
+
+impl LocalAdtId {
+    /// The place of the data type in the arena of the body that declares it.
+    pub const fn index(self) -> usize {
+        self.0.index()
+    }
+}
+
+impl ArenaIndex for LocalAdtId {
+    fn into_raw(self) -> RawIdx {
+        self.0.into_raw()
+    }
+
+    fn from_raw(index: RawIdx, token: ArenaToken) -> Self {
+        Self(<Idx<LocalAdtData> as ArenaIndex>::from_raw(index, token))
+    }
+}
+
+/// A data type a type names: one of a module, or one declared inside a body ([ADR-0034]).
+///
+/// A module data type is named by its entity; a local one only inside the body that declares
+/// it, and never in an interface ([ADR-0035]).
+///
+/// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+/// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum AdtRef {
+    /// A data type of a module.
+    Module(EntityLoc<AdtLoc>),
+    /// A data type declared inside a body.
+    Local(LocalAdtId),
+}
+
+impl AdtRef {
+    /// Whether this is the given data type of a module.
+    pub fn is(&self, adt: &EntityLoc<AdtLoc>) -> bool {
+        matches!(self, Self::Module(own) if own == adt)
+    }
+
+    /// The module of the data type, where it has one.
+    pub fn module(&self) -> Option<ModuleId> {
+        match self {
+            Self::Module(adt) => Some(adt.module),
+            Self::Local(_) => None,
+        }
+    }
+
+    /// The owner of the type variables a parameter of the data type is.
+    pub fn var_owner(&self) -> crate::type_ref::TypeVarOwner {
+        match self {
+            Self::Module(adt) => {
+                crate::type_ref::TypeVarOwner::Entity(EntityLoc::from(adt.clone()))
+            },
+            Self::Local(id) => crate::type_ref::TypeVarOwner::Local(LocalDefId::Data(*id)),
+        }
+    }
+}
+
+impl std::fmt::Debug for AdtRef {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Module(adt) => std::fmt::Debug::fmt(adt, f),
+            Self::Local(id) => std::fmt::Debug::fmt(id, f),
+        }
+    }
+}
+
+impl From<EntityLoc<AdtLoc>> for AdtRef {
+    fn from(adt: EntityLoc<AdtLoc>) -> Self {
+        Self::Module(adt)
+    }
+}
+
+impl From<LocalAdtId> for AdtRef {
+    fn from(id: LocalAdtId) -> Self {
+        Self::Local(id)
+    }
+}
+
 /// The id of an entity declared inside one body, whatever its kind.
 ///
 /// A local entity has no name of its own:
@@ -695,6 +793,10 @@ pub enum LocalDefId {
     Function(LocalFunctionId),
     /// A constant.
     Const(LocalConstId),
+    /// A data type declared in a `local` block ([ADR-0035]).
+    ///
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+    Data(LocalAdtId),
     /// An impl declared in a `local` block ([ADR-0036]).
     ///
     /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
@@ -707,6 +809,7 @@ impl LocalDefId {
         match self {
             Self::Function(_) => ItemKind::Function,
             Self::Const(_) => ItemKind::Const,
+            Self::Data(_) => ItemKind::Adt,
             Self::Impl(_) => ItemKind::Impl,
         }
     }
@@ -717,6 +820,7 @@ impl std::fmt::Debug for LocalDefId {
         match self {
             Self::Function(id) => std::fmt::Debug::fmt(id, f),
             Self::Const(id) => std::fmt::Debug::fmt(id, f),
+            Self::Data(id) => std::fmt::Debug::fmt(id, f),
             Self::Impl(id) => std::fmt::Debug::fmt(id, f),
         }
     }
@@ -731,6 +835,12 @@ impl From<LocalFunctionId> for LocalDefId {
 impl From<LocalConstId> for LocalDefId {
     fn from(id: LocalConstId) -> Self {
         Self::Const(id)
+    }
+}
+
+impl From<LocalAdtId> for LocalDefId {
+    fn from(id: LocalAdtId) -> Self {
+        Self::Data(id)
     }
 }
 

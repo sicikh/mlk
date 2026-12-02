@@ -8,7 +8,7 @@
 
 use std::fmt::Write as _;
 
-use mlkc_hir_def::{AliasLoc, EntityLoc, ItemLocLike};
+use mlkc_hir_def::{AdtRef, AliasLoc, EntityLoc, ItemLocLike};
 
 use crate::{
     alias_types::AliasType, checked::CheckedBody, data_types::DataTypes, module_types::ModuleTypes,
@@ -148,12 +148,20 @@ fn alias_text(alias: &EntityLoc<AliasLoc>, shape: &AliasType) -> String {
 /// A data type as a reader of a dump reads it: its name, its header, and its constructors.
 fn data_text(data: &DataTypes) -> String {
     let mut out = String::new();
-    let adt = data.adt();
 
-    match adt.item.name() {
-        Some(name) => out.push_str(name.as_str()),
-        None => {
-            let _ = write!(out, "{:?}", adt.item);
+    match data.adt() {
+        AdtRef::Module(adt) => {
+            match adt.item.name() {
+                Some(name) => out.push_str(name.as_str()),
+                None => {
+                    let _ = write!(out, "{:?}", adt.item);
+                },
+            }
+        },
+        // A local data type is dumped by the id the body names it by: the body is the only
+        // place its name is written, and a shape of one does not carry it.
+        AdtRef::Local(id) => {
+            let _ = write!(out, "{id:?}");
         },
     }
 

@@ -11,7 +11,8 @@
 use std::collections::BTreeSet;
 
 use mlkc_hir_def::{
-    ClassLoc, EntityLoc, ImplLoc, LocalDefId, LocalImplId, ModuleId, TypeVarId, TypeVarOwner,
+    AdtRef, ClassLoc, EntityLoc, ImplLoc, LocalDefId, LocalImplId, ModuleId, TypeVarId,
+    TypeVarOwner,
 };
 use mlkc_hir_ty::{CheckDeps, ClassApplication, Evidence, Ty};
 
@@ -476,7 +477,13 @@ impl<'a> Solver<'a> {
 fn constructors_of(ty: &Ty, modules: &mut BTreeSet<ModuleId>) {
     match ty {
         Ty::Adt { adt, args } => {
-            modules.insert(adt.module);
+            // A data type a body declares is not a constructor of any module: the impls that
+            // serve it are local impls of the same body ([ADR-0036]).
+            //
+            // [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+            if let AdtRef::Module(adt) = adt {
+                modules.insert(adt.module);
+            }
 
             for arg in args {
                 constructors_of(arg, modules);

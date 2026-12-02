@@ -107,18 +107,20 @@ pub mod walk;
 
 pub use crate::{
     body::{
-        BinaryOp, Body, BodyBuilder, Expr, ExprId, IfArm, LambdaParam, Literal, LocalFunctionData,
-        LocalImplData, LocalImplMemberData, MatchArm, Pat, PatArg, PatId, UnaryOp,
+        BinaryOp, Body, BodyBuilder, Expr, ExprId, IfArm, LambdaParam, Literal, LocalAdtData,
+        LocalFunctionData, LocalImplData, LocalImplMemberData, MatchArm, Pat, PatArg, PatId,
+        UnaryOp,
     },
     body_source_map::BodySourceMap,
     closure::{Closure, Read},
     def_map::{LocalEntry, LocalScope, LocalTarget, ModuleScope, Namespace, PerNs, ProjectDefMap},
     id::{
-        AdtLoc, AliasLoc, AssocLoc, BodyEntityLoc, BodyLoc, ClassLoc, ConstLoc, ConstructorLoc,
-        EntityLoc, FieldLoc, FunctionLoc, ImplLoc, ItemKind, ItemLoc, ItemLocData, ItemLocLike,
-        LocalConstId, LocalDefId, LocalFunctionId, LocalImplId, LocalMemberId, MemberLoc,
-        MemberOwner, ModuleAliasId, ModuleClassId, ModuleDefId, ModuleDefWithBodyId, ModuleId,
-        OwnFieldLoc, PatternMember, SelectorLoc, TypePatternLoc, UseLoc, ValueMember, WrongKind,
+        AdtLoc, AdtRef, AliasLoc, AssocLoc, BodyEntityLoc, BodyLoc, ClassLoc, ConstLoc,
+        ConstructorLoc, EntityLoc, FieldLoc, FunctionLoc, ImplLoc, ItemKind, ItemLoc, ItemLocData,
+        ItemLocLike, LocalAdtId, LocalConstId, LocalDefId, LocalFunctionId, LocalImplId,
+        LocalMemberId, MemberLoc, MemberOwner, ModuleAliasId, ModuleClassId, ModuleDefId,
+        ModuleDefWithBodyId, ModuleId, OwnFieldLoc, PatternMember, SelectorLoc, TypePatternLoc,
+        UseLoc, ValueMember, WrongKind,
     },
     interface::{Export, Interface},
     item_data::{

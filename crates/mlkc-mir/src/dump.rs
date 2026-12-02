@@ -8,12 +8,25 @@
 
 use std::fmt::Write as _;
 
-use mlkc_hir_def::ItemLocLike;
+use mlkc_hir_def::{AdtRef, ItemLocLike};
 
 use crate::{
     BlockId, BlockTarget, Body, Callee, CaptureData, CodeRef, Const, FunctionLoc, LiftedId,
     LocalId, Operand, Place, Rvalue, Stmt, StmtKind, Terminator, ValueId,
 };
+
+/// The name of a data type as a dump reads it: the name it was declared under, or the id a
+/// body names a local data type by.
+fn data_name(data: &AdtRef) -> String {
+    match data {
+        AdtRef::Module(adt) => {
+            adt.item
+                .name()
+                .map_or_else(|| format!("{:?}", adt.item), ToString::to_string)
+        },
+        AdtRef::Local(id) => format!("{id:?}"),
+    }
+}
 
 /// Reads a body as a person reads it: the code of one function, under the header that names it.
 pub fn body(body: &Body) -> String {
@@ -163,9 +176,7 @@ fn rvalue_text(rvalue: &Rvalue) -> String {
         } => {
             format!(
                 "data {}::#{} ({})",
-                data.item
-                    .name()
-                    .map_or_else(|| format!("{:?}", data.item), ToString::to_string),
+                data_name(data),
                 constructor,
                 arguments_text(fields),
             )
@@ -178,9 +189,7 @@ fn rvalue_text(rvalue: &Rvalue) -> String {
         } => {
             format!(
                 "field {}::{}.#{field} ({})",
-                data.item
-                    .name()
-                    .map_or_else(|| format!("{:?}", data.item), ToString::to_string),
+                data_name(data),
                 constructor.map_or_else(|| "header".to_owned(), |index| index.to_string()),
                 operand_text(value),
             )
@@ -217,9 +226,7 @@ fn rvalue_text(rvalue: &Rvalue) -> String {
         } => {
             format!(
                 "is-constructor {}::#{constructor} ({})",
-                data.item
-                    .name()
-                    .map_or_else(|| format!("{:?}", data.item), ToString::to_string),
+                data_name(data),
                 operand_text(value),
             )
         },

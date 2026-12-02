@@ -18,10 +18,10 @@ use std::{
     sync::Arc,
 };
 
-use mlkc_codegen_wasm::{FnSignature, ModuleFunction, ModuleImport, ModuleMir};
+use mlkc_codegen_wasm::{DataKey, FnSignature, ModuleFunction, ModuleImport, ModuleMir};
 use mlkc_hir_def::{
-    AdtLoc, BodyEntityLoc, BodyLoc, EntityData, EntityLoc, FunctionLoc, ItemLoc, ItemLocLike,
-    MemberOwner, ModuleId, Name,
+    BodyEntityLoc, BodyLoc, EntityData, EntityLoc, FunctionLoc, ItemLoc, ItemLocLike, MemberOwner,
+    ModuleId, Name,
 };
 use mlkc_hir_ty::{DataTypes, Ty};
 use mlkc_mir::{Callee, FunctionLoc as MirFunctionLoc, Rvalue, StmtKind};
@@ -166,17 +166,31 @@ impl Driver {
         // surface ([ADR-0040]).
         //
         // [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
-        let mut datas: BTreeMap<EntityLoc<AdtLoc>, DataTypes> = BTreeMap::new();
+        let mut datas: BTreeMap<DataKey, DataTypes> = BTreeMap::new();
 
-        for data in datas_of(&functions) {
-            if datas.contains_key(&data) {
+        for key in datas_of(&functions) {
+            if datas.contains_key(&key) {
                 continue;
             }
 
-            let types = canonical.types(data.module)?;
-            let shape = types.data(&data)?.clone();
+            // A data type a body declares is not in any module surface: the body's check is
+            // what holds its shape ([ADR-0035]).
+            //
+            // [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+            let shape = match &key {
+                DataKey::Module(data) => {
+                    let types = canonical.types(data.module)?;
 
-            datas.insert(data, shape);
+                    types.data(data)?.clone()
+                },
+                DataKey::Local(owner, id) => {
+                    let checked = self.check(owner)?;
+
+                    checked.local_data(*id)?.clone()
+                },
+            };
+
+            datas.insert(key, shape);
         }
 
         let mut imports = Vec::new();
@@ -321,10 +335,12 @@ impl Driver {
 }
 
 /// The data types the code of a module names.
-fn datas_of(functions: &[ModuleFunction]) -> BTreeSet<EntityLoc<AdtLoc>> {
+fn datas_of(functions: &[ModuleFunction]) -> BTreeSet<DataKey> {
     let mut datas = BTreeSet::new();
 
     for function in functions {
+        let origin = function.function.origin();
+
         for (_, block) in function.body.code().blocks.iter() {
             for stmt in &block.stmts {
                 let StmtKind::Assign { rvalue, .. } = &stmt.kind;
@@ -333,7 +349,7 @@ fn datas_of(functions: &[ModuleFunction]) -> BTreeSet<EntityLoc<AdtLoc>> {
                     Rvalue::Data { data, .. }
                     | Rvalue::Field { data, .. }
                     | Rvalue::IsConstructor { data, .. } => {
-                        datas.insert(data.clone());
+                        datas.insert(DataKey::of(data, origin));
                     },
                     _ => {},
                 }

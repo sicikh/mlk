@@ -6,27 +6,28 @@
 //! against the names of the module.
 
 use mlkc_hir_def::{
-    Attributes, BinaryOp, BodyBuilder, BodySourceMap, ConstraintListData, Expr, ExprId, IfArm,
-    ItemKind, ItemTree, LambdaParam, Literal, LocalDefId, LocalFunctionData, LocalImplData,
-    LocalImplId, LocalImplMemberData, LocalMemberId, MatchArm, Name, Namespace, Pat, PatArg, PatId,
-    PathAnchor, PathData, TypeRef, UnaryOp,
+    Attributes, BinaryOp, BodyBuilder, BodySourceMap, ConstraintListData, ConstructorData, Expr,
+    ExprId, IfArm, ItemKind, ItemTree, LambdaParam, Literal, LocalAdtData, LocalAdtId, LocalDefId,
+    LocalFunctionData, LocalImplData, LocalImplId, LocalImplMemberData, LocalMemberId, MatchArm,
+    Name, Namespace, Pat, PatArg, PatId, PathAnchor, PathData, TypeParameterData, TypeRef, UnaryOp,
+    Visibility,
 };
 use mlkc_intern::Interned;
 use mlkc_rowan::{AstNode, AstSeparatedList};
 use mlkc_span::Span;
 use mlkc_syntax::{
-    AnyParameter, BinExpr, CallExpr, Expr as ExprSyntax, FieldExpr, FunDecl, IfArm as IfArmSyntax,
-    IfExpr as IfExprSyntax, ImplBody as ImplBodySyntax, ImplDecl, ImplMember as ImplMemberSyntax,
-    LambdaExpr as LambdaExprSyntax, LetExpr, Literal as LiteralSyntax,
-    LocalExpr as LocalExprSyntax, MatchArm as MatchArmSyntax, MatchExpr as MatchExprSyntax,
-    ModuleItem, Pat as PatSyntax, Path as PathSyntax, PathExpr, PatternArgument, PipeExpr,
-    PlaceholderExpr, SyntaxKind, SyntaxNode, SyntaxToken, TextRange, TextSize, UfcsCall, UnaryExpr,
-    inner_string_text,
+    AdtDecl, AnyParameter, BinExpr, CallExpr, Expr as ExprSyntax, FieldExpr, FunDecl,
+    IfArm as IfArmSyntax, IfExpr as IfExprSyntax, ImplBody as ImplBodySyntax, ImplDecl,
+    ImplMember as ImplMemberSyntax, LambdaExpr as LambdaExprSyntax, LetExpr,
+    Literal as LiteralSyntax, LocalExpr as LocalExprSyntax, MatchArm as MatchArmSyntax,
+    MatchExpr as MatchExprSyntax, ModuleItem, Pat as PatSyntax, Path as PathSyntax, PathExpr,
+    PatternArgument, PipeExpr, PlaceholderExpr, SyntaxKind, SyntaxNode, SyntaxToken, TextRange,
+    TextSize, UfcsCall, UnaryExpr, inner_string_text,
 };
 use mlkc_vfs::FileId;
 
 use crate::{
-    LoweredBody, LoweringDiag, LoweringError, decl, pat, path,
+    LoweredBody, LoweringDiag, LoweringError, data, decl, pat, path,
     syntax::{name, span},
     ty,
 };
@@ -93,6 +94,19 @@ pub(crate) fn lower(tree: &ItemTree, decl: &FunDecl, scoped: &[Name]) -> Option<
     // [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
     // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
     names.retain(|written| !scoped.contains(&written.name));
+
+    // A type the body declares is not a name of the module: a signature, a field type, or an
+    // annotation of a lambda that names one is answered for by the block, and the block is what
+    // the check reads ([ADR-0035]).
+    //
+    // [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+    let declared_types: Vec<Name> = builder
+        .local_adts()
+        .iter()
+        .map(|(_, data)| data.name.clone())
+        .collect();
+
+    names.retain(|written| !declared_types.contains(&written.name));
 
     diagnostics.extend(path::unresolved(&names, tree, tree.module().0));
 
@@ -283,7 +297,21 @@ impl BodyLowering<'_> {
 
         let anchor = match data.segments.as_slice() {
             [] => self.anchor(path, name),
-            _ => self.tree.scope().anchor(name, Namespace::Module),
+            // A qualified path is a path of the module, or a path into a data type the block
+            // declares: `Box::Ctor` and `Box::label` read the names inside the local data type
+            // ([ADR-0035]). Nothing else a body declares has names inside it.
+            //
+            // [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+            _ => {
+                let local = self.names.iter().rev().find(|(declared, anchor)| {
+                    declared == name && matches!(anchor, PathAnchor::Local(LocalDefId::Data(_)))
+                });
+
+                match local {
+                    Some((_, anchor)) => anchor.clone(),
+                    None => self.tree.scope().anchor(name, Namespace::Module),
+                }
+            },
         };
         data.anchor = anchor;
 
@@ -747,7 +775,10 @@ impl BodyLowering<'_> {
             let decl = match item {
                 ModuleItem::FunDecl(decl) => decl,
                 ModuleItem::AdtDecl(decl) => {
-                    self.report_unread_local_item(ItemKind::Adt, decl.syntax());
+                    if let Some(id) = self.local_adt(&decl) {
+                        items.push(LocalDefId::Data(id));
+                    }
+
                     continue;
                 },
                 ModuleItem::ClassDecl(decl) => {
@@ -835,6 +866,166 @@ impl BodyLowering<'_> {
         self.names.truncate(mark);
 
         self.builder.alloc_expr(Expr::Local { items, body })
+    }
+
+    /// Lowers a data type declared inside a `local` block ([ADR-0035]).
+    ///
+    /// The shape of the declaration is the shape of a module data type: parameters and kinds,
+    /// header fields, constructors, and a short form that writes one constructor named after
+    /// the type. What the block changes is what the shape means outside the declaration:
+    /// the block is the whole visibility, so `pub` reaches nothing and the type has no type
+    /// pattern, and a `private` on a constructor is a modifier that says nothing ([ADR-0035]).
+    ///
+    /// The name of the data type and the names of its constructors are names of the block:
+    /// a path rooted at one is anchored to the local data type, and the check reads what the
+    /// path names inside it ([ADR-0038]).
+    ///
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    fn local_adt(&mut self, decl: &AdtDecl) -> Option<LocalAdtId> {
+        let file = self.file();
+        let data_name = name(decl.name());
+
+        self.local_adt_modifiers(decl, &data_name);
+
+        let parameters = self.local_data_parameters(decl, &data_name);
+        let shape = data::shape(decl, Visibility::Public, true, file, &mut self.diagnostics);
+
+        // A derived impl of a local data type is a local impl of the same block, and the
+        // lowering does not generate one yet ([ADR-0039]).
+        //
+        // [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
+        if decl.deriving().is_some() {
+            let error = LoweringError::LocalDeriveNotRead {
+                data: data_name.clone(),
+            };
+            let diagnostic = LoweringDiag::new(error, span(file, decl.syntax()));
+
+            self.diagnostics.push(diagnostic);
+        }
+
+        let constructor_names: Vec<Name> = shape
+            .constructors
+            .iter()
+            .map(|constructor| constructor.name.clone())
+            .collect();
+        let constructors = shape
+            .constructors
+            .iter()
+            .map(|constructor| {
+                ConstructorData {
+                    primary: constructor.name == data_name,
+                    name: constructor.name.clone(),
+                    visibility: constructor.visibility,
+                    fields: constructor
+                        .fields
+                        .iter()
+                        .map(|field| field.data.clone())
+                        .collect(),
+                }
+            })
+            .collect();
+
+        let data = LocalAdtData {
+            name: data_name.clone(),
+            parameters,
+            fields: shape.header.into_iter().map(|field| field.data).collect(),
+            constructors,
+            derives: Vec::new(),
+        };
+
+        let id = self.builder.declare_local_adt(data);
+
+        // The type's name is a name of the block, and so is the name of every constructor:
+        // a value of a constructor is written by its bare name or after the type's, and both
+        // are paths rooted at the data type, which the check reads ([ADR-0035]).
+        //
+        // [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+        self.names
+            .push((data_name.clone(), PathAnchor::Local(LocalDefId::Data(id))));
+
+        for constructor in constructor_names {
+            if constructor != data_name {
+                self.names
+                    .push((constructor, PathAnchor::Local(LocalDefId::Data(id))));
+            }
+        }
+
+        Some(id)
+    }
+
+    /// Reports the attributes and the visibility a data type declared inside a body carries.
+    ///
+    /// What an attribute of the language says is about an item of a module, and what `pub`
+    /// reaches is a module as well: a data type declared inside a body carries neither, and
+    /// the block is its whole visibility ([ADR-0035]).
+    ///
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+    fn local_adt_modifiers(&mut self, decl: &AdtDecl, data: &Name) {
+        let file = self.file();
+        let mut known = Attributes::default();
+
+        for attribute in decl::attributes(&decl.attributes()) {
+            let attribute_name = name(attribute.name());
+
+            // An attribute the language has is one that belongs to an item of a module; one it
+            // has not is a name nothing knows, wherever it is written.
+            let error = if known.insert(&attribute_name) {
+                LoweringError::LocalDataAttribute {
+                    data: data.clone(),
+                    attribute: attribute_name,
+                }
+            } else {
+                LoweringError::UnknownAttribute {
+                    name: attribute_name,
+                }
+            };
+            let diagnostic = LoweringDiag::new(error, span(file, attribute.syntax()));
+
+            self.diagnostics.push(diagnostic);
+        }
+
+        if let Some(token) = decl.visibility_token() {
+            let error = LoweringError::LocalDataVisibility { data: data.clone() };
+            let diagnostic = LoweringDiag::new(error, Span::new(file, token.text_trimmed_range()));
+
+            self.diagnostics.push(diagnostic);
+        }
+    }
+
+    /// The parameters a data type declared inside a body declares, with their kinds.
+    ///
+    /// A parameter name another parameter of the same declaration is written with is reported:
+    /// the two stand for one name in the field types, and the declaration cannot tell them
+    /// apart.
+    fn local_data_parameters(&mut self, decl: &AdtDecl, data: &Name) -> Vec<TypeParameterData> {
+        let parameters = ty::parameters(decl.parameters(), self.file(), &mut self.diagnostics);
+        let mut seen: Vec<Name> = Vec::new();
+
+        if let Some(list) = decl.parameters() {
+            for parameter in list
+                .parameters()
+                .iter()
+                .filter_map(|parameter| parameter.ok())
+            {
+                let parameter_name = name(parameter.name());
+
+                if seen.contains(&parameter_name) {
+                    let error = LoweringError::DuplicateDataParameter {
+                        data: data.clone(),
+                        name: parameter_name,
+                    };
+                    let diagnostic =
+                        LoweringDiag::new(error, span(self.file(), parameter.syntax()));
+
+                    self.diagnostics.push(diagnostic);
+                } else {
+                    seen.push(parameter_name);
+                }
+            }
+        }
+
+        parameters
     }
 
     /// Reports an item of a `local` the language does not hold inside a body yet.

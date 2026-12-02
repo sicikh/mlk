@@ -14,7 +14,7 @@
 //! [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
 //! [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
 
-use mlkc_hir_def::{AdtLoc, EntityLoc, Name, Visibility};
+use mlkc_hir_def::{AdtRef, Kind, Name, Visibility};
 
 use crate::ty::Ty;
 
@@ -51,9 +51,11 @@ pub struct ConstructorType {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DataTypes {
     /// The data type the shape belongs to.
-    adt: EntityLoc<AdtLoc>,
+    adt: AdtRef,
     /// The parameters of the data, as the parameters of the data's own type variables.
     parameters: Vec<Ty>,
+    /// The kinds of the parameters, in the order they are declared.
+    parameter_kinds: Vec<Kind>,
     /// The header fields, in the order they are declared.
     header: Vec<FieldType>,
     /// The constructors, in the order they are declared.
@@ -74,7 +76,7 @@ pub struct DataTypes {
 impl DataTypes {
     /// The resolved shape of a data type.
     pub fn new(
-        adt: EntityLoc<AdtLoc>,
+        adt: impl Into<AdtRef>,
         parameters: Vec<Ty>,
         header: Vec<FieldType>,
         constructors: Vec<ConstructorType>,
@@ -85,8 +87,9 @@ impl DataTypes {
         let total_labels = total_labels(&header, &constructors);
 
         Self {
-            adt,
+            adt: adt.into(),
             parameters,
+            parameter_kinds: Vec::new(),
             header,
             constructors,
             total_labels,
@@ -96,14 +99,32 @@ impl DataTypes {
         }
     }
 
+    /// The shape, with the kinds of the data's parameters.
+    ///
+    /// A data type of a module is read with the kinds its declaration writes, and a reader
+    /// reaches them through the module surface; the shape holds them where the declaration is
+    /// not reachable that way --- for a data type a body declares ([ADR-0035]).
+    ///
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+    pub fn with_parameter_kinds(mut self, kinds: Vec<Kind>) -> Self {
+        self.parameter_kinds = kinds;
+
+        self
+    }
+
     /// The data type the shape belongs to.
-    pub fn adt(&self) -> &EntityLoc<AdtLoc> {
+    pub fn adt(&self) -> &AdtRef {
         &self.adt
     }
 
     /// The parameters of the data, as parameters of its own type variables.
     pub fn parameters(&self) -> &[Ty] {
         &self.parameters
+    }
+
+    /// The kinds of the parameters, in the order they are declared.
+    pub fn parameter_kinds(&self) -> &[Kind] {
+        &self.parameter_kinds
     }
 
     /// The header fields, in the order they are declared.
@@ -152,6 +173,7 @@ impl DataTypes {
             self.type_pattern,
             self.public,
         )
+        .with_parameter_kinds(self.parameter_kinds.clone())
     }
 
     /// Whether the data type is open outside its module.

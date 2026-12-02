@@ -54,6 +54,10 @@ SCOPE
     value: fun address in module #3 (public)
   unwrap_email
     value: fun unwrap_email in module #3 (public)
+  boxed-sum
+    value: fun boxed-sum in module #3 (public)
+  count-down
+    value: fun count-down in module #3 (public)
   Int
     ty: data Int in module #0 (private)
   Unit

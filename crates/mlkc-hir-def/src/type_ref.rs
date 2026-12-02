@@ -95,6 +95,53 @@ impl TypeRef {
         self.resolve_with_bound(scope, vars, &mut bound);
     }
 
+    /// Anchors the names of the type that name an entity the enclosing body declares.
+    ///
+    /// A type is read where it is written, and a type written inside a body may name a data
+    /// type the `local` block declares. Such a name is not a name of the module, so the
+    /// resolution against the module leaves it unresolved, and the body --- which is the only
+    /// thing that knows its own declarations --- anchors it here ([ADR-0035]).
+    ///
+    /// A name already anchored is left as it is: a parameter of the entity and a binder of an
+    /// enclosing type lambda are resolved before this, and they shadow the block.
+    ///
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+    pub(crate) fn anchor_locals(&mut self, locals: &[(Name, crate::path::PathAnchor)]) {
+        match self {
+            Self::Path(path) => {
+                if path.segments.is_empty()
+                    && matches!(path.anchor, crate::path::PathAnchor::Unresolved)
+                    && let crate::path::PathRoot::Named(name) = &path.root
+                    && let Some((_, anchor)) = locals.iter().rev().find(|(declared, anchor)| {
+                        declared == name && matches!(anchor, crate::path::PathAnchor::Local(_))
+                    })
+                {
+                    path.anchor = anchor.clone();
+                }
+
+                for arg in &mut path.root_args {
+                    arg.anchor_locals(locals);
+                }
+
+                for segment in &mut path.segments {
+                    for arg in &mut segment.args {
+                        arg.anchor_locals(locals);
+                    }
+                }
+            },
+            Self::Fn { params, ret } => {
+                for param in params {
+                    param.anchor_locals(locals);
+                }
+
+                ret.anchor_locals(locals);
+            },
+            Self::Lam { body, .. } => body.anchor_locals(locals),
+            Self::Impl { ty } => ty.anchor_locals(locals),
+            Self::Infer | Self::Missing => {},
+        }
+    }
+
     /// Resolves a type with both the entity's parameters and the lambdas that enclose it.
     ///
     /// `bound` is the stack of binder names, outermost first: the index of a binder is its

@@ -73,9 +73,9 @@ pub use crate::{
     emit::{CodegenDiag, FuncArtifact, FunctionCtx, Origin, ValueDebug, emit_function},
     lower::lower_function,
     module::{
-        ClosurePlan, ClosureTypes, DebugInfo, EmittedFunction, ExportDecl, FnShape, FnSignature,
-        ImportDecl, LoweredFunction, LoweredFunctions, ModuleFunction, ModuleImport, ModuleLayout,
-        ModuleMir, WasmModule, assemble_module, compile_module, layout,
+        ClosurePlan, ClosureTypes, DataKey, DebugInfo, EmittedFunction, ExportDecl, FnShape,
+        FnSignature, ImportDecl, LoweredFunction, LoweredFunctions, ModuleFunction, ModuleImport,
+        ModuleLayout, ModuleMir, WasmModule, assemble_module, compile_module, layout,
     },
     refine::{AbiType, Refinement},
 };

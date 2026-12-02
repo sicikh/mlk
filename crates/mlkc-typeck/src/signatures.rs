@@ -690,21 +690,24 @@ fn check_impls(
             };
 
             // The type the class declares, with the class's parameters read as the head's
-            // arguments. A class with associated types is not compared here: its method types
-            // may mention a projection, and reducing one is the canonical-type pass's work.
-            if !class.associates().is_empty() || has_member_params(method.ty()) {
+            // arguments and the class member's own parameters read as the impl member's. A class
+            // with associated types is not compared here: its method types may mention
+            // a projection, and reducing one is the canonical-type pass's work.
+            if !class.associates().is_empty() {
                 continue;
             }
 
-            let expected = method.ty().substitute(class.parameters(), head.args());
             let member_loc = MemberLoc::with_disambiguator(
                 MemberOwner::Impl(entity.clone()),
                 provided.name.clone(),
                 provided.disambiguator,
             );
+            let expected = method
+                .ty()
+                .substitute(class.parameters(), head.args())
+                .rename_member_params(method.member(), &member_loc);
 
             if let Some(found) = types.member(&member_loc)
-                && !has_member_params(found)
                 && found != &expected
             {
                 diagnostics.push(TypeDiag::new(
@@ -777,20 +780,6 @@ fn class_shape<'a>(
     }
 
     deps.types(class.module)?.class(class)
-}
-
-/// Whether a type names a parameter of a class or impl member.
-fn has_member_params(ty: &Ty) -> bool {
-    match ty {
-        Ty::Param(var) => matches!(var.owner, TypeVarOwner::Member(_)),
-        Ty::Adt { args, .. }
-        | Ty::Project { args, .. }
-        | Ty::App { args, .. }
-        | Ty::Dict { args, .. } => args.iter().any(has_member_params),
-        Ty::Fn { params, ret } => params.iter().any(has_member_params) || has_member_params(ret),
-        Ty::Lam { body, .. } => has_member_params(body),
-        Ty::Error | Ty::Arrow | Ty::Bound(_) => false,
-    }
 }
 
 /// The diagnostics of a written type, headed for the place it is written in.
@@ -1255,6 +1244,34 @@ mod tests {
         assert!(matches!(
             found[0].diag().error(),
             TypeError::ExplicitImplWithAssociatedTypes { .. }
+        ));
+    }
+
+    #[test]
+    fn a_generic_member_is_compared_by_the_positions_of_its_parameters() {
+        let tree = module(
+            "pub class Pair[a] =\n    fun map[b](x: a, f: b): b\nend\n\n\
+             pub impl pair-int : Pair[Int] =\n    fun map[b](x: Int, f: b): b = f\nend\n",
+        );
+        let (resolution, deps) = world(&tree);
+        let (_, diagnostics) = resolve_module_types(&tree, &resolution, &deps);
+
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    #[test]
+    fn a_generic_member_of_another_type_is_reported() {
+        let tree = module(
+            "pub class Pair[a] =\n    fun map[b](x: a, f: b): b\nend\n\n\
+             pub impl pair-int : Pair[Int] =\n    fun map[b](x: Int, f: b): Int = x\nend\n",
+        );
+        let (resolution, deps) = world(&tree);
+        let (_, diagnostics) = resolve_module_types(&tree, &resolution, &deps);
+
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert!(matches!(
+            diagnostics[0].error(),
+            TypeError::MemberTypeMismatch { .. }
         ));
     }
 

@@ -131,13 +131,14 @@ fn check_members(
             continue;
         };
 
-        // A member with its own type parameters is compared by the pass that reads it, if it
-        // has no projection to reduce; the alpha-renaming of two members is not written yet.
-        if has_member_params(method.ty()) || has_member_params(member_ty) {
-            continue;
-        }
-
-        let expected = method.ty().substitute(class.parameters(), head);
+        // The class member's own type parameters are read as the impl member's: the two are
+        // declared at the same positions ([ADR-0036]).
+        //
+        // [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+        let expected = method
+            .ty()
+            .substitute(class.parameters(), head)
+            .rename_member_params(method.member(), loc);
         let expected = canonical.normalize(&expected);
 
         if expected != *member_ty {
@@ -148,20 +149,6 @@ fn check_members(
                 found: member_ty.clone(),
             }));
         }
-    }
-}
-
-/// Whether a type names a parameter of a class or impl member.
-fn has_member_params(ty: &Ty) -> bool {
-    match ty {
-        Ty::Param(var) => matches!(var.owner, TypeVarOwner::Member(_)),
-        Ty::Adt { args, .. }
-        | Ty::Project { args, .. }
-        | Ty::Dict { args, .. }
-        | Ty::App { args, .. } => args.iter().any(has_member_params),
-        Ty::Fn { params, ret } => params.iter().any(has_member_params) || has_member_params(ret),
-        Ty::Lam { body, .. } => has_member_params(body),
-        Ty::Error | Ty::Arrow | Ty::Bound(_) => false,
     }
 }
 

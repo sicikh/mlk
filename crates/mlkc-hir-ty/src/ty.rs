@@ -2,7 +2,10 @@
 
 use std::fmt;
 
-use mlkc_hir_def::{AdtLoc, AssocLoc, BoundVar, ClassLoc, EntityLoc, ItemLocLike, Kind, TypeVarId};
+use mlkc_hir_def::{
+    AdtLoc, AssocLoc, BoundVar, ClassLoc, EntityLoc, ItemLocLike, Kind, MemberLoc, TypeVarId,
+    TypeVarOwner,
+};
 
 /// The smallest `Int`: the payload of `i31ref` is 31 bits ([ADR-0018][adr-0018]).
 ///
@@ -354,6 +357,74 @@ impl Ty {
                     body: Box::new(body),
                 }
             },
+        }
+    }
+
+    /// The type with the own parameters of one member read as the parameters of another
+    /// ([ADR-0036]).
+    ///
+    /// A class method and the impl member that provides it declare their own type parameters,
+    /// and the two positions are what the types agree on: a parameter of the class's member is
+    /// read as the parameter of the impl's member declared at the same position.
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    pub fn rename_member_params(&self, from: &MemberLoc, to: &MemberLoc) -> Self {
+        match self {
+            Self::Param(var) if matches!(&var.owner, TypeVarOwner::Member(owner) if owner == from) => {
+                Self::Param(TypeVarId {
+                    owner: TypeVarOwner::Member(to.clone()),
+                    index: var.index,
+                })
+            },
+            Self::Adt { adt, args } => {
+                Self::Adt {
+                    adt: adt.clone(),
+                    args: args
+                        .iter()
+                        .map(|arg| arg.rename_member_params(from, to))
+                        .collect(),
+                }
+            },
+            Self::Project { class, assoc, args } => {
+                Self::Project {
+                    class: class.clone(),
+                    assoc: assoc.clone(),
+                    args: args
+                        .iter()
+                        .map(|arg| arg.rename_member_params(from, to))
+                        .collect(),
+                }
+            },
+            Self::Dict { class, args } => {
+                Self::Dict {
+                    class: class.clone(),
+                    args: args
+                        .iter()
+                        .map(|arg| arg.rename_member_params(from, to))
+                        .collect(),
+                }
+            },
+            Self::App { fun, args } => {
+                Self::app(
+                    fun.rename_member_params(from, to),
+                    args.iter()
+                        .map(|arg| arg.rename_member_params(from, to))
+                        .collect(),
+                )
+            },
+            Self::Fn { params, ret } => {
+                Self::Fn {
+                    params: params
+                        .iter()
+                        .map(|param| param.rename_member_params(from, to))
+                        .collect(),
+                    ret: Box::new(ret.rename_member_params(from, to)),
+                }
+            },
+            Self::Lam { kind, body, .. } => {
+                Self::lam(kind.clone(), body.rename_member_params(from, to))
+            },
+            Self::Error | Self::Param(_) | Self::Arrow | Self::Bound(_) => self.clone(),
         }
     }
 

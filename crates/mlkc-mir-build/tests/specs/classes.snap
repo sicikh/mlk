@@ -116,6 +116,140 @@ fun get-counter-impl (entry b0)
     return v3
 ```
 
+`member impl index-list::get`
+
+CFG form:
+
+```
+fun get (entry b0)
+  params: v0: dict Index[List['0], Int], v1: '0, v2: '1
+  b0:
+    l0 = use v0
+    l1(xs) = use v1
+    l2(i) = use v2
+    l3 = use l1
+    return l3
+```
+
+SSA form:
+
+```
+fun get (entry b0)
+  params: v0: dict Index[List['0], Int], v1: '0, v2: '1
+  b0:
+    return v1
+```
+
+`fun list-through`
+
+CFG form:
+
+```
+fun list-through (entry b0)
+  params: v0: dict Index[List['0], Int], v1: List['0]
+  b0:
+    l0 = use v0
+    l1(xs) = use v1
+    l3 = use l1
+    l4 = const 0
+    l2 = call Index#0.l0(l0, l3, l4)
+    return l2
+```
+
+SSA form:
+
+```
+fun list-through (entry b0)
+  params: v0: dict Index[List['0], Int], v1: List['0]
+  b0:
+    v2 = const 0
+    v3 = call Index#0.v0(v0, v1, v2)
+    return v3
+```
+
+`fun list-through-impl`
+
+CFG form:
+
+```
+fun list-through-impl (entry b0)
+  params: v0: List[Counter]
+  b0:
+    l0(xs) = use v0
+    l2 = use l0
+    l3 = fun get as a value
+    l4 = dictionary Index (l3)
+    l1 = call fun list-through(l4, l2)
+    return l1
+```
+
+SSA form:
+
+```
+fun list-through-impl (entry b0)
+  params: v0: List[Counter]
+  b0:
+    v1 = fun get as a value
+    v2 = dictionary Index (v1)
+    v3 = call fun list-through(v2, v0)
+    return v3
+```
+
+`fun output-through`
+
+CFG form:
+
+```
+fun output-through (entry b0)
+  params: v0: dict Index['0, Int], v1: '0
+  b0:
+    l0 = use v0
+    l1(collection) = use v1
+    l3 = use l1
+    l4 = const 0
+    l2 = call Index#0.l0(l0, l3, l4)
+    return l2
+```
+
+SSA form:
+
+```
+fun output-through (entry b0)
+  params: v0: dict Index['0, Int], v1: '0
+  b0:
+    v2 = const 0
+    v3 = call Index#0.v0(v0, v1, v2)
+    return v3
+```
+
+`fun output-through-impl`
+
+CFG form:
+
+```
+fun output-through-impl (entry b0)
+  params: v0: Counter
+  b0:
+    l0(counter) = use v0
+    l2 = use l0
+    l3 = fun get as a value
+    l4 = dictionary Index (l3)
+    l1 = call fun output-through(l4, l2)
+    return l1
+```
+
+SSA form:
+
+```
+fun output-through-impl (entry b0)
+  params: v0: Counter
+  b0:
+    v1 = fun get as a value
+    v2 = dictionary Index (v1)
+    v3 = call fun output-through(v2, v0)
+    return v3
+```
+
 `member impl eq-color::eq`
 
 CFG form:

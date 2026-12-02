@@ -7,7 +7,10 @@ use mlkc_hir_def::{
 use mlkc_stdx::FxIndexMap;
 
 use crate::{
-    alias_types::AliasType, class_types::ClassType, data_types::DataTypes, impl_types::ImplType,
+    alias_types::AliasType,
+    class_types::{ClassType, ConstraintEquation},
+    data_types::DataTypes,
+    impl_types::ImplType,
     ty::Ty,
 };
 
@@ -56,6 +59,12 @@ pub struct ModuleTypes {
     member_constraints: FxIndexMap<MemberLoc, Vec<crate::ClassApplication>>,
     /// The names of the binders of those constraints, in the same order.
     member_constraint_names: FxIndexMap<MemberLoc, Vec<Name>>,
+    /// The associated-type equations of every function that writes some ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    constraint_equations: FxIndexMap<EntityLoc, Vec<ConstraintEquation>>,
+    /// The associated-type equations of every member that writes some.
+    member_constraint_equations: FxIndexMap<MemberLoc, Vec<ConstraintEquation>>,
 }
 
 impl ModuleTypes {
@@ -350,6 +359,27 @@ impl ModuleTypes {
         mapped
             .member_constraint_names
             .clone_from(&self.member_constraint_names);
+
+        for (entity, equations) in &self.constraint_equations {
+            mapped.constraint_equations.insert(
+                entity.clone(),
+                equations
+                    .iter()
+                    .map(|equation| equation.map_types(&mut *f))
+                    .collect(),
+            );
+        }
+
+        for (member, equations) in &self.member_constraint_equations {
+            mapped.member_constraint_equations.insert(
+                member.clone(),
+                equations
+                    .iter()
+                    .map(|equation| equation.map_types(&mut *f))
+                    .collect(),
+            );
+        }
+
         mapped
     }
 
@@ -404,6 +434,53 @@ impl ModuleTypes {
     /// The names of the binders of the constraints of a member, in the order it declares them.
     pub fn member_constraint_names(&self, member: &MemberLoc) -> Option<&[Name]> {
         self.member_constraint_names.get(member).map(Vec::as_slice)
+    }
+
+    /// Records the associated-type equations a function ascribes ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    pub fn insert_constraint_equations(
+        &mut self,
+        entity: EntityLoc,
+        equations: Vec<ConstraintEquation>,
+    ) {
+        self.constraint_equations.insert(entity, equations);
+    }
+
+    /// The associated-type equations a function ascribes, in the order it writes them.
+    pub fn constraint_equations(&self, entity: &EntityLoc) -> Option<&[ConstraintEquation]> {
+        self.constraint_equations.get(entity).map(Vec::as_slice)
+    }
+
+    /// Records the associated-type equations a member ascribes.
+    pub fn insert_member_constraint_equations(
+        &mut self,
+        member: MemberLoc,
+        equations: Vec<ConstraintEquation>,
+    ) {
+        self.member_constraint_equations.insert(member, equations);
+    }
+
+    /// The associated-type equations a member ascribes, in the order it writes them.
+    pub fn member_constraint_equations(&self, member: &MemberLoc) -> Option<&[ConstraintEquation]> {
+        self.member_constraint_equations
+            .get(member)
+            .map(Vec::as_slice)
+    }
+
+    /// The associated-type equations the declaration of a body ascribes, in order.
+    pub fn equations_of(&self, owner: &BodyEntityLoc) -> &[ConstraintEquation] {
+        match &owner.item {
+            BodyLoc::Function(loc) => {
+                self.constraint_equations(&EntityLoc {
+                    module: owner.module,
+                    item: ItemLoc::Function(loc.clone()),
+                })
+                .unwrap_or_default()
+            },
+            BodyLoc::Const(_) => &[],
+            BodyLoc::Member(member) => self.member_constraint_equations(member).unwrap_or_default(),
+        }
     }
 
     /// The dictionaries a member body receives as assumptions, in the order the check numbers

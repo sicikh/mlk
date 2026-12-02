@@ -14,6 +14,16 @@ SCOPE
     value: fun get-counter in module #3 (public)
   get-counter-impl
     value: fun get-counter-impl in module #3 (public)
+  List
+    ty: data List in module #3 (public)
+  list-through
+    value: fun list-through in module #3 (public)
+  list-through-impl
+    value: fun list-through-impl in module #3 (public)
+  output-through
+    value: fun output-through in module #3 (public)
+  output-through-impl
+    value: fun output-through-impl in module #3 (public)
   Show
   Color
     ty: data Color in module #3 (public)

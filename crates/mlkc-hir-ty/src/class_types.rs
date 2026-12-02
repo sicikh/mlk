@@ -54,6 +54,85 @@ impl ClassApplication {
     }
 }
 
+/// An associated-type equation a constraint block ascribes to one of its binders ([ADR-0036]).
+///
+/// The equation is a given: inside the body the projection reduces to the ascribed type, and
+/// a caller must supply an impl with the same equation. It never selects an impl; the impl is
+/// chosen by the binder's class application. The `parameters` are the ascription's own binders,
+/// and `own` is the projection's own arguments, after the subject's class arguments.
+///
+/// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConstraintEquation {
+    /// The class application the equation ascribes the associated type of.
+    subject: ClassApplication,
+    /// The associated type the projection names.
+    assoc: EntityLoc<AssocLoc>,
+    /// The ascription's own binders, as parameters of the owner.
+    parameters: Vec<Ty>,
+    /// The projection's own arguments.
+    own: Vec<Ty>,
+    /// The type the projection reduces to.
+    ty: Ty,
+}
+
+impl ConstraintEquation {
+    /// An associated-type equation of a constraint block.
+    pub fn new(
+        subject: ClassApplication,
+        assoc: EntityLoc<AssocLoc>,
+        parameters: Vec<Ty>,
+        own: Vec<Ty>,
+        ty: Ty,
+    ) -> Self {
+        Self {
+            subject,
+            assoc,
+            parameters,
+            own,
+            ty,
+        }
+    }
+
+    /// The class application the equation ascribes the associated type of.
+    pub fn subject(&self) -> &ClassApplication {
+        &self.subject
+    }
+
+    /// The associated type the projection names.
+    pub fn assoc(&self) -> &EntityLoc<AssocLoc> {
+        &self.assoc
+    }
+
+    /// The ascription's own binders, as parameters of the owner.
+    pub fn parameters(&self) -> &[Ty] {
+        &self.parameters
+    }
+
+    /// The projection's own arguments.
+    pub fn own(&self) -> &[Ty] {
+        &self.own
+    }
+
+    /// The type the projection reduces to.
+    pub fn ty(&self) -> &Ty {
+        &self.ty
+    }
+
+    /// The equation with every type replaced by `f` of it ([ADR-0038]).
+    ///
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    pub fn map_types(&self, f: &mut impl FnMut(&Ty) -> Ty) -> Self {
+        Self {
+            subject: self.subject.map_args(&mut *f),
+            assoc: self.assoc.clone(),
+            parameters: self.parameters.iter().map(&mut *f).collect(),
+            own: self.own.iter().map(&mut *f).collect(),
+            ty: f(&self.ty),
+        }
+    }
+}
+
 /// An associated type of a class, or the transparent alias the class's namespace gives a type.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AssocType {

@@ -33,6 +33,32 @@ pub fun get-counter{x : Index[Counter, Int]}(counter: Counter): Index::Output[Co
 
 pub fun get-counter-impl(counter: Counter): Int = get-counter{index-counter}(counter)
 
+// A constraint block may ascribe an associated type to the binder it holds: inside the body
+// `Index::Output[List[a], Int]` is the type the equation names ([ADR-0036]).
+//
+// [adr-0036]: ../../../../docs/adr/0036-classes-impls-associated-types.md
+pub data List[a] = Nil | Cons(head: a, tail: List[a])
+
+pub impl index-list[a] : Index[List[a], Int] =
+    type Output = List[a]
+    fun get(xs: List[a], i: Int): List[a] = xs
+end
+
+pub fun list-through[a]{index : Index[List[a], Int],
+                        Index::Output[List[a], Int] = List[a]}(xs: List[a]): List[a] =
+    index::get(xs, 0)
+
+pub fun list-through-impl(xs: List[Counter]): List[Counter] = list-through{index-list}(xs)
+
+// The subject is a bare parameter, so no impl can reduce the projection: only the equation of
+// the block says the projection is `Int`.
+pub fun output-through[i]{index : Index[i, Int], Index::Output[i, Int] = Int}(
+    collection: i
+): Int = index::get(collection, 0)
+
+pub fun output-through-impl(counter: Counter): Int =
+    output-through{index-counter}(counter)
+
 pub class Show[a] =
     fun show(x: a): String
 end

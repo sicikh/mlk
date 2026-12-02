@@ -10,6 +10,10 @@ expression: snapshot
 MODULE TYPES
   fun get-counter: (Counter) -> Index::Output[Counter, Int]
   fun get-counter-impl: (Counter) -> Int
+  fun list-through: (List['0]) -> List['0]
+  fun list-through-impl: (List[Counter]) -> List[Counter]
+  fun output-through: ('0) -> Int
+  fun output-through-impl: (Counter) -> Int
   fun describe: ('0) -> String
   fun describe-red: () -> String
   fun describe-red-explicit: () -> String
@@ -18,6 +22,7 @@ MODULE TYPES
   fun below: ('0, '0) -> Bool
   fun below-red: () -> Bool
   data Counter = Counter
+  data List = Nil | Cons(head: '0, tail: List['0])
   data Color = Red | Green | Blue
   data Level = Low | High
   class Eq
@@ -39,6 +44,8 @@ MODULE TYPES
     member less: ('0, '0) -> Bool
   impl index-counter: Index[Counter, Int]
     equation Output = Int
+  impl index-list: Index[List['0], Int]
+    equation Output = List['0]
   impl level-eq: Eq[Level]
   impl eq-color: Eq[Color]
   impl show-color: Show[Color]
@@ -82,6 +89,57 @@ CHECKED BODY
 ```
 
 `fun get-counter-impl`
+
+```
+CHECKED BODY
+  expr #0: (Counter) -> Int
+  expr #1: Counter
+  expr #2: Int
+  pat #0: Counter
+```
+
+`member impl index-list::get`
+
+```
+CHECKED BODY
+  expr #0: List['0]
+  pat #0: List['0]
+  pat #1: Int
+```
+
+`fun list-through`
+
+```
+CHECKED BODY
+  expr #0: (List['0], Int) -> List['0]
+  expr #1: List['0]
+  expr #2: Int
+  expr #3: List['0]
+  pat #0: List['0]
+```
+
+`fun list-through-impl`
+
+```
+CHECKED BODY
+  expr #0: (List[Counter]) -> List[Counter]
+  expr #1: List[Counter]
+  expr #2: List[Counter]
+  pat #0: List[Counter]
+```
+
+`fun output-through`
+
+```
+CHECKED BODY
+  expr #0: ('0, Int) -> Int
+  expr #1: '0
+  expr #2: Int
+  expr #3: Int
+  pat #0: '0
+```
+
+`fun output-through-impl`
 
 ```
 CHECKED BODY

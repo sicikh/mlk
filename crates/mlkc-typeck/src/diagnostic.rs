@@ -344,6 +344,17 @@ pub enum TypeError {
         /// The explicit impl.
         implementation: mlkc_hir_def::ImplLoc,
     },
+    /// An associated-type ascription is not written as a projection ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    AscriptionNotAProjection,
+    /// An associated-type ascription is about a goal no binder of the block holds ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    AscribedGoalNotBound {
+        /// The class application the ascription is about.
+        goal: ClassApplication,
+    },
 }
 
 impl TypeError {
@@ -602,6 +613,12 @@ impl TypeError {
                      explicit impl"
                 )
             },
+            Self::AscriptionNotAProjection => {
+                "the left side of an associated-type equation is not a projection".to_owned()
+            },
+            Self::AscribedGoalNotBound { goal } => {
+                format!("no binder of this block holds `{goal}`, and an equation is about a binder")
+            },
         }
     }
 
@@ -715,6 +732,8 @@ impl TypeError {
             Self::ExplicitImplWithAssociatedTypes { .. } => {
                 "an explicit impl is not allowed here".to_owned()
             },
+            Self::AscriptionNotAProjection => "a projection belongs here".to_owned(),
+            Self::AscribedGoalNotBound { .. } => "no binder holds this goal".to_owned(),
         }
     }
 
@@ -762,6 +781,20 @@ impl TypeError {
                 vec![
                     "two explicit impls could give one projection different equations, so the \
                      compiler takes no explicit impl for such a class"
+                        .to_owned(),
+                ]
+            },
+            Self::AscriptionNotAProjection => {
+                vec![
+                    "a constraint block ascribes an associated type as `Class::Assoc[args] = Ty`, \
+                     and the left side names the projection"
+                        .to_owned(),
+                ]
+            },
+            Self::AscribedGoalNotBound { .. } => {
+                vec![
+                    "the subject of an equation is the class application of a binder written in \
+                     the same block"
                         .to_owned(),
                 ]
             },
@@ -838,6 +871,8 @@ impl DiagKind for TypeError {
             Self::OverlappingImpls { .. } => "44",
             Self::UncoveredImplParameter { .. } => "45",
             Self::ExplicitImplWithAssociatedTypes { .. } => "46",
+            Self::AscriptionNotAProjection => "47",
+            Self::AscribedGoalNotBound { .. } => "48",
         }
     }
 }

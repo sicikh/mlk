@@ -24,7 +24,8 @@ use mlkc_hir_def::{
     UnaryOp, ValueMember,
 };
 use mlkc_hir_ty::{
-    CheckDeps, CheckedBody, ClassApplication, DataTypes, Evidence, INT_MAX, INT_MIN, Ty,
+    CheckDeps, CheckedBody, ClassApplication, ConstraintEquation, DataTypes, Evidence, INT_MAX,
+    INT_MIN, Ty,
 };
 use mlkc_stdx::FxIndexMap;
 use rustc_hash::FxHashMap;
@@ -51,6 +52,14 @@ pub fn check_body(
 ) -> (CheckedBody, Vec<TypeDiag>) {
     let module = owner.module();
     let info_owner = owner.clone();
+    // The associated-type equations the declaration ascribes are what a projection means inside
+    // its body ([ADR-0036]).
+    //
+    // [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    let givens: Vec<ConstraintEquation> = deps
+        .types(module)
+        .map(|types| types.equations_of(&info_owner).to_vec())
+        .unwrap_or_default();
     let mut checker = Checker {
         engine: Engine::new(owner.var_owner()),
         owner,
@@ -66,8 +75,9 @@ pub fn check_body(
         pattern_members: FxIndexMap::default(),
         instantiations: FxHashMap::default(),
         evidence: FxIndexMap::default(),
-        class_members: class_members(deps, &info_owner),
+        class_members: class_members(deps, &info_owner, &givens),
         binder_names: binder_names(tree, &info_owner),
+        givens,
         diagnostics: Vec::new(),
     };
     checker.run();
@@ -304,6 +314,10 @@ struct Checker<'a> {
     ///
     /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
     binder_names: Vec<Name>,
+    /// The associated-type equations the enclosing declaration ascribes ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    givens: Vec<ConstraintEquation>,
     /// What the check found, in the order of the body.
     diagnostics: Vec<TypeDiag>,
 }
@@ -315,13 +329,22 @@ impl Checker<'_> {
         TypePlace::Entity(self.owner.place_item())
     }
 
+    /// The normal form of a type under the equations the body ascribes ([ADR-0036], [ADR-0038]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    fn normalize_given(&self, ty: Ty) -> Ty {
+        normalize_type(self.deps, &self.givens, ty)
+    }
+
     /// Checks the body: its parameters against the signature, and its root against the result.
     fn run(&mut self) {
         let signature = self
             .deps
             .types(self.owner.module())
             .and_then(|types| types.signature_of(&self.owner))
-            .cloned();
+            .cloned()
+            .map(|ty| self.normalize_given(ty));
 
         let (root, expected) = match signature {
             Some(Ty::Fn { params, ret }) => {
@@ -1583,7 +1606,7 @@ impl Checker<'_> {
                 self.report(error, expr);
             }
 
-            fixed.push(InferTy::of(&ty));
+            fixed.push(InferTy::of(&self.normalize_given(ty)));
         }
 
         let head_args: Vec<InferTy> = head
@@ -1946,6 +1969,7 @@ impl Checker<'_> {
                     .or_insert_with(|| {
                         normalize_type(
                             self.deps,
+                            &self.givens,
                             method
                                 .ty()
                                 .substitute(class.parameters(), application.args()),
@@ -1979,7 +2003,7 @@ impl Checker<'_> {
             let ty = method
                 .ty()
                 .substitute(class.parameters(), application.args());
-            let ty = normalize_type(self.deps, ty);
+            let ty = normalize_type(self.deps, &self.givens, ty);
 
             return Some((method.member().clone(), ty, None));
         }
@@ -2348,7 +2372,7 @@ impl Checker<'_> {
                         self.report_at(error, TypePlace::Pat(*pat));
                     }
 
-                    params.push((*pat, InferTy::of(&resolved)));
+                    params.push((*pat, InferTy::of(&self.normalize_given(resolved))));
                 },
                 _ => {
                     self.report_at(
@@ -2372,7 +2396,7 @@ impl Checker<'_> {
                     self.report(error, place);
                 }
 
-                InferTy::of(&resolved)
+                InferTy::of(&self.normalize_given(resolved))
             },
             _ => {
                 self.report(
@@ -2424,7 +2448,7 @@ impl Checker<'_> {
                     self.report_at(error, place.clone());
                 }
 
-                InferTy::of(&resolved)
+                InferTy::of(&self.normalize_given(resolved))
             },
         }
     }
@@ -2799,6 +2823,7 @@ impl Checker<'_> {
 fn class_members(
     deps: &CheckDeps,
     owner: &BodyEntityLoc,
+    givens: &[ConstraintEquation],
 ) -> FxHashMap<Name, (mlkc_hir_def::MemberLoc, Ty)> {
     let mut members = FxHashMap::default();
     let BodyLoc::Member(member) = &owner.item else {
@@ -2816,12 +2841,19 @@ fn class_members(
                         method.member().name.clone(),
                         (
                             method.member().clone(),
-                            normalize_type(deps, method.ty().clone()),
+                            normalize_type(deps, givens, method.ty().clone()),
                         ),
                     );
                 }
 
-                insert_superclass_members(deps, types, &mut members, shape, shape.parameters());
+                insert_superclass_members(
+                    deps,
+                    givens,
+                    types,
+                    &mut members,
+                    shape,
+                    shape.parameters(),
+                );
             }
         },
         mlkc_hir_def::MemberOwner::Impl(implementation) => {
@@ -2830,7 +2862,7 @@ fn class_members(
                 {
                     members.insert(
                         loc.name.clone(),
-                        (loc.clone(), normalize_type(deps, ty.clone())),
+                        (loc.clone(), normalize_type(deps, givens, ty.clone())),
                     );
                 }
             }
@@ -2847,13 +2879,14 @@ fn class_members(
                                 method.member().clone(),
                                 normalize_type(
                                     deps,
+                                    givens,
                                     method.ty().substitute(class.parameters(), head.args()),
                                 ),
                             )
                         });
                 }
 
-                insert_superclass_members(deps, types, &mut members, class, head.args());
+                insert_superclass_members(deps, givens, types, &mut members, class, head.args());
             }
         },
     }
@@ -2867,9 +2900,9 @@ fn class_members(
 /// as they are ([ADR-0038]).
 ///
 /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
-fn normalize_type(deps: &CheckDeps, ty: Ty) -> Ty {
+fn normalize_type(deps: &CheckDeps, givens: &[ConstraintEquation], ty: Ty) -> Ty {
     match deps.canonical() {
-        Some(canonical) => canonical.normalize(&ty),
+        Some(canonical) => canonical.normalize_with(&ty, givens),
         None => ty,
     }
 }
@@ -2882,6 +2915,7 @@ fn normalize_type(deps: &CheckDeps, ty: Ty) -> Ty {
 /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
 fn insert_superclass_members(
     deps: &CheckDeps,
+    givens: &[ConstraintEquation],
     types: &mlkc_hir_ty::ModuleTypes,
     members: &mut FxHashMap<Name, (mlkc_hir_def::MemberLoc, Ty)>,
     class: &mlkc_hir_ty::ClassType,
@@ -2905,6 +2939,7 @@ fn insert_superclass_members(
                         method.member().clone(),
                         normalize_type(
                             deps,
+                            givens,
                             method
                                 .ty()
                                 .substitute(super_shape.parameters(), &super_args),

@@ -15,7 +15,7 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use mlkc_hir_def::{AssocLoc, ClassLoc, EntityLoc, ImplLoc, ModuleId, TypeVarId, TypeVarOwner};
 
-use crate::{AssocEquation, ClassType, ImplType, ModuleTypes, Ty};
+use crate::{AssocEquation, ClassType, ConstraintEquation, ImplType, ModuleTypes, Ty};
 
 /// The canonical form of every type of a project, and the surfaces it was computed from.
 ///
@@ -55,8 +55,20 @@ impl CanonicalTypes {
     ///
     /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
     pub fn normalize(&self, ty: &Ty) -> Ty {
+        self.normalize_with(ty, &[])
+    }
+
+    /// The normal form of a type under the associated-type equations a body's constraint block
+    /// ascribes ([ADR-0036]).
+    ///
+    /// A given is what the projection means inside the body: it reduces before the impl tables
+    /// are read, and the equation of the impl only serves a projection the body did not ascribe.
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    pub fn normalize_with(&self, ty: &Ty, givens: &[ConstraintEquation]) -> Ty {
         Reducer {
             surfaces: &self.surfaces,
+            givens,
         }
         .normalize(ty, &mut Vec::new())
     }
@@ -71,6 +83,7 @@ pub fn canonical_types(surfaces: BTreeMap<ModuleId, Arc<ModuleTypes>>) -> Canoni
     for (module, surface) in &surfaces {
         let reducer = Reducer {
             surfaces: &surfaces,
+            givens: &[],
         };
         let mapped = surface.map_types(&mut |ty| reducer.normalize(ty, &mut Vec::new()));
 
@@ -94,12 +107,14 @@ struct Projection {
 }
 
 /// A reducer over the neutral surfaces of a project.
-struct Reducer<'a> {
+struct Reducer<'a, 'g> {
     /// The surfaces, by module, in the order the impl tables are read in.
     surfaces: &'a BTreeMap<ModuleId, Arc<ModuleTypes>>,
+    /// The equations a constraint block ascribes, which reduce before the impl tables do.
+    givens: &'g [ConstraintEquation],
 }
 
-impl Reducer<'_> {
+impl Reducer<'_, '_> {
     /// The normal form of `ty`, with the projections it is under.
     ///
     /// A projection whose impl is not found, whose own arguments do not fill the equation, or
@@ -185,12 +200,44 @@ impl Reducer<'_> {
         stack.push(projection);
 
         let reduced = self
-            .equation(class, assoc, subject, own, stack)
+            .given(class, assoc, &args)
+            .or_else(|| self.equation(class, assoc, subject, own, stack))
             .map(|reduced| self.normalize(&reduced, stack));
 
         stack.pop();
 
         reduced.unwrap_or_else(neutral)
+    }
+
+    /// The type an ascribed projection reduces to, if a given of the body ascribes it.
+    ///
+    /// A given is as rigid as the binder it belongs to: it applies when the projection is the
+    /// one the equation is written about, with the same class and own arguments. It is not
+    /// matched against a use the way an impl head is ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    fn given(
+        &self,
+        class: &EntityLoc<ClassLoc>,
+        assoc: &EntityLoc<AssocLoc>,
+        args: &[Ty],
+    ) -> Option<Ty> {
+        self.givens.iter().find_map(|given| {
+            if given.assoc() != assoc || given.subject().class() != class {
+                return None;
+            }
+
+            let split = given.subject().args().len();
+
+            if args.len() != split + given.own().len()
+                || &args[..split] != given.subject().args()
+                || &args[split..] != given.own()
+            {
+                return None;
+            }
+
+            Some(given.ty().substitute(given.parameters(), given.own()))
+        })
     }
 
     /// The equation a projection reduces through, applied to the subject and the own arguments.

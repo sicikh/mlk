@@ -17,8 +17,9 @@ use mlkc_hir_def::{
     item_data::{ClassMember, ImplMember, RequiredFormulaData},
 };
 use mlkc_hir_ty::{
-    AssocEquation, AssocType, CheckDeps, ClassMethodType, ClassType, ConstructorType, DataTypes,
-    FieldType, ImplType, ModuleTypes, RequiredType, Ty,
+    AssocEquation, AssocType, CheckDeps, ClassApplication, ClassMethodType, ClassType,
+    ConstraintEquation, ConstructorType, DataTypes, FieldType, ImplType, ModuleTypes, RequiredType,
+    Ty,
 };
 
 use crate::{
@@ -151,7 +152,7 @@ pub fn resolve_module_types(
                 types.insert(entity.clone(), Ty::function(params, ret));
 
                 let place = TypePlace::Entity(item.clone());
-                let (constraints, names) = constraint_applications(
+                let (constraints, names, equations) = constraint_applications(
                     &mut resolver,
                     &data.constraints,
                     &parameter_kinds,
@@ -162,7 +163,11 @@ pub fn resolve_module_types(
 
                 if !constraints.is_empty() {
                     types.insert_constraint_names(entity.clone(), names);
-                    types.insert_constraints(entity, constraints);
+                    types.insert_constraints(entity.clone(), constraints);
+                }
+
+                if !equations.is_empty() {
+                    types.insert_constraint_equations(entity, equations);
                 }
             },
             // A data type is not an entity with a type of its own: what a reader of it needs is
@@ -454,7 +459,7 @@ pub fn resolve_module_types(
                                 diagnostics.extend(found);
                                 types.insert_member(member_loc.clone(), ty);
 
-                                let (constraints, names) = constraint_applications(
+                                let (constraints, names, equations) = constraint_applications(
                                     &mut resolver,
                                     &function.constraints,
                                     &parameter_kinds,
@@ -465,7 +470,12 @@ pub fn resolve_module_types(
 
                                 if !constraints.is_empty() {
                                     types.insert_member_constraint_names(member_loc.clone(), names);
-                                    types.insert_member_constraints(member_loc, constraints);
+                                    types
+                                        .insert_member_constraints(member_loc.clone(), constraints);
+                                }
+
+                                if !equations.is_empty() {
+                                    types.insert_member_constraint_equations(member_loc, equations);
                                 }
                             },
                         }
@@ -823,7 +833,11 @@ fn constraint_applications(
     member: &[Kind],
     place: &TypePlace,
     diagnostics: &mut Vec<TypeDiag>,
-) -> (Vec<mlkc_hir_ty::ClassApplication>, Vec<mlkc_hir_def::Name>) {
+) -> (
+    Vec<mlkc_hir_ty::ClassApplication>,
+    Vec<mlkc_hir_def::Name>,
+    Vec<ConstraintEquation>,
+) {
     let mut applications = Vec::new();
     let mut names = Vec::new();
 
@@ -837,7 +851,63 @@ fn constraint_applications(
         }
     }
 
-    (applications, names)
+    let mut equations = Vec::new();
+
+    for equation in &constraints.equations {
+        let (lhs, errors) = resolver.type_of_member(&equation.lhs, outer, member);
+        diagnostics.extend(elsewhere(errors, place));
+
+        let Ty::Project { class, assoc, args } = lhs else {
+            diagnostics.push(TypeDiag::new(
+                TypeError::AscriptionNotAProjection,
+                place.clone(),
+            ));
+
+            continue;
+        };
+
+        let Some(arity) = resolver.class_kinds(&class).map(|kinds| kinds.len()) else {
+            continue;
+        };
+
+        if args.len() < arity {
+            diagnostics.push(TypeDiag::new(
+                TypeError::AscriptionNotAProjection,
+                place.clone(),
+            ));
+
+            continue;
+        }
+
+        let (subject, own) = args.split_at(arity);
+        let bound = applications
+            .iter()
+            .find(|application| application.class() == &class && application.args() == subject);
+
+        let Some(subject) = bound else {
+            diagnostics.push(TypeDiag::new(
+                TypeError::AscribedGoalNotBound {
+                    goal: ClassApplication::new(class, subject.to_vec()),
+                },
+                place.clone(),
+            ));
+
+            continue;
+        };
+
+        let (ty, errors) = resolver.type_of_member(&equation.rhs, outer, member);
+        diagnostics.extend(elsewhere(errors, place));
+
+        equations.push(ConstraintEquation::new(
+            subject.clone(),
+            assoc,
+            Vec::new(),
+            own.to_vec(),
+            ty,
+        ));
+    }
+
+    (applications, names, equations)
 }
 
 /// The type of a method of a class or of an impl, and what resolving it reported.
@@ -1244,6 +1314,43 @@ mod tests {
         assert!(matches!(
             found[0].diag().error(),
             TypeError::ExplicitImplWithAssociatedTypes { .. }
+        ));
+    }
+
+    #[test]
+    fn an_ascription_is_stored_against_the_binder_it_names() {
+        let tree = module(
+            "pub class Index[Collection, Key] =\n    type Output\nend\n\n\
+             pub fun through[i]{index : Index[i, Int], Index::Output[i, Int] = Int}(x: i): Int = 0\n",
+        );
+        let (resolution, deps) = world(&tree);
+        let (types, diagnostics) = resolve_module_types(&tree, &resolution, &deps);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+
+        let through = entity(&tree, "through");
+        let equations = types
+            .constraint_equations(&through)
+            .expect("the equation of `through`");
+
+        assert_eq!(equations.len(), 1);
+        assert_eq!(equations[0].subject().class(), &class_of(&tree, "Index"));
+        assert_eq!(equations[0].own(), &[] as &[Ty]);
+        assert_eq!(equations[0].ty(), &Ty::adt(adt(&tree, "Int")));
+    }
+
+    #[test]
+    fn an_ascription_about_no_binder_is_reported() {
+        let tree = module(
+            "pub class Index[Collection, Key] =\n    type Output\nend\n\n\
+             pub fun through[i]{index : Index[i, Int], Index::Output[Bool, Int] = Int}(x: i): Int = 0\n",
+        );
+        let (resolution, deps) = world(&tree);
+        let (_, diagnostics) = resolve_module_types(&tree, &resolution, &deps);
+
+        assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+        assert!(matches!(
+            diagnostics[0].error(),
+            TypeError::AscribedGoalNotBound { .. }
         ));
     }
 

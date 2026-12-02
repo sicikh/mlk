@@ -48,7 +48,9 @@ pub use crate::{
     builtins::{BuiltinFunction, BuiltinFunctions, Builtins},
     canonical::{CanonicalTypes, canonical_types, match_impl_arguments},
     checked::{CheckedBody, Evidence},
-    class_types::{AssocType, ClassApplication, ClassMethodType, ClassType, RequiredType},
+    class_types::{
+        AssocType, ClassApplication, ClassMethodType, ClassType, ConstraintEquation, RequiredType,
+    },
     data_types::{ConstructorType, DataTypes, FieldType},
     deps::CheckDeps,
     impl_types::{AssocEquation, ImplType},

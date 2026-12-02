@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use mlkc_hir_def::{AdtLoc, EntityLoc, ItemLocLike, TypeVarId};
+use mlkc_hir_def::{AdtLoc, BoundVar, EntityLoc, ItemLocLike, Kind, TypeVarId};
 
 /// The smallest `Int`: the payload of `i31ref` is 31 bits ([ADR-0018][adr-0018]).
 ///
@@ -68,6 +68,31 @@ pub enum Ty {
         /// The arguments, in the order they are applied.
         args: Vec<Ty>,
     },
+
+    /// The builtin binary type constructor `(->)`, of kind `Type -> Type -> Type` ([ADR-0034]).
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    Arrow,
+
+    /// A binder of an enclosing type lambda, by its de Bruijn index ([ADR-0034]).
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    Bound(BoundVar),
+
+    /// A type-level function: its binder and the kind it stands for, and the type they abstract.
+    ///
+    /// A surface lambda of several binders is a nest of one-binder lambdas, so `binder` is the
+    /// index the body sees ([ADR-0034]).
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    Lam {
+        /// The binder the body refers to.
+        binder: BoundVar,
+        /// The kind the binder stands for.
+        kind: Kind,
+        /// The type the binder abstracts.
+        body: Box<Ty>,
+    },
 }
 
 impl Ty {
@@ -90,20 +115,91 @@ impl Ty {
     /// A parameter applied to type arguments.
     ///
     /// Applying a data type writes the arguments into its own flat list, so the result is a
-    /// [`Ty::Adt`] and never an application of one ([ADR-0034]).
+    /// [`Ty::Adt`] and never an application of one; applying a lambda substitutes its binder, and
+    /// the full application of the arrow is the canonical function type ([ADR-0034]).
     ///
     /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
     pub fn app(fun: Self, args: Vec<Self>) -> Self {
+        if args.is_empty() {
+            return fun;
+        }
+
         match fun {
             Self::Adt { adt, args: mut own } => {
                 own.extend(args);
 
                 Self::Adt { adt, args: own }
             },
+            Self::App { fun, args: mut own } => {
+                own.extend(args);
+
+                Self::app(*fun, own)
+            },
+            Self::Arrow if args.len() == 2 => {
+                let mut args = args.into_iter();
+                let param = args.next().unwrap_or(Self::Error);
+                let ret = args.next().unwrap_or(Self::Error);
+
+                Self::Fn {
+                    params: vec![param],
+                    ret: Box::new(ret),
+                }
+            },
+            Self::Lam {
+                binder,
+                kind: _,
+                body,
+            } => {
+                let mut args = args.into_iter();
+                let arg = args.next().unwrap_or(Self::Error);
+                let body = substitute_bound(&body, binder, &arg);
+
+                Self::app(body, args.collect())
+            },
             fun => {
                 Self::App {
                     fun: Box::new(fun),
                     args,
+                }
+            },
+        }
+    }
+
+    /// A type-level function of one binder ([ADR-0034]).
+    ///
+    /// Eta reduces a lambda whose body is a constructor spine ending in the binder: `fn[t] =>
+    /// F[t]` is `F` when `t` is not free in `F` ([ADR-0034]).
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    pub fn lam(kind: Kind, body: Self) -> Self {
+        let binder = BoundVar(0);
+
+        match &body {
+            Self::Adt { adt, args }
+                if args.last() == Some(&Self::Bound(binder))
+                    && !args[..args.len() - 1]
+                        .iter()
+                        .any(|arg| occurs_bound(arg, binder)) =>
+            {
+                Self::Adt {
+                    adt: adt.clone(),
+                    args: args[..args.len() - 1].to_vec(),
+                }
+            },
+            Self::App { fun, args }
+                if args.last() == Some(&Self::Bound(binder))
+                    && !occurs_bound(fun, binder)
+                    && !args[..args.len() - 1]
+                        .iter()
+                        .any(|arg| occurs_bound(arg, binder)) =>
+            {
+                Self::app((**fun).clone(), args[..args.len() - 1].to_vec())
+            },
+            _ => {
+                Self::Lam {
+                    binder,
+                    kind,
+                    body: Box::new(body),
                 }
             },
         }
@@ -120,6 +216,114 @@ impl Ty {
             Self::Fn { params, ret } => Some((params, ret)),
             _ => None,
         }
+    }
+}
+
+/// Whether `binder` occurs free in `ty`.
+///
+/// A lambda inside shifts the index the occurrence would use, so the binder looked for is one
+/// deeper under every binder.
+fn occurs_bound(ty: &Ty, binder: BoundVar) -> bool {
+    match ty {
+        Ty::Bound(var) => *var == binder,
+        Ty::Lam { body, .. } => occurs_bound(body, BoundVar(binder.0 + 1)),
+        Ty::Adt { args, .. } | Ty::App { args, .. } => {
+            args.iter().any(|arg| occurs_bound(arg, binder))
+        },
+        Ty::Fn { params: tys, ret } => {
+            tys.iter().any(|ty| occurs_bound(ty, binder)) || occurs_bound(ret, binder)
+        },
+        Ty::Error | Ty::Param(_) | Ty::Arrow => false,
+    }
+}
+
+/// Replaces the binder `binder` in `ty` with `arg`, shifting the other binders accordingly.
+///
+/// This is β reduction: the argument takes the place of the binder, every binder outside it
+/// moves one index down, and a binder inside a lambda is one index deeper on both sides.
+fn substitute_bound(ty: &Ty, binder: BoundVar, arg: &Ty) -> Ty {
+    match ty {
+        Ty::Bound(var) if *var == binder => arg.clone(),
+        Ty::Bound(var) if var.0 > binder.0 => Ty::Bound(BoundVar(var.0 - 1)),
+        Ty::Lam {
+            binder: _,
+            kind,
+            body,
+        } => {
+            let arg = shift_bound(arg, 1, 0);
+            let body = substitute_bound(body, BoundVar(binder.0 + 1), &arg);
+
+            Ty::lam(kind.clone(), body)
+        },
+        Ty::Adt { adt, args } => {
+            Ty::Adt {
+                adt: adt.clone(),
+                args: args
+                    .iter()
+                    .map(|field| substitute_bound(field, binder, arg))
+                    .collect(),
+            }
+        },
+        Ty::App { fun, args } => {
+            let fun = substitute_bound(fun, binder, arg);
+            let args = args
+                .iter()
+                .map(|field| substitute_bound(field, binder, arg))
+                .collect();
+
+            Ty::app(fun, args)
+        },
+        Ty::Fn { params: tys, ret } => {
+            Ty::Fn {
+                params: tys
+                    .iter()
+                    .map(|ty| substitute_bound(ty, binder, arg))
+                    .collect(),
+                ret: Box::new(substitute_bound(ret, binder, arg)),
+            }
+        },
+        Ty::Error | Ty::Param(_) | Ty::Arrow | Ty::Bound(_) => ty.clone(),
+    }
+}
+
+/// Shifts every binder free in `ty` by `amount`, counting binders above `cutoff`.
+fn shift_bound(ty: &Ty, amount: u32, cutoff: u32) -> Ty {
+    match ty {
+        Ty::Bound(var) if var.0 >= cutoff => Ty::Bound(BoundVar(var.0 + amount)),
+        Ty::Lam { binder, kind, body } => {
+            Ty::Lam {
+                binder: *binder,
+                kind: kind.clone(),
+                body: Box::new(shift_bound(body, amount, cutoff + 1)),
+            }
+        },
+        Ty::Adt { adt, args } => {
+            Ty::Adt {
+                adt: adt.clone(),
+                args: args
+                    .iter()
+                    .map(|arg| shift_bound(arg, amount, cutoff))
+                    .collect(),
+            }
+        },
+        Ty::App { fun, args } => {
+            Ty::app(
+                shift_bound(fun, amount, cutoff),
+                args.iter()
+                    .map(|arg| shift_bound(arg, amount, cutoff))
+                    .collect(),
+            )
+        },
+        Ty::Fn { params: tys, ret } => {
+            Ty::Fn {
+                params: tys
+                    .iter()
+                    .map(|ty| shift_bound(ty, amount, cutoff))
+                    .collect(),
+                ret: Box::new(shift_bound(ret, amount, cutoff)),
+            }
+        },
+        Ty::Error | Ty::Param(_) | Ty::Arrow | Ty::Bound(_) => ty.clone(),
     }
 }
 
@@ -171,6 +375,11 @@ impl fmt::Display for Ty {
                 }
             },
             Self::Param(var) => write!(f, "'{}", var.index),
+            Self::Bound(var) => write!(f, "#{}", var.0),
+            Self::Arrow => f.write_str("(->)"),
+            Self::Lam { binder, kind, body } => {
+                write!(f, "fn[#{} : {kind}] => {body}", binder.0)
+            },
             Self::App { fun, args } => {
                 write!(f, "{fun}[")?;
 
@@ -297,5 +506,67 @@ mod tests {
             adt: adt("Map"),
             args: vec![int, boolean],
         });
+    }
+
+    #[test]
+    fn a_lambda_applied_to_an_argument_substitutes_its_binder() {
+        use mlkc_hir_def::{BoundVar, Kind};
+
+        let int = Ty::adt(adt("Int"));
+        let boolean = Ty::adt(adt("Bool"));
+        let body = Ty::Adt {
+            adt: adt("Map"),
+            args: vec![Ty::Bound(BoundVar(0)), int.clone()],
+        };
+
+        assert_eq!(
+            Ty::app(Ty::lam(Kind::Type, body), vec![boolean.clone()]),
+            Ty::Adt {
+                adt: adt("Map"),
+                args: vec![boolean, int],
+            },
+        );
+    }
+
+    #[test]
+    fn a_lambda_over_a_spine_ending_in_its_binder_is_the_spine() {
+        use mlkc_hir_def::{BoundVar, Kind};
+
+        let body = Ty::Adt {
+            adt: adt("List"),
+            args: vec![Ty::Bound(BoundVar(0))],
+        };
+
+        assert_eq!(Ty::lam(Kind::Type, body), Ty::adt(adt("List")));
+    }
+
+    #[test]
+    fn an_outer_binder_is_shifted_under_an_inner_lambda() {
+        use mlkc_hir_def::{BoundVar, Kind};
+
+        let int = Ty::adt(adt("Int"));
+        let boolean = Ty::adt(adt("Bool"));
+        let inner = Ty::Lam {
+            binder: BoundVar(0),
+            kind: Kind::Type,
+            body: Box::new(Ty::Adt {
+                adt: adt("Pair"),
+                args: vec![Ty::Bound(BoundVar(1)), Ty::Bound(BoundVar(0)), int],
+            }),
+        };
+        let outer = Ty::Lam {
+            binder: BoundVar(0),
+            kind: Kind::Type,
+            body: Box::new(inner),
+        };
+
+        assert_eq!(Ty::app(outer, vec![boolean.clone()]), Ty::Lam {
+            binder: BoundVar(0),
+            kind: Kind::Type,
+            body: Box::new(Ty::Adt {
+                adt: adt("Pair"),
+                args: vec![boolean, Ty::Bound(BoundVar(0)), Ty::adt(adt("Int"))],
+            }),
+        },);
     }
 }

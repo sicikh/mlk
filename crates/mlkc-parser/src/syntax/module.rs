@@ -424,7 +424,7 @@ fn parse_adt_decl(p: &mut MlkParser) -> ParsedSyntax {
 }
 
 /// Parses the parameters a data type is applied to: `Option[a]`.
-fn parse_type_parameters(p: &mut MlkParser) -> ParsedSyntax {
+pub(crate) fn parse_type_parameters(p: &mut MlkParser) -> ParsedSyntax {
     if !p.at(T!['[']) {
         return ParsedSyntax::Absent;
     }

@@ -46,3 +46,8 @@ fun no_parameters(value: () -> Int): Unit =
 
 // A data type whose field is a function.
 data Handler(callback: (Int, String) -> Bool)
+
+// A type-level function: a binder is the binder of the lambda that encloses it, the outer one
+// being one index deeper under the inner one ([ADR-0034]).
+fun type_lambda(value: fn[t] => (fn[u] => Map[t, u])): Unit =
+    value

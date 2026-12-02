@@ -54,6 +54,11 @@ fun no_parameters(value: () -> Int): Unit =
 // A data type whose field is a function.
 data Handler(callback: (Int, String) -> Bool)
 
+// A type-level function: a binder is the binder of the lambda that encloses it, the outer one
+// being one index deeper under the inner one ([ADR-0034]).
+fun type_lambda(value: fn[t] => (fn[u] => Map[t, u])): Unit =
+    value
+
 ```
 
 ## Item Tree
@@ -117,6 +122,10 @@ ITEM TREE
     visibility: private
     constructor: Handler (primary, private)
     field callback: (Int -> use Int, String -> data String) -> Bool -> use Bool
+  fun type_lambda  @2.14
+    visibility: private
+    param: fn[t: Type] => fn[u: Type] => Map[t -> bound #1, u -> bound #0] -> data Map
+    ret: Unit -> use Unit
   use Int  prelude
     path: std::prelude::Int
     visibility: private
@@ -283,6 +292,20 @@ paths
 
 ```
 BODY fun no_parameters in module #0
+
+root expr#0
+params
+  pat#0
+exprs
+  expr#0  path path#0
+pats
+  pat#0  bind value
+paths
+  path#0  value -> binding pat#0
+```
+
+```
+BODY fun type_lambda in module #0
 
 root expr#0
 params

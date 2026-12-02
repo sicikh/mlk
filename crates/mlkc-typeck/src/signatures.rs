@@ -456,6 +456,19 @@ mod tests {
     }
 
     #[test]
+    fn a_type_lambda_is_an_argument_of_an_arrow_kind() {
+        let tree = module(
+            "data Pair[a, b] (fst: a, snd: b)\n\
+             data Wrap[f : Type -> Type] (value: f[Int])\n\
+             fun f(x: Wrap[fn[t] => Pair[t, Int]]): Int = 1\n",
+        );
+        let (resolution, deps) = world(&tree);
+        let (_, diagnostics) = resolve_module_types(&tree, &resolution, &deps);
+
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+    }
+
+    #[test]
     fn a_parameter_of_an_arrow_kind_is_applied() {
         let tree = module("data Box[f : Type -> Type] (value: f[Int])\n");
         let (resolution, deps) = world(&tree);

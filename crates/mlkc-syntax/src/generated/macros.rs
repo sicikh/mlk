@@ -218,6 +218,10 @@ macro_rules! map_syntax_node {
                         let $pattern = unsafe { $crate::TypeArgs::new_unchecked(node) };
                         $body
                     },
+                    $crate::SyntaxKind::TYPE_LAMBDA => {
+                        let $pattern = unsafe { $crate::TypeLambda::new_unchecked(node) };
+                        $body
+                    },
                     $crate::SyntaxKind::TYPE_PARAMETER => {
                         let $pattern = unsafe { $crate::TypeParameter::new_unchecked(node) };
                         $body

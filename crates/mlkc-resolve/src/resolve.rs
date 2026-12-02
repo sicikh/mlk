@@ -207,6 +207,7 @@ impl<'w, 'a> Resolver<'w, 'a> {
             PathAnchor::Item(_)
             | PathAnchor::Local(_)
             | PathAnchor::TypeVar(_)
+            | PathAnchor::Bound(_)
             | PathAnchor::Binding(_)
             | PathAnchor::Unresolved => {},
             // The base is an entry of the import table: the names after it are read where the
@@ -244,6 +245,7 @@ impl<'w, 'a> Resolver<'w, 'a> {
                 }
                 self.gather_type(ret);
             },
+            TypeRef::Lam { body, .. } => self.gather_type(body),
             TypeRef::Infer | TypeRef::Missing => {},
         }
     }
@@ -373,6 +375,7 @@ impl<'w, 'a> Resolver<'w, 'a> {
                 }
                 self.check_type(item, place, ret);
             },
+            TypeRef::Lam { body, .. } => self.check_type(item, place, body),
             TypeRef::Infer | TypeRef::Missing => {},
         }
     }
@@ -398,6 +401,7 @@ impl<'w, 'a> Resolver<'w, 'a> {
             PathAnchor::Item(_)
             | PathAnchor::Local(_)
             | PathAnchor::TypeVar(_)
+            | PathAnchor::Bound(_)
             | PathAnchor::Binding(_) => {},
             // The base is an entry of the import table: the path denotes what the import
             // resolved to, and the names after it are read inside that.

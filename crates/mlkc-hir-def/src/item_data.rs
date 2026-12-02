@@ -210,7 +210,7 @@ pub struct FunctionData {
 /// it ([ADR-0034]).
 ///
 /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct TypeParameterData {
     /// The name the parameter is declared under.
     pub name: Name,

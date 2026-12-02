@@ -2388,6 +2388,59 @@ pub struct TypeArgsFields {
     pub r_brack_token: SyntaxResult<SyntaxToken>,
 }
 #[derive(Clone, PartialEq, Eq, Hash)]
+pub struct TypeLambda {
+    pub(crate) syntax: SyntaxNode,
+}
+impl TypeLambda {
+    #[doc = r" Create an `AstNode` from a `SyntaxNode` without checking its kind"]
+    #[doc = r""]
+    #[doc = r" # Safety"]
+    #[doc = r" This function must be guarded with a call to [`AstNode::can_cast`]"]
+    #[doc = r" or a match on [`SyntaxNode::kind`]"]
+    #[inline]
+    pub const unsafe fn new_unchecked(syntax: SyntaxNode) -> Self {
+        Self { syntax }
+    }
+    pub fn as_fields(&self) -> TypeLambdaFields {
+        TypeLambdaFields {
+            fn_token: self.fn_token(),
+            parameters: self.parameters(),
+            fat_arrow_token: self.fat_arrow_token(),
+            body: self.body(),
+        }
+    }
+    pub fn fn_token(&self) -> SyntaxResult<SyntaxToken> {
+        support::required_token(&self.syntax, 0usize)
+    }
+    pub fn parameters(&self) -> SyntaxResult<TypeParameters> {
+        support::required_node(&self.syntax, 1usize)
+    }
+    pub fn fat_arrow_token(&self) -> SyntaxResult<SyntaxToken> {
+        support::required_token(&self.syntax, 2usize)
+    }
+    pub fn body(&self) -> SyntaxResult<Type> {
+        support::required_node(&self.syntax, 3usize)
+    }
+}
+impl Serialize for TypeLambda {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        let mut state = serializer.serialize_map(Some(2))?;
+        state.serialize_entry("kind", "TypeLambda")?;
+        state.serialize_entry("fields", &self.as_fields())?;
+        state.end()
+    }
+}
+#[derive(Serialize)]
+pub struct TypeLambdaFields {
+    pub fn_token: SyntaxResult<SyntaxToken>,
+    pub parameters: SyntaxResult<TypeParameters>,
+    pub fat_arrow_token: SyntaxResult<SyntaxToken>,
+    pub body: SyntaxResult<Type>,
+}
+#[derive(Clone, PartialEq, Eq, Hash)]
 pub struct TypeParameter {
     pub(crate) syntax: SyntaxNode,
 }
@@ -3345,6 +3398,7 @@ pub enum Type {
     InferType(InferType),
     ParenType(ParenType),
     PathType(PathType),
+    TypeLambda(TypeLambda),
 }
 impl Serialize for Type {
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
@@ -3357,6 +3411,7 @@ impl Serialize for Type {
             Self::InferType(it) => it.serialize(serializer),
             Self::ParenType(it) => it.serialize(serializer),
             Self::PathType(it) => it.serialize(serializer),
+            Self::TypeLambda(it) => it.serialize(serializer),
         }
     }
 }
@@ -3388,6 +3443,12 @@ impl Type {
     pub fn as_path_type(&self) -> Option<&PathType> {
         match &self {
             Self::PathType(item) => Some(item),
+            _ => None,
+        }
+    }
+    pub fn as_type_lambda(&self) -> Option<&TypeLambda> {
+        match &self {
+            Self::TypeLambda(item) => Some(item),
             _ => None,
         }
     }
@@ -6031,6 +6092,59 @@ impl From<TypeArgs> for SyntaxElement {
         n.syntax.into()
     }
 }
+impl AstNode for TypeLambda {
+    type Language = Language;
+    const KIND_SET: SyntaxKindSet<Language> =
+        SyntaxKindSet::from_raw(RawSyntaxKind(TYPE_LAMBDA as u16));
+    fn can_cast(kind: SyntaxKind) -> bool {
+        kind == TYPE_LAMBDA
+    }
+    fn cast(syntax: SyntaxNode) -> Option<Self> {
+        if Self::can_cast(syntax.kind()) {
+            Some(Self { syntax })
+        } else {
+            None
+        }
+    }
+    fn syntax(&self) -> &SyntaxNode {
+        &self.syntax
+    }
+    fn into_syntax(self) -> SyntaxNode {
+        self.syntax
+    }
+}
+impl std::fmt::Debug for TypeLambda {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        thread_local! { static DEPTH : std :: cell :: Cell < u8 > = const { std :: cell :: Cell :: new (0) } };
+        let current_depth = DEPTH.get();
+        let result = if current_depth < 16 {
+            DEPTH.set(current_depth + 1);
+            f.debug_struct("TypeLambda")
+                .field("fn_token", &support::DebugSyntaxResult(self.fn_token()))
+                .field("parameters", &support::DebugSyntaxResult(self.parameters()))
+                .field(
+                    "fat_arrow_token",
+                    &support::DebugSyntaxResult(self.fat_arrow_token()),
+                )
+                .field("body", &support::DebugSyntaxResult(self.body()))
+                .finish()
+        } else {
+            f.debug_struct("TypeLambda").finish()
+        };
+        DEPTH.set(current_depth);
+        result
+    }
+}
+impl From<TypeLambda> for SyntaxNode {
+    fn from(n: TypeLambda) -> Self {
+        n.syntax
+    }
+}
+impl From<TypeLambda> for SyntaxElement {
+    fn from(n: TypeLambda) -> Self {
+        n.syntax.into()
+    }
+}
 impl AstNode for TypeParameter {
     type Language = Language;
     const KIND_SET: SyntaxKindSet<Language> =
@@ -7405,17 +7519,23 @@ impl From<PathType> for Type {
         Self::PathType(node)
     }
 }
+impl From<TypeLambda> for Type {
+    fn from(node: TypeLambda) -> Self {
+        Self::TypeLambda(node)
+    }
+}
 impl AstNode for Type {
     type Language = Language;
     const KIND_SET: SyntaxKindSet<Language> = ArrowType::KIND_SET
         .union(BogusType::KIND_SET)
         .union(InferType::KIND_SET)
         .union(ParenType::KIND_SET)
-        .union(PathType::KIND_SET);
+        .union(PathType::KIND_SET)
+        .union(TypeLambda::KIND_SET);
     fn can_cast(kind: SyntaxKind) -> bool {
         matches!(
             kind,
-            ARROW_TYPE | BOGUS_TYPE | INFER_TYPE | PAREN_TYPE | PATH_TYPE
+            ARROW_TYPE | BOGUS_TYPE | INFER_TYPE | PAREN_TYPE | PATH_TYPE | TYPE_LAMBDA
         )
     }
     fn cast(syntax: SyntaxNode) -> Option<Self> {
@@ -7425,6 +7545,7 @@ impl AstNode for Type {
             INFER_TYPE => Self::InferType(InferType { syntax }),
             PAREN_TYPE => Self::ParenType(ParenType { syntax }),
             PATH_TYPE => Self::PathType(PathType { syntax }),
+            TYPE_LAMBDA => Self::TypeLambda(TypeLambda { syntax }),
             _ => return None,
         };
         Some(res)
@@ -7436,6 +7557,7 @@ impl AstNode for Type {
             Self::InferType(it) => it.syntax(),
             Self::ParenType(it) => it.syntax(),
             Self::PathType(it) => it.syntax(),
+            Self::TypeLambda(it) => it.syntax(),
         }
     }
     fn into_syntax(self) -> SyntaxNode {
@@ -7445,6 +7567,7 @@ impl AstNode for Type {
             Self::InferType(it) => it.into_syntax(),
             Self::ParenType(it) => it.into_syntax(),
             Self::PathType(it) => it.into_syntax(),
+            Self::TypeLambda(it) => it.into_syntax(),
         }
     }
 }
@@ -7456,6 +7579,7 @@ impl std::fmt::Debug for Type {
             Self::InferType(it) => std::fmt::Debug::fmt(it, f),
             Self::ParenType(it) => std::fmt::Debug::fmt(it, f),
             Self::PathType(it) => std::fmt::Debug::fmt(it, f),
+            Self::TypeLambda(it) => std::fmt::Debug::fmt(it, f),
         }
     }
 }
@@ -7467,6 +7591,7 @@ impl From<Type> for SyntaxNode {
             Type::InferType(it) => it.into_syntax(),
             Type::ParenType(it) => it.into_syntax(),
             Type::PathType(it) => it.into_syntax(),
+            Type::TypeLambda(it) => it.into_syntax(),
         }
     }
 }
@@ -7848,6 +7973,11 @@ impl std::fmt::Display for TypeAnnotation {
     }
 }
 impl std::fmt::Display for TypeArgs {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        std::fmt::Display::fmt(self.syntax(), f)
+    }
+}
+impl std::fmt::Display for TypeLambda {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         std::fmt::Display::fmt(self.syntax(), f)
     }

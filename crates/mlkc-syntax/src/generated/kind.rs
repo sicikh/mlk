@@ -139,6 +139,7 @@ pub enum SyntaxKind {
     MATCH_ARM,
     PAREN_EXPR,
     TYPE,
+    TYPE_LAMBDA,
     ARROW_TYPE,
     ARROW_PARAMETER_LIST,
     ARROW_PARAMETER,

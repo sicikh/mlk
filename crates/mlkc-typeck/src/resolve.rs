@@ -92,7 +92,7 @@ impl<'a> PathResolver<'a> {
     pub(crate) fn type_of_in(&mut self, ty: &TypeRef, kinds: &[Kind]) -> ResolvedType {
         let (resolved, mut errors) = self.syntax_of(ty);
 
-        self.expect_kind(&resolved, &Kind::Type, kinds, &mut errors);
+        self.expect_kind(&resolved, &Kind::Type, kinds, &mut Vec::new(), &mut errors);
 
         (resolved, errors)
     }
@@ -105,6 +105,15 @@ impl<'a> PathResolver<'a> {
             // signature has nowhere to infer it from yet.
             TypeRef::Missing | TypeRef::Infer => (Ty::Error, Vec::new()),
             TypeRef::Path(path) => self.type_of_path(path),
+            TypeRef::Lam { parameters, body } => {
+                let (mut ty, errors) = self.syntax_of(body);
+
+                for parameter in parameters.iter().rev() {
+                    ty = Ty::lam(parameter.kind.clone(), ty);
+                }
+
+                (ty, errors)
+            },
             TypeRef::Fn { params, ret } => {
                 let mut errors = Vec::new();
                 let mut resolved = Vec::with_capacity(params.len());
@@ -286,9 +295,10 @@ impl<'a> PathResolver<'a> {
             PathAnchor::Item(entity) => (Some(entity), members, Vec::new()),
             // A binding, a function declared inside a body, and a type variable are the body's
             // own; the check answers for them before a path reaches here.
-            PathAnchor::Binding(_) | PathAnchor::Local(_) | PathAnchor::TypeVar(_) => {
-                (None, Vec::new(), Vec::new())
-            },
+            PathAnchor::Binding(_)
+            | PathAnchor::Local(_)
+            | PathAnchor::TypeVar(_)
+            | PathAnchor::Bound(_) => (None, Vec::new(), Vec::new()),
             // The root is a name of the module `namespace` asks about; a name the module
             // declares in another namespace is not what the path is rooted at.
             PathAnchor::Unresolved => {
@@ -630,7 +640,14 @@ impl<'a> PathResolver<'a> {
         let (args, mut errors) = self.arguments_of(path);
 
         // A type variable of the entity is a type, and it is not a name any module holds. An
-        // applied one is the application of it, and its kind says whether the arguments fit.
+        // applied one is the application of it, and its kind says whether the arguments fit. A
+        // binder of a type lambda is the type it stands for ([ADR-0034]).
+        //
+        // [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+        if let PathAnchor::Bound(var) = &path.anchor {
+            return (Ty::Bound(*var), errors);
+        }
+
         if let PathAnchor::TypeVar(var) = &path.anchor {
             let ty = if args.is_empty() {
                 Ty::Param(var.clone())
@@ -671,7 +688,13 @@ impl<'a> PathResolver<'a> {
     /// The error type is accepted at every kind and carries no error of its own.
     ///
     /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
-    fn kind_of(&self, ty: &Ty, params: &[Kind], errors: &mut Vec<TypeError>) -> Kind {
+    fn kind_of_bound(
+        &self,
+        ty: &Ty,
+        params: &[Kind],
+        bound: &mut Vec<Kind>,
+        errors: &mut Vec<TypeError>,
+    ) -> Kind {
         match ty {
             Ty::Error => Kind::Type,
             // A parameter of the entity being resolved is the variable the lowerer anchored it
@@ -682,12 +705,31 @@ impl<'a> PathResolver<'a> {
                     .cloned()
                     .unwrap_or(Kind::Type)
             },
+            // A binder of an enclosing lambda is the kind the lambda declared for it.
+            Ty::Bound(var) => {
+                bound
+                    .len()
+                    .checked_sub(var.0 as usize + 1)
+                    .and_then(|index| bound.get(index))
+                    .cloned()
+                    .unwrap_or(Kind::Type)
+            },
+            Ty::Arrow => Kind::arrow(Kind::Type, Kind::arrow(Kind::Type, Kind::Type)),
+            Ty::Lam { kind, body, .. } => {
+                bound.push(kind.clone());
+
+                let body = self.kind_of_bound(body, params, bound, errors);
+
+                bound.pop();
+
+                Kind::arrow(kind.clone(), body)
+            },
             Ty::Fn { params: tys, ret } => {
                 for ty in tys {
-                    self.expect_kind(ty, &Kind::Type, params, errors);
+                    self.expect_kind(ty, &Kind::Type, params, bound, errors);
                 }
 
-                self.expect_kind(ret, &Kind::Type, params, errors);
+                self.expect_kind(ret, &Kind::Type, params, bound, errors);
 
                 Kind::Type
             },
@@ -715,13 +757,13 @@ impl<'a> PathResolver<'a> {
                 }
 
                 for (arg, expected) in args.iter().zip(&kinds) {
-                    self.expect_kind(arg, expected, params, errors);
+                    self.expect_kind(arg, expected, params, bound, errors);
                 }
 
                 Kind::Type
             },
             Ty::App { fun, args } => {
-                let kind = self.kind_of(fun, params, errors);
+                let kind = self.kind_of_bound(fun, params, bound, errors);
                 let Some((expected, _)) = kind.as_arrow() else {
                     errors.push(TypeError::NotATypeConstructor {
                         ty: (**fun).clone(),
@@ -745,7 +787,7 @@ impl<'a> PathResolver<'a> {
 
                 let mut expected = expected;
                 for arg in args {
-                    self.expect_kind(arg, &expected, params, errors);
+                    self.expect_kind(arg, &expected, params, bound, errors);
 
                     let Kind::Arrow(_, to) = expected else {
                         break;
@@ -760,12 +802,19 @@ impl<'a> PathResolver<'a> {
     }
 
     /// Checks that a type has a kind, reporting the kind it has where it does not.
-    fn expect_kind(&self, ty: &Ty, expected: &Kind, params: &[Kind], errors: &mut Vec<TypeError>) {
+    fn expect_kind(
+        &self,
+        ty: &Ty,
+        expected: &Kind,
+        params: &[Kind],
+        bound: &mut Vec<Kind>,
+        errors: &mut Vec<TypeError>,
+    ) {
         if ty.is_error() {
             return;
         }
 
-        let found = self.kind_of(ty, params, errors);
+        let found = self.kind_of_bound(ty, params, bound, errors);
 
         if &found != expected {
             errors.push(TypeError::KindMismatch {

@@ -475,11 +475,24 @@ MatchArm =
 //****************************//
 
 Type =
-    ArrowType
+    TypeLambda
+    | ArrowType
     | PathType
     | InferType
     | ParenType
     | BogusType
+
+// A type-level function: `fn[t : Kind] => T` ([ADR-0034]).
+//
+// The binders are the parameters of the lambda, and the kind of one that is not written is
+// `Type`. A binder is referred to in the body by its name.
+//
+// [adr-0034]: ../../../docs/adr/0034-canonical-type-language.md
+TypeLambda =
+    'fn'
+    parameters: TypeParameters
+    '=>'
+    body: Type
 
 // A type named by a path: `Int`, `Map[Int, String]`.
 PathType = Path

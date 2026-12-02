@@ -681,7 +681,7 @@ fn path_target(body: &Body, id: PathId) -> Option<Target> {
 fn type_target(ty: &TypeRef) -> Option<Target> {
     match ty {
         TypeRef::Path(path) => anchor_target(&path.anchor),
-        TypeRef::Fn { .. } | TypeRef::Missing | TypeRef::Infer => None,
+        TypeRef::Fn { .. } | TypeRef::Lam { .. } | TypeRef::Missing | TypeRef::Infer => None,
     }
 }
 
@@ -698,6 +698,7 @@ fn anchor_target(anchor: &PathAnchor) -> Option<Target> {
         PathAnchor::Binding(pat) => Some(Target::Pat(*pat)),
         PathAnchor::Local(_)
         | PathAnchor::TypeVar(_)
+        | PathAnchor::Bound(_)
         | PathAnchor::Project(_)
         | PathAnchor::Unresolved => None,
     }
@@ -878,7 +879,9 @@ fn type_line(
 fn type_part(ty: &TypeRef, module: ModuleId) -> Part {
     match ty {
         TypeRef::Path(path) => Part::of(path_resolved(path, module), NodeKind::Path),
-        TypeRef::Fn { .. } | TypeRef::Missing | TypeRef::Infer => Part::plain(type_ref(ty, module)),
+        TypeRef::Fn { .. } | TypeRef::Lam { .. } | TypeRef::Missing | TypeRef::Infer => {
+            Part::plain(type_ref(ty, module))
+        },
     }
 }
 
@@ -931,6 +934,18 @@ fn type_ref(ty: &TypeRef, module: ModuleId) -> String {
             let params: Vec<String> = params.iter().map(|ty| type_ref(ty, module)).collect();
 
             format!("({}) -> {}", params.join(", "), type_ref(ret, module))
+        },
+        TypeRef::Lam { parameters, body } => {
+            let parameters: Vec<String> = parameters
+                .iter()
+                .map(|parameter| format!("{}: {}", parameter.name, parameter.kind))
+                .collect();
+
+            format!(
+                "fn[{}] => {}",
+                parameters.join(", "),
+                type_ref(body, module)
+            )
         },
     }
 }
@@ -1002,6 +1017,7 @@ fn anchor_text(anchor: &PathAnchor, module: ModuleId) -> String {
 
             format!("typevar {owner}[{}]", var.index)
         },
+        PathAnchor::Bound(var) => format!("bound #{}", var.0),
         PathAnchor::Binding(pat) => format!("binding {}", pat_ref(*pat)),
         // The keyword names this very project, which the anchor holds no name of; a name at the
         // root is the name of the project it names.

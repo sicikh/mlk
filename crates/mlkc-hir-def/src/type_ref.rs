@@ -3,8 +3,20 @@
 use crate::{
     def_map::{LocalScope, Namespace},
     id::{EntityLoc, LocalDefId},
+    item_data::TypeParameterData,
+    name::Name,
     path::PathData,
 };
+
+/// A binder of a type-level lambda, by its de Bruijn index.
+///
+/// The index counts the lambdas enclosing the occurrence: `0` is the innermost binder. Alpha
+/// equivalence is therefore structural, and no binder is owned by an external entity
+/// ([ADR-0034]).
+///
+/// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct BoundVar(pub u32);
 
 /// A type as it is written.
 ///
@@ -31,6 +43,18 @@ pub enum TypeRef {
         /// The result.
         ret: Box<TypeRef>,
     },
+    /// A type-level function: its binders, and the type they abstract.
+    ///
+    /// The binders are referred to in the body by name, and the names are resolved against the
+    /// enclosing lambdas and then the parameters of the entity ([ADR-0034]).
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    Lam {
+        /// The binders, in the order they are written.
+        parameters: Vec<TypeParameterData>,
+        /// The type the binders abstract.
+        body: Box<TypeRef>,
+    },
     /// A type that is missing: the syntax was broken.
     Missing,
 }
@@ -39,55 +63,100 @@ impl TypeRef {
     /// Resolves the anchors the paths of this type left unresolved.
     ///
     /// A type is read where a type belongs, so the names of it are looked for in the type
-    /// namespace of the module that wrote them.
+    /// namespace of the module that wrote them. A name a type lambda binds is not a name of the
+    /// module: it is the binder, by its de Bruijn index.
     pub(crate) fn resolve(&mut self, scope: &LocalScope) {
-        match self {
-            Self::Path(path) => path.resolve(scope, Namespace::Ty),
-            Self::Fn { params, ret } => {
-                for param in params {
-                    param.resolve(scope);
-                }
-                ret.resolve(scope);
-            },
-            Self::Infer | Self::Missing => {},
-        }
+        let mut bound = Vec::new();
+
+        self.resolve_with_bound(scope, &[], &mut bound);
     }
 
     /// Resolves the type, with the parameters of the entity it is written in as type variables.
     ///
-    /// A path rooted at a single name that is a parameter of the data type is the type variable
-    /// of that parameter, and the arguments written at it are resolved with the same parameters,
-    /// because a parameter of an arrow kind may be applied ([ADR-0034]); every other type is
-    /// read the way [`TypeRef::resolve`] reads it.
+    /// A path rooted at a single name that is a binder of an enclosing type lambda is the
+    /// binder, by its de Bruijn index; one that is a parameter of the data type is the type
+    /// variable of that parameter; and the arguments written at either are resolved with the
+    /// same parameters and binders, because both may be applied ([ADR-0034]).
     ///
     /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
-    pub(crate) fn resolve_with(
+    pub(crate) fn resolve_with(&mut self, scope: &LocalScope, vars: &[(Name, TypeVarId)]) {
+        let mut bound = Vec::new();
+
+        self.resolve_with_bound(scope, vars, &mut bound);
+    }
+
+    /// Resolves a type with both the entity's parameters and the lambdas that enclose it.
+    ///
+    /// `bound` is the stack of binder names, outermost first: the index of a binder is its
+    /// distance from the end of the stack.
+    fn resolve_with_bound(
         &mut self,
         scope: &LocalScope,
-        vars: &[(crate::name::Name, TypeVarId)],
+        vars: &[(Name, TypeVarId)],
+        bound: &mut Vec<Name>,
     ) {
         match self {
             Self::Path(path) => {
                 if path.segments.is_empty()
                     && let crate::path::PathRoot::Named(name) = &path.root
-                    && let Some((_, var)) = vars.iter().find(|(param, _)| param == name)
                 {
-                    path.anchor = crate::path::PathAnchor::TypeVar(var.clone());
+                    if let Some(index) = bound.iter().rev().position(|binder| binder == name) {
+                        path.anchor = crate::path::PathAnchor::Bound(BoundVar(index as u32));
 
-                    for arg in &mut path.root_args {
-                        arg.resolve_with(scope, vars);
+                        for arg in &mut path.root_args {
+                            arg.resolve_with_bound(scope, vars, bound);
+                        }
+
+                        return;
                     }
+
+                    if let Some((_, var)) = vars.iter().find(|(param, _)| param == name) {
+                        path.anchor = crate::path::PathAnchor::TypeVar(var.clone());
+
+                        for arg in &mut path.root_args {
+                            arg.resolve_with_bound(scope, vars, bound);
+                        }
+
+                        return;
+                    }
+                }
+
+                if vars.is_empty() && bound.is_empty() {
+                    path.resolve(scope, Namespace::Ty);
 
                     return;
                 }
 
-                path.resolve(scope, Namespace::Ty);
+                if matches!(path.anchor, crate::path::PathAnchor::Unresolved)
+                    && let Some(name) = path.root.name()
+                {
+                    path.anchor = scope.anchor(name, Namespace::Ty);
+                }
+
+                for arg in &mut path.root_args {
+                    arg.resolve_with_bound(scope, vars, bound);
+                }
+
+                for segment in &mut path.segments {
+                    for arg in &mut segment.args {
+                        arg.resolve_with_bound(scope, vars, bound);
+                    }
+                }
             },
             Self::Fn { params, ret } => {
                 for param in params {
-                    param.resolve_with(scope, vars);
+                    param.resolve_with_bound(scope, vars, bound);
                 }
-                ret.resolve_with(scope, vars);
+                ret.resolve_with_bound(scope, vars, bound);
+            },
+            Self::Lam { parameters, body } => {
+                for parameter in parameters.iter() {
+                    bound.push(parameter.name.clone());
+                }
+
+                body.resolve_with_bound(scope, vars, bound);
+
+                bound.truncate(bound.len() - parameters.len());
             },
             Self::Infer | Self::Missing => {},
         }

@@ -11,7 +11,7 @@ use crate::{
     id::{EntityLoc, LocalDefId, UseLoc},
     name::Name,
     project_graph::ProjectId,
-    type_ref::{TypeRef, TypeVarId},
+    type_ref::{BoundVar, TypeRef, TypeVarId},
 };
 
 /// Where a path of the project starts: what the names after it are names inside.
@@ -248,6 +248,10 @@ pub enum PathAnchor {
     Local(LocalDefId),
     /// A type variable of an entity.
     TypeVar(TypeVarId),
+    /// A binder of an enclosing type lambda, by its de Bruijn index ([ADR-0034]).
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    Bound(BoundVar),
     /// A binding of the enclosing body: a parameter or a `let`.
     Binding(PatId),
     /// The names after the root are names inside a project.

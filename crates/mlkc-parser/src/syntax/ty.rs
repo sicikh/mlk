@@ -15,7 +15,7 @@ use mlkc_syntax::{
     SyntaxKind::{
         self, ARROW_PARAMETER, ARROW_TYPE, BOGUS_TYPE, INFER_TYPE, PAREN_TYPE, PATH,
         PATH_QUALIFIER, PATH_SEGMENT, PATH_TYPE, PROJECT, TUPLE_TYPE, TYPE_ARG_LIST, TYPE_ARGS,
-        TYPE_LIST, UNDERSCORE,
+        TYPE_LAMBDA, TYPE_LIST, UNDERSCORE,
     },
     T,
 };
@@ -26,7 +26,7 @@ use crate::{
         auxiliary::parse_name,
         parse_error::{
             expected_arrow_after_a_type_list, expected_name, expected_type,
-            project_where_a_name_belongs, self_where_a_name_belongs,
+            expected_type_parameter, project_where_a_name_belongs, self_where_a_name_belongs,
         },
     },
 };
@@ -60,7 +60,19 @@ const TYPE_RECOVERY_SET: TokenSet<SyntaxKind> = token_set![T![,], T![']'], T![=]
 // test mlk a_type_in_parentheses_groups
 // fun higher-order(f: (Int -> String) -> Bool): Bool =
 //     f(g)
+//
+// test mlk a_type_may_be_a_type_lambda
+// fun abstract(value: fn[t : Type] => Int): Int =
+//     value
+//
+// test mlk a_type_lambda_may_bind_several_parameters
+// fun abstract(value: fn[t, u : Type] => Int): Int =
+//     value
 pub(crate) fn parse_type(p: &mut MlkParser) -> ParsedSyntax {
+    if p.at(T![fn]) {
+        return parse_type_lambda(p);
+    }
+
     if p.at(T!['(']) {
         return parse_parenthesized_or_arrow_type(p);
     }
@@ -81,6 +93,27 @@ pub(crate) fn parse_type(p: &mut MlkParser) -> ParsedSyntax {
     parse_type(p).or_add_diagnostic(p, expected_type);
 
     Present(arrow.complete(p, ARROW_TYPE))
+}
+
+/// Parses a type-level function: `fn[t : Kind] => T`.
+///
+/// The `fn` of a type is what tells a type lambda from the lambda of a value: the two are
+/// written the same way, and what follows says which is which ([ADR-0034]).
+///
+/// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+fn parse_type_lambda(p: &mut MlkParser) -> ParsedSyntax {
+    if !p.at(T![fn]) {
+        return ParsedSyntax::Absent;
+    }
+
+    let m = p.start();
+
+    p.bump(T![fn]);
+    crate::syntax::module::parse_type_parameters(p).or_add_diagnostic(p, expected_type_parameter);
+    p.expect(T![=>]);
+    parse_type(p).or_add_diagnostic(p, expected_type);
+
+    Present(m.complete(p, TYPE_LAMBDA))
 }
 
 /// Parses a type in parentheses, and the function type whose parameters the parentheses are.

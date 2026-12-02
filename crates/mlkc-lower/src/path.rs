@@ -3,10 +3,10 @@
 use mlkc_hir_def::{
     ItemTree, Name, PathAnchor, PathData, PathRoot, PlainPath, TypeRef, path::PathSegmentData,
 };
-use mlkc_rowan::AstNode;
+use mlkc_rowan::{AstNode, AstSeparatedList};
 use mlkc_syntax::{
     Path, PathRoot as PathRootSyntax, PathSegment, PathType, SyntaxNode, Type as TypeSyntax,
-    TypeArgs,
+    TypeArgs, TypeLambda,
 };
 use mlkc_vfs::FileId;
 
@@ -48,8 +48,32 @@ pub(crate) fn written_names(node: &SyntaxNode, names: &mut Vec<WrittenName>) {
             continue;
         };
 
+        // A name a type lambda of the type encloses is a binder, and a path rooted at it names
+        // the binder rather than the module ([ADR-0034]).
+        //
+        // [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+        if path_type
+            .syntax()
+            .ancestors()
+            .filter_map(TypeLambda::cast)
+            .any(|lambda| binds(&lambda, &name.name))
+        {
+            continue;
+        }
+
         names.push(name);
     }
+}
+
+/// Whether a type lambda binds `name`.
+fn binds(lambda: &TypeLambda, name: &Name) -> bool {
+    lambda.parameters().is_ok_and(|parameters| {
+        parameters
+            .parameters()
+            .iter()
+            .filter_map(|parameter| parameter.ok())
+            .any(|parameter| syntax::name(parameter.name()) == *name)
+    })
 }
 
 /// The name a path is rooted at, if it is rooted at one.

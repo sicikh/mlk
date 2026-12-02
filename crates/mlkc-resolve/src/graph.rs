@@ -228,6 +228,7 @@ impl Names {
                 }
                 self.ty(walk, resolution, ret, place);
             },
+            TypeRef::Lam { body, .. } => self.ty(walk, resolution, body, place),
             TypeRef::Infer | TypeRef::Missing => {},
         }
     }
@@ -257,6 +258,7 @@ impl Names {
             PathAnchor::Item(_)
             | PathAnchor::Local(_)
             | PathAnchor::TypeVar(_)
+            | PathAnchor::Bound(_)
             | PathAnchor::Binding(_)
             | PathAnchor::Unresolved => {},
             // The base is an entry of the import table: the import itself reaches what it

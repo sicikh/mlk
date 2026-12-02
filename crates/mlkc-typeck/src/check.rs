@@ -468,11 +468,14 @@ impl Checker<'_> {
             // The type of a mistake is what another report covers; the rest of the row still
             // has to cover what it can.
             Ty::Error => true,
-            // A function, a type parameter, and an application have no constructors to
-            // enumerate.
-            Ty::Fn { .. } | Ty::Param(_) | Ty::App { .. } => {
-                !defaults.is_empty() && self.covers(&defaults, &tys[1..])
-            },
+            // A function, a type parameter, a binder of a type lambda, and an application have
+            // no constructors to enumerate.
+            Ty::Fn { .. }
+            | Ty::Param(_)
+            | Ty::App { .. }
+            | Ty::Arrow
+            | Ty::Bound(_)
+            | Ty::Lam { .. } => !defaults.is_empty() && self.covers(&defaults, &tys[1..]),
             Ty::Adt { adt, args } => {
                 let builtins = self.deps.builtins();
 
@@ -709,7 +712,7 @@ impl Checker<'_> {
                 }
             },
             // A type variable is a type, and a value belongs here.
-            PathAnchor::TypeVar(_) => {
+            PathAnchor::TypeVar(_) | PathAnchor::Bound(_) => {
                 self.report(
                     TypeError::NotAValue {
                         name: path.root.name().cloned().unwrap_or_else(Name::missing),
@@ -1644,6 +1647,12 @@ fn substitute_params(ty: &Ty, params: &[Ty], args: &[Ty]) -> Ty {
 
             Ty::app(fun, inner)
         },
+        Ty::Lam {
+            binder: _,
+            kind,
+            body,
+        } => Ty::lam(kind.clone(), substitute_params(body, params, args)),
+        Ty::Arrow | Ty::Bound(_) => ty.clone(),
         Ty::Error => Ty::Error,
     }
 }

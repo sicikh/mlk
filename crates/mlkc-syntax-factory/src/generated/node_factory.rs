@@ -711,6 +711,19 @@ pub(crate) fn type_args(
         Some(SyntaxElement::Token(r_brack_token)),
     ]))
 }
+pub(crate) fn type_lambda(
+    fn_token: SyntaxToken,
+    parameters: TypeParameters,
+    fat_arrow_token: SyntaxToken,
+    body: Type,
+) -> TypeLambda {
+    TypeLambda::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::TYPE_LAMBDA, [
+        Some(SyntaxElement::Token(fn_token)),
+        Some(SyntaxElement::Node(parameters.into_syntax())),
+        Some(SyntaxElement::Token(fat_arrow_token)),
+        Some(SyntaxElement::Node(body.into_syntax())),
+    ]))
+}
 pub(crate) fn type_parameter(name: Name) -> TypeParameterBuilder {
     TypeParameterBuilder { name, kind: None }
 }

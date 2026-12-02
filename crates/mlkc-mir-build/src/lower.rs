@@ -1366,7 +1366,7 @@ impl Lowerer<'_, '_> {
             },
             // A type variable and an entity declared inside the body are not values the
             // language has, and a name of another namespace is what the check reported.
-            PathAnchor::TypeVar(_) | PathAnchor::Local(_) => {
+            PathAnchor::TypeVar(_) | PathAnchor::Bound(_) | PathAnchor::Local(_) => {
                 ice!(
                     "the lowering met the path `{}` where a value belongs, and the check accepted \
                  it",

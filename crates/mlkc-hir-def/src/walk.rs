@@ -414,6 +414,7 @@ impl<'a> Walk<'a> {
             PathAnchor::Binding(_)
             | PathAnchor::Local(_)
             | PathAnchor::TypeVar(_)
+            | PathAnchor::Bound(_)
             | PathAnchor::Unresolved => (None, Vec::new()),
         }
     }

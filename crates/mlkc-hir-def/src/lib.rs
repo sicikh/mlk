@@ -132,6 +132,6 @@ pub use crate::{
     prelude::{Prelude, PreludeImport},
     project_graph::{ModuleLocator, ProjectData, ProjectGraph, ProjectId},
     resolution::Resolution,
-    type_ref::{TypeRef, TypeVarId, TypeVarOwner},
+    type_ref::{BoundVar, TypeRef, TypeVarId, TypeVarOwner},
     walk::{ResolveError, Target, Walk},
 };

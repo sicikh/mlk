@@ -86,6 +86,10 @@ impl InferTy {
             },
             Ty::Param(var) => Self::Param(var.clone()),
             Ty::App { fun, args } => Self::app(Self::of(fun), args.iter().map(Self::of).collect()),
+            // A type of kind `Type` is the only one a body holds; the constructors and binders
+            // of the type language are not values, and a body that met one has already been
+            // told about it by the check of the type.
+            Ty::Arrow | Ty::Bound(_) | Ty::Lam { .. } => Self::Error,
         }
     }
 

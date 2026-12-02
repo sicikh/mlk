@@ -25,6 +25,20 @@ data Shape =
     | Rect(width: Int, height: Int)
     | Circle(radius: Int)
 
+// A data type may be applied to the parameters it declares, and a parameter may write its
+// kind.
+
+pub data Option[a] = None | Some(a)
+
+pub data Result[ok, err] = Ok(ok) | Err(err)
+
+#[builtin]
+pub data List[a : Type] = Nil | Cons(head: a, tail: List[a])
+
+// A constructor may be private, which makes it invisible outside the module.
+
+pub data Email(value: String) = private MkEmail
+
 // A trailing comma is allowed in a field list, and a field is named or positional.
 
 data Tuple(Int, String,)
@@ -47,6 +61,7 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@127..133 "Person" [] [],
             },
+            parameters: missing (optional),
             fields: AdtFields {
                 l_paren_token: L_PAREN@133..134 "(" [] [],
                 fields: AdtFieldList [
@@ -97,12 +112,14 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@168..173 "Expr" [] [Whitespace(" ")],
             },
+            parameters: missing (optional),
             fields: missing (optional),
             constructors: AdtConstructors {
                 eq_token: EQ@173..175 "=" [] [Whitespace(" ")],
                 bitwise_or_token: missing (optional),
                 constructors: ConstructorList [
                     Constructor {
+                        visibility_token: missing (optional),
                         name: Name {
                             value_token: IDENT@175..178 "Var" [] [],
                         },
@@ -128,6 +145,7 @@ ModuleRoot {
                     },
                     PIPE_BAR@187..189 "|" [] [Whitespace(" ")],
                     Constructor {
+                        visibility_token: missing (optional),
                         name: Name {
                             value_token: IDENT@189..192 "Bin" [] [],
                         },
@@ -201,6 +219,7 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@237..243 "Animal" [] [],
             },
+            parameters: missing (optional),
             fields: AdtFields {
                 l_paren_token: L_PAREN@243..244 "(" [] [],
                 fields: AdtFieldList [
@@ -229,6 +248,7 @@ ModuleRoot {
                 bitwise_or_token: missing (optional),
                 constructors: ConstructorList [
                     Constructor {
+                        visibility_token: missing (optional),
                         name: Name {
                             value_token: IDENT@260..263 "Dog" [] [],
                         },
@@ -258,6 +278,7 @@ ModuleRoot {
                     },
                     PIPE_BAR@274..276 "|" [] [Whitespace(" ")],
                     Constructor {
+                        visibility_token: missing (optional),
                         name: Name {
                             value_token: IDENT@276..279 "Cat" [] [],
                         },
@@ -295,6 +316,7 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@302..306 "Void" [] [],
             },
+            parameters: missing (optional),
             fields: missing (optional),
             constructors: missing (optional),
         },
@@ -305,12 +327,14 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@419..425 "Color" [] [Whitespace(" ")],
             },
+            parameters: missing (optional),
             fields: missing (optional),
             constructors: AdtConstructors {
                 eq_token: EQ@425..427 "=" [] [Whitespace(" ")],
                 bitwise_or_token: missing (optional),
                 constructors: ConstructorList [
                     Constructor {
+                        visibility_token: missing (optional),
                         name: Name {
                             value_token: IDENT@427..431 "Red" [] [Whitespace(" ")],
                         },
@@ -318,6 +342,7 @@ ModuleRoot {
                     },
                     PIPE_BAR@431..433 "|" [] [Whitespace(" ")],
                     Constructor {
+                        visibility_token: missing (optional),
                         name: Name {
                             value_token: IDENT@433..439 "Green" [] [Whitespace(" ")],
                         },
@@ -325,6 +350,7 @@ ModuleRoot {
                     },
                     PIPE_BAR@439..441 "|" [] [Whitespace(" ")],
                     Constructor {
+                        visibility_token: missing (optional),
                         name: Name {
                             value_token: IDENT@441..445 "Blue" [] [],
                         },
@@ -340,12 +366,14 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@452..458 "Shape" [] [Whitespace(" ")],
             },
+            parameters: missing (optional),
             fields: missing (optional),
             constructors: AdtConstructors {
                 eq_token: EQ@458..459 "=" [] [],
                 bitwise_or_token: PIPE_BAR@459..466 "|" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")],
                 constructors: ConstructorList [
                     Constructor {
+                        visibility_token: missing (optional),
                         name: Name {
                             value_token: IDENT@466..470 "Rect" [] [],
                         },
@@ -393,6 +421,7 @@ ModuleRoot {
                     },
                     PIPE_BAR@495..502 "|" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")],
                     Constructor {
+                        visibility_token: missing (optional),
                         name: Name {
                             value_token: IDENT@502..508 "Circle" [] [],
                         },
@@ -425,13 +454,324 @@ ModuleRoot {
         },
         AdtDecl {
             attributes: AttributeList [],
-            visibility_token: missing (optional),
-            data_token: DATA_KW@521..613 "data" [Newline("\n"), Newline("\n"), Comments("// A trailing comma i ..."), Newline("\n"), Newline("\n")] [Whitespace(" ")],
+            visibility_token: PUB_KW@521..628 "pub" [Newline("\n"), Newline("\n"), Comments("// A data type may be ..."), Newline("\n"), Comments("// kind."), Newline("\n"), Newline("\n")] [Whitespace(" ")],
+            data_token: DATA_KW@628..633 "data" [] [Whitespace(" ")],
             name: Name {
-                value_token: IDENT@613..618 "Tuple" [] [],
+                value_token: IDENT@633..639 "Option" [] [],
             },
+            parameters: TypeParameters {
+                l_brack_token: L_BRACK@639..640 "[" [] [],
+                parameters: TypeParameterList [
+                    TypeParameter {
+                        name: Name {
+                            value_token: IDENT@640..641 "a" [] [],
+                        },
+                        kind: missing (optional),
+                    },
+                ],
+                r_brack_token: R_BRACK@641..643 "]" [] [Whitespace(" ")],
+            },
+            fields: missing (optional),
+            constructors: AdtConstructors {
+                eq_token: EQ@643..645 "=" [] [Whitespace(" ")],
+                bitwise_or_token: missing (optional),
+                constructors: ConstructorList [
+                    Constructor {
+                        visibility_token: missing (optional),
+                        name: Name {
+                            value_token: IDENT@645..650 "None" [] [Whitespace(" ")],
+                        },
+                        fields: missing (optional),
+                    },
+                    PIPE_BAR@650..652 "|" [] [Whitespace(" ")],
+                    Constructor {
+                        visibility_token: missing (optional),
+                        name: Name {
+                            value_token: IDENT@652..656 "Some" [] [],
+                        },
+                        fields: AdtFields {
+                            l_paren_token: L_PAREN@656..657 "(" [] [],
+                            fields: AdtFieldList [
+                                PositionalField {
+                                    ty: PathType {
+                                        path: Path {
+                                            qualifier: missing (optional),
+                                            segment: PathSegment {
+                                                root: Name {
+                                                    value_token: IDENT@657..658 "a" [] [],
+                                                },
+                                                type_args: missing (optional),
+                                            },
+                                        },
+                                    },
+                                },
+                            ],
+                            r_paren_token: R_PAREN@658..659 ")" [] [],
+                        },
+                    },
+                ],
+            },
+        },
+        AdtDecl {
+            attributes: AttributeList [],
+            visibility_token: PUB_KW@659..665 "pub" [Newline("\n"), Newline("\n")] [Whitespace(" ")],
+            data_token: DATA_KW@665..670 "data" [] [Whitespace(" ")],
+            name: Name {
+                value_token: IDENT@670..676 "Result" [] [],
+            },
+            parameters: TypeParameters {
+                l_brack_token: L_BRACK@676..677 "[" [] [],
+                parameters: TypeParameterList [
+                    TypeParameter {
+                        name: Name {
+                            value_token: IDENT@677..679 "ok" [] [],
+                        },
+                        kind: missing (optional),
+                    },
+                    COMMA@679..681 "," [] [Whitespace(" ")],
+                    TypeParameter {
+                        name: Name {
+                            value_token: IDENT@681..684 "err" [] [],
+                        },
+                        kind: missing (optional),
+                    },
+                ],
+                r_brack_token: R_BRACK@684..686 "]" [] [Whitespace(" ")],
+            },
+            fields: missing (optional),
+            constructors: AdtConstructors {
+                eq_token: EQ@686..688 "=" [] [Whitespace(" ")],
+                bitwise_or_token: missing (optional),
+                constructors: ConstructorList [
+                    Constructor {
+                        visibility_token: missing (optional),
+                        name: Name {
+                            value_token: IDENT@688..690 "Ok" [] [],
+                        },
+                        fields: AdtFields {
+                            l_paren_token: L_PAREN@690..691 "(" [] [],
+                            fields: AdtFieldList [
+                                PositionalField {
+                                    ty: PathType {
+                                        path: Path {
+                                            qualifier: missing (optional),
+                                            segment: PathSegment {
+                                                root: Name {
+                                                    value_token: IDENT@691..693 "ok" [] [],
+                                                },
+                                                type_args: missing (optional),
+                                            },
+                                        },
+                                    },
+                                },
+                            ],
+                            r_paren_token: R_PAREN@693..695 ")" [] [Whitespace(" ")],
+                        },
+                    },
+                    PIPE_BAR@695..697 "|" [] [Whitespace(" ")],
+                    Constructor {
+                        visibility_token: missing (optional),
+                        name: Name {
+                            value_token: IDENT@697..700 "Err" [] [],
+                        },
+                        fields: AdtFields {
+                            l_paren_token: L_PAREN@700..701 "(" [] [],
+                            fields: AdtFieldList [
+                                PositionalField {
+                                    ty: PathType {
+                                        path: Path {
+                                            qualifier: missing (optional),
+                                            segment: PathSegment {
+                                                root: Name {
+                                                    value_token: IDENT@701..704 "err" [] [],
+                                                },
+                                                type_args: missing (optional),
+                                            },
+                                        },
+                                    },
+                                },
+                            ],
+                            r_paren_token: R_PAREN@704..705 ")" [] [],
+                        },
+                    },
+                ],
+            },
+        },
+        AdtDecl {
+            attributes: AttributeList [
+                Attribute {
+                    hash_token: HASH@705..708 "#" [Newline("\n"), Newline("\n")] [],
+                    l_brack_token: L_BRACK@708..709 "[" [] [],
+                    name: Name {
+                        value_token: IDENT@709..716 "builtin" [] [],
+                    },
+                    r_brack_token: R_BRACK@716..717 "]" [] [],
+                },
+            ],
+            visibility_token: PUB_KW@717..722 "pub" [Newline("\n")] [Whitespace(" ")],
+            data_token: DATA_KW@722..727 "data" [] [Whitespace(" ")],
+            name: Name {
+                value_token: IDENT@727..731 "List" [] [],
+            },
+            parameters: TypeParameters {
+                l_brack_token: L_BRACK@731..732 "[" [] [],
+                parameters: TypeParameterList [
+                    TypeParameter {
+                        name: Name {
+                            value_token: IDENT@732..734 "a" [] [Whitespace(" ")],
+                        },
+                        kind: TypeParameterKind {
+                            colon_token: COLON@734..736 ":" [] [Whitespace(" ")],
+                            kind: PathType {
+                                path: Path {
+                                    qualifier: missing (optional),
+                                    segment: PathSegment {
+                                        root: Name {
+                                            value_token: IDENT@736..740 "Type" [] [],
+                                        },
+                                        type_args: missing (optional),
+                                    },
+                                },
+                            },
+                        },
+                    },
+                ],
+                r_brack_token: R_BRACK@740..742 "]" [] [Whitespace(" ")],
+            },
+            fields: missing (optional),
+            constructors: AdtConstructors {
+                eq_token: EQ@742..744 "=" [] [Whitespace(" ")],
+                bitwise_or_token: missing (optional),
+                constructors: ConstructorList [
+                    Constructor {
+                        visibility_token: missing (optional),
+                        name: Name {
+                            value_token: IDENT@744..748 "Nil" [] [Whitespace(" ")],
+                        },
+                        fields: missing (optional),
+                    },
+                    PIPE_BAR@748..750 "|" [] [Whitespace(" ")],
+                    Constructor {
+                        visibility_token: missing (optional),
+                        name: Name {
+                            value_token: IDENT@750..754 "Cons" [] [],
+                        },
+                        fields: AdtFields {
+                            l_paren_token: L_PAREN@754..755 "(" [] [],
+                            fields: AdtFieldList [
+                                NamedField {
+                                    name: Name {
+                                        value_token: IDENT@755..759 "head" [] [],
+                                    },
+                                    colon_token: COLON@759..761 ":" [] [Whitespace(" ")],
+                                    ty: PathType {
+                                        path: Path {
+                                            qualifier: missing (optional),
+                                            segment: PathSegment {
+                                                root: Name {
+                                                    value_token: IDENT@761..762 "a" [] [],
+                                                },
+                                                type_args: missing (optional),
+                                            },
+                                        },
+                                    },
+                                },
+                                COMMA@762..764 "," [] [Whitespace(" ")],
+                                NamedField {
+                                    name: Name {
+                                        value_token: IDENT@764..768 "tail" [] [],
+                                    },
+                                    colon_token: COLON@768..770 ":" [] [Whitespace(" ")],
+                                    ty: PathType {
+                                        path: Path {
+                                            qualifier: missing (optional),
+                                            segment: PathSegment {
+                                                root: Name {
+                                                    value_token: IDENT@770..774 "List" [] [],
+                                                },
+                                                type_args: TypeArgs {
+                                                    l_brack_token: L_BRACK@774..775 "[" [] [],
+                                                    type_arg_list: TypeArgList [
+                                                        PathType {
+                                                            path: Path {
+                                                                qualifier: missing (optional),
+                                                                segment: PathSegment {
+                                                                    root: Name {
+                                                                        value_token: IDENT@775..776 "a" [] [],
+                                                                    },
+                                                                    type_args: missing (optional),
+                                                                },
+                                                            },
+                                                        },
+                                                    ],
+                                                    r_brack_token: R_BRACK@776..777 "]" [] [],
+                                                },
+                                            },
+                                        },
+                                    },
+                                },
+                            ],
+                            r_paren_token: R_PAREN@777..778 ")" [] [],
+                        },
+                    },
+                ],
+            },
+        },
+        AdtDecl {
+            attributes: AttributeList [],
+            visibility_token: PUB_KW@778..863 "pub" [Newline("\n"), Newline("\n"), Comments("// A constructor may  ..."), Newline("\n"), Newline("\n")] [Whitespace(" ")],
+            data_token: DATA_KW@863..868 "data" [] [Whitespace(" ")],
+            name: Name {
+                value_token: IDENT@868..873 "Email" [] [],
+            },
+            parameters: missing (optional),
             fields: AdtFields {
-                l_paren_token: L_PAREN@618..619 "(" [] [],
+                l_paren_token: L_PAREN@873..874 "(" [] [],
+                fields: AdtFieldList [
+                    NamedField {
+                        name: Name {
+                            value_token: IDENT@874..879 "value" [] [],
+                        },
+                        colon_token: COLON@879..881 ":" [] [Whitespace(" ")],
+                        ty: PathType {
+                            path: Path {
+                                qualifier: missing (optional),
+                                segment: PathSegment {
+                                    root: Name {
+                                        value_token: IDENT@881..887 "String" [] [],
+                                    },
+                                    type_args: missing (optional),
+                                },
+                            },
+                        },
+                    },
+                ],
+                r_paren_token: R_PAREN@887..889 ")" [] [Whitespace(" ")],
+            },
+            constructors: AdtConstructors {
+                eq_token: EQ@889..891 "=" [] [Whitespace(" ")],
+                bitwise_or_token: missing (optional),
+                constructors: ConstructorList [
+                    Constructor {
+                        visibility_token: PRIVATE_KW@891..899 "private" [] [Whitespace(" ")],
+                        name: Name {
+                            value_token: IDENT@899..906 "MkEmail" [] [],
+                        },
+                        fields: missing (optional),
+                    },
+                ],
+            },
+        },
+        AdtDecl {
+            attributes: AttributeList [],
+            visibility_token: missing (optional),
+            data_token: DATA_KW@906..998 "data" [Newline("\n"), Newline("\n"), Comments("// A trailing comma i ..."), Newline("\n"), Newline("\n")] [Whitespace(" ")],
+            name: Name {
+                value_token: IDENT@998..1003 "Tuple" [] [],
+            },
+            parameters: missing (optional),
+            fields: AdtFields {
+                l_paren_token: L_PAREN@1003..1004 "(" [] [],
                 fields: AdtFieldList [
                     PositionalField {
                         ty: PathType {
@@ -439,85 +779,87 @@ ModuleRoot {
                                 qualifier: missing (optional),
                                 segment: PathSegment {
                                     root: Name {
-                                        value_token: IDENT@619..622 "Int" [] [],
+                                        value_token: IDENT@1004..1007 "Int" [] [],
                                     },
                                     type_args: missing (optional),
                                 },
                             },
                         },
                     },
-                    COMMA@622..624 "," [] [Whitespace(" ")],
+                    COMMA@1007..1009 "," [] [Whitespace(" ")],
                     PositionalField {
                         ty: PathType {
                             path: Path {
                                 qualifier: missing (optional),
                                 segment: PathSegment {
                                     root: Name {
-                                        value_token: IDENT@624..630 "String" [] [],
+                                        value_token: IDENT@1009..1015 "String" [] [],
                                     },
                                     type_args: missing (optional),
                                 },
                             },
                         },
                     },
-                    COMMA@630..631 "," [] [],
+                    COMMA@1015..1016 "," [] [],
                 ],
-                r_paren_token: R_PAREN@631..632 ")" [] [],
+                r_paren_token: R_PAREN@1016..1017 ")" [] [],
             },
             constructors: missing (optional),
         },
         AdtDecl {
             attributes: AttributeList [],
             visibility_token: missing (optional),
-            data_token: DATA_KW@632..639 "data" [Newline("\n"), Newline("\n")] [Whitespace(" ")],
+            data_token: DATA_KW@1017..1024 "data" [Newline("\n"), Newline("\n")] [Whitespace(" ")],
             name: Name {
-                value_token: IDENT@639..646 "Wrapped" [] [],
+                value_token: IDENT@1024..1031 "Wrapped" [] [],
             },
+            parameters: missing (optional),
             fields: AdtFields {
-                l_paren_token: L_PAREN@646..647 "(" [] [],
+                l_paren_token: L_PAREN@1031..1032 "(" [] [],
                 fields: AdtFieldList [
                     NamedField {
                         name: Name {
-                            value_token: IDENT@647..652 "value" [] [],
+                            value_token: IDENT@1032..1037 "value" [] [],
                         },
-                        colon_token: COLON@652..654 ":" [] [Whitespace(" ")],
+                        colon_token: COLON@1037..1039 ":" [] [Whitespace(" ")],
                         ty: PathType {
                             path: Path {
                                 qualifier: missing (optional),
                                 segment: PathSegment {
                                     root: Name {
-                                        value_token: IDENT@654..657 "Int" [] [],
+                                        value_token: IDENT@1039..1042 "Int" [] [],
                                     },
                                     type_args: missing (optional),
                                 },
                             },
                         },
                     },
-                    COMMA@657..658 "," [] [],
+                    COMMA@1042..1043 "," [] [],
                 ],
-                r_paren_token: R_PAREN@658..659 ")" [] [],
+                r_paren_token: R_PAREN@1043..1044 ")" [] [],
             },
             constructors: missing (optional),
         },
     ],
-    eof_token: EOF@659..660 "" [Newline("\n")] [],
+    eof_token: EOF@1044..1045 "" [Newline("\n")] [],
 }
 ```
 
 ## CST
 
 ```
-0: MODULE_ROOT@0..660
+0: MODULE_ROOT@0..1045
   0: (empty)
   1: (empty)
-  2: MODULE_ITEM_LIST@0..659
+  2: MODULE_ITEM_LIST@0..1044
     0: ADT_DECL@0..157
       0: ATTRIBUTE_LIST@0..0
       1: PUB_KW@0..122 "pub" [Comments("// The four forms a d ..."), Newline("\n"), Comments("// and the empty form."), Newline("\n"), Newline("\n")] [Whitespace(" ")]
       2: DATA_KW@122..127 "data" [] [Whitespace(" ")]
       3: NAME@127..133
         0: IDENT@127..133 "Person" [] []
-      4: ADT_FIELDS@133..157
+      4: (empty)
+      5: ADT_FIELDS@133..157
         0: L_PAREN@133..134 "(" [] []
         1: ADT_FIELD_LIST@134..156
           0: NAMED_FIELD@134..146
@@ -544,7 +886,7 @@ ModuleRoot {
                     0: IDENT@153..156 "Int" [] []
                   1: (empty)
         2: R_PAREN@156..157 ")" [] []
-      5: (empty)
+      6: (empty)
     1: ADT_DECL@157..226
       0: ATTRIBUTE_LIST@157..157
       1: PUB_KW@157..163 "pub" [Newline("\n"), Newline("\n")] [Whitespace(" ")]
@@ -552,14 +894,16 @@ ModuleRoot {
       3: NAME@168..173
         0: IDENT@168..173 "Expr" [] [Whitespace(" ")]
       4: (empty)
-      5: ADT_CONSTRUCTORS@173..226
+      5: (empty)
+      6: ADT_CONSTRUCTORS@173..226
         0: EQ@173..175 "=" [] [Whitespace(" ")]
         1: (empty)
         2: CONSTRUCTOR_LIST@175..226
           0: CONSTRUCTOR@175..187
-            0: NAME@175..178
+            0: (empty)
+            1: NAME@175..178
               0: IDENT@175..178 "Var" [] []
-            1: ADT_FIELDS@178..187
+            2: ADT_FIELDS@178..187
               0: L_PAREN@178..179 "(" [] []
               1: ADT_FIELD_LIST@179..185
                 0: POSITIONAL_FIELD@179..185
@@ -573,9 +917,10 @@ ModuleRoot {
               2: R_PAREN@185..187 ")" [] [Whitespace(" ")]
           1: PIPE_BAR@187..189 "|" [] [Whitespace(" ")]
           2: CONSTRUCTOR@189..226
-            0: NAME@189..192
+            0: (empty)
+            1: NAME@189..192
               0: IDENT@189..192 "Bin" [] []
-            1: ADT_FIELDS@192..226
+            2: ADT_FIELDS@192..226
               0: L_PAREN@192..193 "(" [] []
               1: ADT_FIELD_LIST@193..225
                 0: NAMED_FIELD@193..202
@@ -620,7 +965,8 @@ ModuleRoot {
       2: DATA_KW@232..237 "data" [] [Whitespace(" ")]
       3: NAME@237..243
         0: IDENT@237..243 "Animal" [] []
-      4: ADT_FIELDS@243..258
+      4: (empty)
+      5: ADT_FIELDS@243..258
         0: L_PAREN@243..244 "(" [] []
         1: ADT_FIELD_LIST@244..256
           0: NAMED_FIELD@244..256
@@ -635,14 +981,15 @@ ModuleRoot {
                     0: IDENT@250..256 "String" [] []
                   1: (empty)
         2: R_PAREN@256..258 ")" [] [Whitespace(" ")]
-      5: ADT_CONSTRUCTORS@258..291
+      6: ADT_CONSTRUCTORS@258..291
         0: EQ@258..260 "=" [] [Whitespace(" ")]
         1: (empty)
         2: CONSTRUCTOR_LIST@260..291
           0: CONSTRUCTOR@260..274
-            0: NAME@260..263
+            0: (empty)
+            1: NAME@260..263
               0: IDENT@260..263 "Dog" [] []
-            1: ADT_FIELDS@263..274
+            2: ADT_FIELDS@263..274
               0: L_PAREN@263..264 "(" [] []
               1: ADT_FIELD_LIST@264..272
                 0: NAMED_FIELD@264..272
@@ -659,9 +1006,10 @@ ModuleRoot {
               2: R_PAREN@272..274 ")" [] [Whitespace(" ")]
           1: PIPE_BAR@274..276 "|" [] [Whitespace(" ")]
           2: CONSTRUCTOR@276..291
-            0: NAME@276..279
+            0: (empty)
+            1: NAME@276..279
               0: IDENT@276..279 "Cat" [] []
-            1: ADT_FIELDS@279..291
+            2: ADT_FIELDS@279..291
               0: L_PAREN@279..280 "(" [] []
               1: ADT_FIELD_LIST@280..290
                 0: NAMED_FIELD@280..290
@@ -684,6 +1032,7 @@ ModuleRoot {
         0: IDENT@302..306 "Void" [] []
       4: (empty)
       5: (empty)
+      6: (empty)
     4: ADT_DECL@306..445
       0: ATTRIBUTE_LIST@306..306
       1: (empty)
@@ -691,24 +1040,28 @@ ModuleRoot {
       3: NAME@419..425
         0: IDENT@419..425 "Color" [] [Whitespace(" ")]
       4: (empty)
-      5: ADT_CONSTRUCTORS@425..445
+      5: (empty)
+      6: ADT_CONSTRUCTORS@425..445
         0: EQ@425..427 "=" [] [Whitespace(" ")]
         1: (empty)
         2: CONSTRUCTOR_LIST@427..445
           0: CONSTRUCTOR@427..431
-            0: NAME@427..431
+            0: (empty)
+            1: NAME@427..431
               0: IDENT@427..431 "Red" [] [Whitespace(" ")]
-            1: (empty)
+            2: (empty)
           1: PIPE_BAR@431..433 "|" [] [Whitespace(" ")]
           2: CONSTRUCTOR@433..439
-            0: NAME@433..439
+            0: (empty)
+            1: NAME@433..439
               0: IDENT@433..439 "Green" [] [Whitespace(" ")]
-            1: (empty)
+            2: (empty)
           3: PIPE_BAR@439..441 "|" [] [Whitespace(" ")]
           4: CONSTRUCTOR@441..445
-            0: NAME@441..445
+            0: (empty)
+            1: NAME@441..445
               0: IDENT@441..445 "Blue" [] []
-            1: (empty)
+            2: (empty)
     5: ADT_DECL@445..521
       0: ATTRIBUTE_LIST@445..445
       1: (empty)
@@ -716,14 +1069,16 @@ ModuleRoot {
       3: NAME@452..458
         0: IDENT@452..458 "Shape" [] [Whitespace(" ")]
       4: (empty)
-      5: ADT_CONSTRUCTORS@458..521
+      5: (empty)
+      6: ADT_CONSTRUCTORS@458..521
         0: EQ@458..459 "=" [] []
         1: PIPE_BAR@459..466 "|" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")]
         2: CONSTRUCTOR_LIST@466..521
           0: CONSTRUCTOR@466..495
-            0: NAME@466..470
+            0: (empty)
+            1: NAME@466..470
               0: IDENT@466..470 "Rect" [] []
-            1: ADT_FIELDS@470..495
+            2: ADT_FIELDS@470..495
               0: L_PAREN@470..471 "(" [] []
               1: ADT_FIELD_LIST@471..494
                 0: NAMED_FIELD@471..481
@@ -752,9 +1107,10 @@ ModuleRoot {
               2: R_PAREN@494..495 ")" [] []
           1: PIPE_BAR@495..502 "|" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")]
           2: CONSTRUCTOR@502..521
-            0: NAME@502..508
+            0: (empty)
+            1: NAME@502..508
               0: IDENT@502..508 "Circle" [] []
-            1: ADT_FIELDS@508..521
+            2: ADT_FIELDS@508..521
               0: L_PAREN@508..509 "(" [] []
               1: ADT_FIELD_LIST@509..520
                 0: NAMED_FIELD@509..520
@@ -769,59 +1125,270 @@ ModuleRoot {
                           0: IDENT@517..520 "Int" [] []
                         1: (empty)
               2: R_PAREN@520..521 ")" [] []
-    6: ADT_DECL@521..632
+    6: ADT_DECL@521..659
       0: ATTRIBUTE_LIST@521..521
-      1: (empty)
-      2: DATA_KW@521..613 "data" [Newline("\n"), Newline("\n"), Comments("// A trailing comma i ..."), Newline("\n"), Newline("\n")] [Whitespace(" ")]
-      3: NAME@613..618
-        0: IDENT@613..618 "Tuple" [] []
-      4: ADT_FIELDS@618..632
-        0: L_PAREN@618..619 "(" [] []
-        1: ADT_FIELD_LIST@619..631
-          0: POSITIONAL_FIELD@619..622
-            0: PATH_TYPE@619..622
-              0: PATH@619..622
-                0: (empty)
-                1: PATH_SEGMENT@619..622
-                  0: NAME@619..622
-                    0: IDENT@619..622 "Int" [] []
-                  1: (empty)
-          1: COMMA@622..624 "," [] [Whitespace(" ")]
-          2: POSITIONAL_FIELD@624..630
-            0: PATH_TYPE@624..630
-              0: PATH@624..630
-                0: (empty)
-                1: PATH_SEGMENT@624..630
-                  0: NAME@624..630
-                    0: IDENT@624..630 "String" [] []
-                  1: (empty)
-          3: COMMA@630..631 "," [] []
-        2: R_PAREN@631..632 ")" [] []
+      1: PUB_KW@521..628 "pub" [Newline("\n"), Newline("\n"), Comments("// A data type may be ..."), Newline("\n"), Comments("// kind."), Newline("\n"), Newline("\n")] [Whitespace(" ")]
+      2: DATA_KW@628..633 "data" [] [Whitespace(" ")]
+      3: NAME@633..639
+        0: IDENT@633..639 "Option" [] []
+      4: TYPE_PARAMETERS@639..643
+        0: L_BRACK@639..640 "[" [] []
+        1: TYPE_PARAMETER_LIST@640..641
+          0: TYPE_PARAMETER@640..641
+            0: NAME@640..641
+              0: IDENT@640..641 "a" [] []
+            1: (empty)
+        2: R_BRACK@641..643 "]" [] [Whitespace(" ")]
       5: (empty)
-    7: ADT_DECL@632..659
-      0: ATTRIBUTE_LIST@632..632
-      1: (empty)
-      2: DATA_KW@632..639 "data" [Newline("\n"), Newline("\n")] [Whitespace(" ")]
-      3: NAME@639..646
-        0: IDENT@639..646 "Wrapped" [] []
-      4: ADT_FIELDS@646..659
-        0: L_PAREN@646..647 "(" [] []
-        1: ADT_FIELD_LIST@647..658
-          0: NAMED_FIELD@647..657
-            0: NAME@647..652
-              0: IDENT@647..652 "value" [] []
-            1: COLON@652..654 ":" [] [Whitespace(" ")]
-            2: PATH_TYPE@654..657
-              0: PATH@654..657
-                0: (empty)
-                1: PATH_SEGMENT@654..657
-                  0: NAME@654..657
-                    0: IDENT@654..657 "Int" [] []
-                  1: (empty)
-          1: COMMA@657..658 "," [] []
-        2: R_PAREN@658..659 ")" [] []
+      6: ADT_CONSTRUCTORS@643..659
+        0: EQ@643..645 "=" [] [Whitespace(" ")]
+        1: (empty)
+        2: CONSTRUCTOR_LIST@645..659
+          0: CONSTRUCTOR@645..650
+            0: (empty)
+            1: NAME@645..650
+              0: IDENT@645..650 "None" [] [Whitespace(" ")]
+            2: (empty)
+          1: PIPE_BAR@650..652 "|" [] [Whitespace(" ")]
+          2: CONSTRUCTOR@652..659
+            0: (empty)
+            1: NAME@652..656
+              0: IDENT@652..656 "Some" [] []
+            2: ADT_FIELDS@656..659
+              0: L_PAREN@656..657 "(" [] []
+              1: ADT_FIELD_LIST@657..658
+                0: POSITIONAL_FIELD@657..658
+                  0: PATH_TYPE@657..658
+                    0: PATH@657..658
+                      0: (empty)
+                      1: PATH_SEGMENT@657..658
+                        0: NAME@657..658
+                          0: IDENT@657..658 "a" [] []
+                        1: (empty)
+              2: R_PAREN@658..659 ")" [] []
+    7: ADT_DECL@659..705
+      0: ATTRIBUTE_LIST@659..659
+      1: PUB_KW@659..665 "pub" [Newline("\n"), Newline("\n")] [Whitespace(" ")]
+      2: DATA_KW@665..670 "data" [] [Whitespace(" ")]
+      3: NAME@670..676
+        0: IDENT@670..676 "Result" [] []
+      4: TYPE_PARAMETERS@676..686
+        0: L_BRACK@676..677 "[" [] []
+        1: TYPE_PARAMETER_LIST@677..684
+          0: TYPE_PARAMETER@677..679
+            0: NAME@677..679
+              0: IDENT@677..679 "ok" [] []
+            1: (empty)
+          1: COMMA@679..681 "," [] [Whitespace(" ")]
+          2: TYPE_PARAMETER@681..684
+            0: NAME@681..684
+              0: IDENT@681..684 "err" [] []
+            1: (empty)
+        2: R_BRACK@684..686 "]" [] [Whitespace(" ")]
       5: (empty)
-  3: EOF@659..660 "" [Newline("\n")] []
+      6: ADT_CONSTRUCTORS@686..705
+        0: EQ@686..688 "=" [] [Whitespace(" ")]
+        1: (empty)
+        2: CONSTRUCTOR_LIST@688..705
+          0: CONSTRUCTOR@688..695
+            0: (empty)
+            1: NAME@688..690
+              0: IDENT@688..690 "Ok" [] []
+            2: ADT_FIELDS@690..695
+              0: L_PAREN@690..691 "(" [] []
+              1: ADT_FIELD_LIST@691..693
+                0: POSITIONAL_FIELD@691..693
+                  0: PATH_TYPE@691..693
+                    0: PATH@691..693
+                      0: (empty)
+                      1: PATH_SEGMENT@691..693
+                        0: NAME@691..693
+                          0: IDENT@691..693 "ok" [] []
+                        1: (empty)
+              2: R_PAREN@693..695 ")" [] [Whitespace(" ")]
+          1: PIPE_BAR@695..697 "|" [] [Whitespace(" ")]
+          2: CONSTRUCTOR@697..705
+            0: (empty)
+            1: NAME@697..700
+              0: IDENT@697..700 "Err" [] []
+            2: ADT_FIELDS@700..705
+              0: L_PAREN@700..701 "(" [] []
+              1: ADT_FIELD_LIST@701..704
+                0: POSITIONAL_FIELD@701..704
+                  0: PATH_TYPE@701..704
+                    0: PATH@701..704
+                      0: (empty)
+                      1: PATH_SEGMENT@701..704
+                        0: NAME@701..704
+                          0: IDENT@701..704 "err" [] []
+                        1: (empty)
+              2: R_PAREN@704..705 ")" [] []
+    8: ADT_DECL@705..778
+      0: ATTRIBUTE_LIST@705..717
+        0: ATTRIBUTE@705..717
+          0: HASH@705..708 "#" [Newline("\n"), Newline("\n")] []
+          1: L_BRACK@708..709 "[" [] []
+          2: NAME@709..716
+            0: IDENT@709..716 "builtin" [] []
+          3: R_BRACK@716..717 "]" [] []
+      1: PUB_KW@717..722 "pub" [Newline("\n")] [Whitespace(" ")]
+      2: DATA_KW@722..727 "data" [] [Whitespace(" ")]
+      3: NAME@727..731
+        0: IDENT@727..731 "List" [] []
+      4: TYPE_PARAMETERS@731..742
+        0: L_BRACK@731..732 "[" [] []
+        1: TYPE_PARAMETER_LIST@732..740
+          0: TYPE_PARAMETER@732..740
+            0: NAME@732..734
+              0: IDENT@732..734 "a" [] [Whitespace(" ")]
+            1: TYPE_PARAMETER_KIND@734..740
+              0: COLON@734..736 ":" [] [Whitespace(" ")]
+              1: PATH_TYPE@736..740
+                0: PATH@736..740
+                  0: (empty)
+                  1: PATH_SEGMENT@736..740
+                    0: NAME@736..740
+                      0: IDENT@736..740 "Type" [] []
+                    1: (empty)
+        2: R_BRACK@740..742 "]" [] [Whitespace(" ")]
+      5: (empty)
+      6: ADT_CONSTRUCTORS@742..778
+        0: EQ@742..744 "=" [] [Whitespace(" ")]
+        1: (empty)
+        2: CONSTRUCTOR_LIST@744..778
+          0: CONSTRUCTOR@744..748
+            0: (empty)
+            1: NAME@744..748
+              0: IDENT@744..748 "Nil" [] [Whitespace(" ")]
+            2: (empty)
+          1: PIPE_BAR@748..750 "|" [] [Whitespace(" ")]
+          2: CONSTRUCTOR@750..778
+            0: (empty)
+            1: NAME@750..754
+              0: IDENT@750..754 "Cons" [] []
+            2: ADT_FIELDS@754..778
+              0: L_PAREN@754..755 "(" [] []
+              1: ADT_FIELD_LIST@755..777
+                0: NAMED_FIELD@755..762
+                  0: NAME@755..759
+                    0: IDENT@755..759 "head" [] []
+                  1: COLON@759..761 ":" [] [Whitespace(" ")]
+                  2: PATH_TYPE@761..762
+                    0: PATH@761..762
+                      0: (empty)
+                      1: PATH_SEGMENT@761..762
+                        0: NAME@761..762
+                          0: IDENT@761..762 "a" [] []
+                        1: (empty)
+                1: COMMA@762..764 "," [] [Whitespace(" ")]
+                2: NAMED_FIELD@764..777
+                  0: NAME@764..768
+                    0: IDENT@764..768 "tail" [] []
+                  1: COLON@768..770 ":" [] [Whitespace(" ")]
+                  2: PATH_TYPE@770..777
+                    0: PATH@770..777
+                      0: (empty)
+                      1: PATH_SEGMENT@770..777
+                        0: NAME@770..774
+                          0: IDENT@770..774 "List" [] []
+                        1: TYPE_ARGS@774..777
+                          0: L_BRACK@774..775 "[" [] []
+                          1: TYPE_ARG_LIST@775..776
+                            0: PATH_TYPE@775..776
+                              0: PATH@775..776
+                                0: (empty)
+                                1: PATH_SEGMENT@775..776
+                                  0: NAME@775..776
+                                    0: IDENT@775..776 "a" [] []
+                                  1: (empty)
+                          2: R_BRACK@776..777 "]" [] []
+              2: R_PAREN@777..778 ")" [] []
+    9: ADT_DECL@778..906
+      0: ATTRIBUTE_LIST@778..778
+      1: PUB_KW@778..863 "pub" [Newline("\n"), Newline("\n"), Comments("// A constructor may  ..."), Newline("\n"), Newline("\n")] [Whitespace(" ")]
+      2: DATA_KW@863..868 "data" [] [Whitespace(" ")]
+      3: NAME@868..873
+        0: IDENT@868..873 "Email" [] []
+      4: (empty)
+      5: ADT_FIELDS@873..889
+        0: L_PAREN@873..874 "(" [] []
+        1: ADT_FIELD_LIST@874..887
+          0: NAMED_FIELD@874..887
+            0: NAME@874..879
+              0: IDENT@874..879 "value" [] []
+            1: COLON@879..881 ":" [] [Whitespace(" ")]
+            2: PATH_TYPE@881..887
+              0: PATH@881..887
+                0: (empty)
+                1: PATH_SEGMENT@881..887
+                  0: NAME@881..887
+                    0: IDENT@881..887 "String" [] []
+                  1: (empty)
+        2: R_PAREN@887..889 ")" [] [Whitespace(" ")]
+      6: ADT_CONSTRUCTORS@889..906
+        0: EQ@889..891 "=" [] [Whitespace(" ")]
+        1: (empty)
+        2: CONSTRUCTOR_LIST@891..906
+          0: CONSTRUCTOR@891..906
+            0: PRIVATE_KW@891..899 "private" [] [Whitespace(" ")]
+            1: NAME@899..906
+              0: IDENT@899..906 "MkEmail" [] []
+            2: (empty)
+    10: ADT_DECL@906..1017
+      0: ATTRIBUTE_LIST@906..906
+      1: (empty)
+      2: DATA_KW@906..998 "data" [Newline("\n"), Newline("\n"), Comments("// A trailing comma i ..."), Newline("\n"), Newline("\n")] [Whitespace(" ")]
+      3: NAME@998..1003
+        0: IDENT@998..1003 "Tuple" [] []
+      4: (empty)
+      5: ADT_FIELDS@1003..1017
+        0: L_PAREN@1003..1004 "(" [] []
+        1: ADT_FIELD_LIST@1004..1016
+          0: POSITIONAL_FIELD@1004..1007
+            0: PATH_TYPE@1004..1007
+              0: PATH@1004..1007
+                0: (empty)
+                1: PATH_SEGMENT@1004..1007
+                  0: NAME@1004..1007
+                    0: IDENT@1004..1007 "Int" [] []
+                  1: (empty)
+          1: COMMA@1007..1009 "," [] [Whitespace(" ")]
+          2: POSITIONAL_FIELD@1009..1015
+            0: PATH_TYPE@1009..1015
+              0: PATH@1009..1015
+                0: (empty)
+                1: PATH_SEGMENT@1009..1015
+                  0: NAME@1009..1015
+                    0: IDENT@1009..1015 "String" [] []
+                  1: (empty)
+          3: COMMA@1015..1016 "," [] []
+        2: R_PAREN@1016..1017 ")" [] []
+      6: (empty)
+    11: ADT_DECL@1017..1044
+      0: ATTRIBUTE_LIST@1017..1017
+      1: (empty)
+      2: DATA_KW@1017..1024 "data" [Newline("\n"), Newline("\n")] [Whitespace(" ")]
+      3: NAME@1024..1031
+        0: IDENT@1024..1031 "Wrapped" [] []
+      4: (empty)
+      5: ADT_FIELDS@1031..1044
+        0: L_PAREN@1031..1032 "(" [] []
+        1: ADT_FIELD_LIST@1032..1043
+          0: NAMED_FIELD@1032..1042
+            0: NAME@1032..1037
+              0: IDENT@1032..1037 "value" [] []
+            1: COLON@1037..1039 ":" [] [Whitespace(" ")]
+            2: PATH_TYPE@1039..1042
+              0: PATH@1039..1042
+                0: (empty)
+                1: PATH_SEGMENT@1039..1042
+                  0: NAME@1039..1042
+                    0: IDENT@1039..1042 "Int" [] []
+                  1: (empty)
+          1: COMMA@1042..1043 "," [] []
+        2: R_PAREN@1043..1044 ")" [] []
+      6: (empty)
+  3: EOF@1044..1045 "" [Newline("\n")] []
 
 ```
 

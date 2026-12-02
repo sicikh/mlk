@@ -46,11 +46,12 @@ use mlkc_rowan::SyntaxKind as SyntaxKindTrait;
 use mlkc_syntax::{
     SyntaxKind::{
         self, AND2, ARROW, AS_KW, BANG_EQ, COLON, COLON_COLON, COMMA, COMMENT, DATA_KW, DOT,
-        ELIF_KW, ELSE_KW, EOF, EQ, EQ2, ERROR_TOKEN, FALSE_KW, FAT_ARROW, FN_KW, FUN_KW, GT, GT_EQ,
-        HASH, IDENT, IF_KW, IN_KW, INT_LITERAL, L_BRACK, L_CURLY, L_PAREN, LET_KW, LOCAL_KW, LT,
-        LT_EQ, MINUS, MODULE_KW, MULTILINE_COMMENT, NEWLINE, OR2, PIPE, PIPE_BAR, PLUS, PROJECT_KW,
-        PUB_KW, R_BRACK, R_CURLY, R_PAREN, SELF_KW, SEMICOLON, SLASH, STAR, STRING_LITERAL,
-        THEN_KW, TOMBSTONE, TRUE_KW, UNDERSCORE, UNICODE_BOM, USE_KW, WHITESPACE,
+        ELIF_KW, ELSE_KW, END_KW, EOF, EQ, EQ2, ERROR_TOKEN, FALSE_KW, FAT_ARROW, FN_KW, FUN_KW,
+        GT, GT_EQ, HASH, IDENT, IF_KW, IN_KW, INT_LITERAL, L_BRACK, L_CURLY, L_PAREN, LET_KW,
+        LOCAL_KW, LT, LT_EQ, MATCH_KW, MINUS, MODULE_KW, MULTILINE_COMMENT, NEWLINE, OR2, PIPE,
+        PIPE_BAR, PLUS, PRIVATE_KW, PROJECT_KW, PUB_KW, R_BRACK, R_CURLY, R_PAREN, SELF_KW,
+        SEMICOLON, SLASH, STAR, STRING_LITERAL, THEN_KW, TOMBSTONE, TRUE_KW, UNDERSCORE,
+        UNICODE_BOM, USE_KW, WHITESPACE, WITH_KW,
     },
     TextRange, TextSize,
 };
@@ -88,6 +89,8 @@ enum Tok {
     ElifKw,
     #[token("else")]
     ElseKw,
+    #[token("end")]
+    EndKw,
     #[token("false")]
     FalseKw,
     #[token("fn")]
@@ -102,8 +105,12 @@ enum Tok {
     LetKw,
     #[token("local")]
     LocalKw,
+    #[token("match")]
+    MatchKw,
     #[token("module")]
     ModuleKw,
+    #[token("private")]
+    PrivateKw,
     #[token("project")]
     ProjectKw,
     #[token("pub")]
@@ -116,6 +123,8 @@ enum Tok {
     TrueKw,
     #[token("use")]
     UseKw,
+    #[token("with")]
+    WithKw,
 
     #[regex(r"[0-9]+")]
     IntLiteral,
@@ -214,6 +223,7 @@ impl Tok {
             Self::AsKw => AS_KW,
             Self::ElifKw => ELIF_KW,
             Self::ElseKw => ELSE_KW,
+            Self::EndKw => END_KW,
             Self::FalseKw => FALSE_KW,
             Self::FnKw => FN_KW,
             Self::FunKw => FUN_KW,
@@ -221,7 +231,9 @@ impl Tok {
             Self::InKw => IN_KW,
             Self::LetKw => LET_KW,
             Self::LocalKw => LOCAL_KW,
+            Self::MatchKw => MATCH_KW,
             Self::ModuleKw => MODULE_KW,
+            Self::PrivateKw => PRIVATE_KW,
             Self::ProjectKw => PROJECT_KW,
             Self::PubKw => PUB_KW,
             Self::SelfKw => SELF_KW,
@@ -229,6 +241,7 @@ impl Tok {
             Self::TrueKw => TRUE_KW,
             Self::DataKw => DATA_KW,
             Self::UseKw => USE_KW,
+            Self::WithKw => WITH_KW,
             Self::IntLiteral => INT_LITERAL,
             Self::StringLiteral => STRING_LITERAL,
             // Reported as a broken token, with a diagnostic of its own:

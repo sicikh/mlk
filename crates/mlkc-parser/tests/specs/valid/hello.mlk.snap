@@ -47,6 +47,7 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@35..39 "Unit" [] [],
             },
+            parameters: missing (optional),
             fields: missing (optional),
             constructors: missing (optional),
         },
@@ -66,6 +67,7 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@57..60 "Int" [] [],
             },
+            parameters: missing (optional),
             fields: missing (optional),
             constructors: missing (optional),
         },
@@ -89,9 +91,15 @@ ModuleRoot {
                 l_paren_token: L_PAREN@108..109 "(" [] [],
                 items: ParameterList [
                     Parameter {
-                        pat: IdentPat {
-                            name: Name {
-                                value_token: IDENT@109..115 "value" [] [Whitespace(" ")],
+                        pat: PathPat {
+                            path: Path {
+                                qualifier: missing (optional),
+                                segment: PathSegment {
+                                    root: Name {
+                                        value_token: IDENT@109..115 "value" [] [Whitespace(" ")],
+                                    },
+                                    type_args: missing (optional),
+                                },
                             },
                         },
                         type_annotation: TypeAnnotation {
@@ -158,9 +166,15 @@ ModuleRoot {
                 eq_token: EQ@146..147 "=" [] [],
                 expr: LetExpr {
                     let_token: LET_KW@147..156 "let" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")],
-                    pat: IdentPat {
-                        name: Name {
-                            value_token: IDENT@156..158 "x" [] [Whitespace(" ")],
+                    pat: PathPat {
+                        path: Path {
+                            qualifier: missing (optional),
+                            segment: PathSegment {
+                                root: Name {
+                                    value_token: IDENT@156..158 "x" [] [Whitespace(" ")],
+                                },
+                                type_args: missing (optional),
+                            },
                         },
                     },
                     eq_token: EQ@158..160 "=" [] [Whitespace(" ")],
@@ -243,6 +257,7 @@ ModuleRoot {
         0: IDENT@35..39 "Unit" [] []
       4: (empty)
       5: (empty)
+      6: (empty)
     1: ADT_DECL@39..60
       0: ATTRIBUTE_LIST@39..51
         0: ATTRIBUTE@39..51
@@ -257,6 +272,7 @@ ModuleRoot {
         0: IDENT@57..60 "Int" [] []
       4: (empty)
       5: (empty)
+      6: (empty)
     2: FUN_DECL@60..127
       0: ATTRIBUTE_LIST@60..92
         0: ATTRIBUTE@60..92
@@ -273,9 +289,13 @@ ModuleRoot {
         0: L_PAREN@108..109 "(" [] []
         1: PARAMETER_LIST@109..120
           0: PARAMETER@109..120
-            0: IDENT_PAT@109..115
-              0: NAME@109..115
-                0: IDENT@109..115 "value" [] [Whitespace(" ")]
+            0: PATH_PAT@109..115
+              0: PATH@109..115
+                0: (empty)
+                1: PATH_SEGMENT@109..115
+                  0: NAME@109..115
+                    0: IDENT@109..115 "value" [] [Whitespace(" ")]
+                  1: (empty)
             1: TYPE_ANNOTATION@115..120
               0: COLON@115..117 ":" [] [Whitespace(" ")]
               1: PATH_TYPE@117..120
@@ -319,9 +339,13 @@ ModuleRoot {
         0: EQ@146..147 "=" [] []
         1: LET_EXPR@147..198
           0: LET_KW@147..156 "let" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")]
-          1: IDENT_PAT@156..158
-            0: NAME@156..158
-              0: IDENT@156..158 "x" [] [Whitespace(" ")]
+          1: PATH_PAT@156..158
+            0: PATH@156..158
+              0: (empty)
+              1: PATH_SEGMENT@156..158
+                0: NAME@156..158
+                  0: IDENT@156..158 "x" [] [Whitespace(" ")]
+                1: (empty)
           2: EQ@158..160 "=" [] [Whitespace(" ")]
           3: BIN_EXPR@160..172
             0: BIN_EXPR@160..167

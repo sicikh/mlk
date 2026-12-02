@@ -32,10 +32,16 @@ ModuleRoot {
                 l_paren_token: L_PAREN@190..191 "(" [] [],
                 items: ParameterList [
                     Parameter {
-                        pat: BogusPat {
-                            items: [
-                                PROJECT_KW@191..198 "project" [] [],
-                            ],
+                        pat: PathPat {
+                            path: Path {
+                                qualifier: missing (optional),
+                                segment: PathSegment {
+                                    root: Project {
+                                        project_token: PROJECT_KW@191..198 "project" [] [],
+                                    },
+                                    type_args: missing (optional),
+                                },
+                            },
                         },
                         type_annotation: TypeAnnotation {
                             colon_token: COLON@198..200 ":" [] [Whitespace(" ")],
@@ -73,10 +79,16 @@ ModuleRoot {
                 eq_token: EQ@210..211 "=" [] [],
                 expr: LetExpr {
                     let_token: LET_KW@211..220 "let" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")],
-                    pat: BogusPat {
-                        items: [
-                            PROJECT_KW@220..228 "project" [] [Whitespace(" ")],
-                        ],
+                    pat: PathPat {
+                        path: Path {
+                            qualifier: missing (optional),
+                            segment: PathSegment {
+                                root: Project {
+                                    project_token: PROJECT_KW@220..228 "project" [] [Whitespace(" ")],
+                                },
+                                type_args: missing (optional),
+                            },
+                        },
                     },
                     eq_token: EQ@228..230 "=" [] [Whitespace(" ")],
                     expr: IntLiteral {
@@ -111,8 +123,13 @@ ModuleRoot {
         0: L_PAREN@190..191 "(" [] []
         1: PARAMETER_LIST@191..203
           0: PARAMETER@191..203
-            0: BOGUS_PAT@191..198
-              0: PROJECT_KW@191..198 "project" [] []
+            0: PATH_PAT@191..198
+              0: PATH@191..198
+                0: (empty)
+                1: PATH_SEGMENT@191..198
+                  0: PROJECT@191..198
+                    0: PROJECT_KW@191..198 "project" [] []
+                  1: (empty)
             1: TYPE_ANNOTATION@198..203
               0: COLON@198..200 ":" [] [Whitespace(" ")]
               1: PATH_TYPE@200..203
@@ -136,8 +153,13 @@ ModuleRoot {
         0: EQ@210..211 "=" [] []
         1: LET_EXPR@211..240
           0: LET_KW@211..220 "let" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")]
-          1: BOGUS_PAT@220..228
-            0: PROJECT_KW@220..228 "project" [] [Whitespace(" ")]
+          1: PATH_PAT@220..228
+            0: PATH@220..228
+              0: (empty)
+              1: PATH_SEGMENT@220..228
+                0: PROJECT@220..228
+                  0: PROJECT_KW@220..228 "project" [] [Whitespace(" ")]
+                1: (empty)
           2: EQ@228..230 "=" [] [Whitespace(" ")]
           3: INT_LITERAL@230..232
             0: INT_LITERAL@230..232 "1" [] [Whitespace(" ")]
@@ -150,7 +172,5 @@ ModuleRoot {
 
 ## Diagnostics
 
-191..198: Expected a pattern but instead found 'project'.
-    Detail Some(191..198): Expected a pattern here.
-220..227: Expected a pattern but instead found 'project'.
-    Detail Some(220..227): Expected a pattern here.
+191..198: Expected a pattern but instead found 'project': the keyword `project` roots a path, and a pattern is a name, a literal, or a constructor path.
+220..227: Expected a pattern but instead found 'project': the keyword `project` roots a path, and a pattern is a name, a literal, or a constructor path.

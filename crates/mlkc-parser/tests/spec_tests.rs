@@ -157,8 +157,14 @@ spec_tests! {
     // The four forms of a data declaration: the fields after the name, the constructors after
     // the `=`, the fields of a constructor, and the empty form. A field is named or positional,
     // a constructor with no fields is a bare name, and the bar before the first constructor is
-    // optional.
+    // optional. A data type declares the parameters it is applied to, and a constructor may be
+    // private.
     data: "valid/data.mlk",
+
+    // A match: the value it reads, the arms it tries in order, and the `end` that closes it.
+    // An arm is a pattern and a body, the bar before the first arm is optional, and a match may
+    // have no arms at all.
+    match_expr: "valid/match.mlk",
 
     // What a data declaration rejects as syntax: a field list with no field, and a constructor
     // list with no constructor. The declaration after a broken one is read as the declaration

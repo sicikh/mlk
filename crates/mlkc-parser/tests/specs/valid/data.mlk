@@ -18,6 +18,20 @@ data Shape =
     | Rect(width: Int, height: Int)
     | Circle(radius: Int)
 
+// A data type may be applied to the parameters it declares, and a parameter may write its
+// kind.
+
+pub data Option[a] = None | Some(a)
+
+pub data Result[ok, err] = Ok(ok) | Err(err)
+
+#[builtin]
+pub data List[a : Type] = Nil | Cons(head: a, tail: List[a])
+
+// A constructor may be private, which makes it invisible outside the module.
+
+pub data Email(value: String) = private MkEmail
+
 // A trailing comma is allowed in a field list, and a field is named or positional.
 
 data Tuple(Int, String,)

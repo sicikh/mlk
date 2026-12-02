@@ -69,10 +69,10 @@ ModuleRoot {
                     l_paren_token: L_PAREN@259..260 "(" [] [],
                     parameters: LambdaParameterList [
                         Parameter {
-                            pat: BogusPat {
-                                items: [
-                                    INT_LITERAL@260..261 "1" [] [],
-                                ],
+                            pat: LiteralPat {
+                                literal: IntLiteral {
+                                    value_token: INT_LITERAL@260..261 "1" [] [],
+                                },
                             },
                             type_annotation: missing (optional),
                         },
@@ -118,14 +118,25 @@ ModuleRoot {
                     l_paren_token: L_PAREN@315..316 "(" [] [],
                     parameters: LambdaParameterList [
                         Parameter {
-                            pat: BogusPat {
-                                items: [
-                                    INT_LITERAL@316..317 "1" [] [],
-                                    COLON@317..319 ":" [] [Whitespace(" ")],
-                                    IDENT@319..322 "Int" [] [],
-                                ],
+                            pat: LiteralPat {
+                                literal: IntLiteral {
+                                    value_token: INT_LITERAL@316..317 "1" [] [],
+                                },
                             },
-                            type_annotation: missing (optional),
+                            type_annotation: TypeAnnotation {
+                                colon_token: COLON@317..319 ":" [] [Whitespace(" ")],
+                                ty: PathType {
+                                    path: Path {
+                                        qualifier: missing (optional),
+                                        segment: PathSegment {
+                                            root: Name {
+                                                value_token: IDENT@319..322 "Int" [] [],
+                                            },
+                                            type_args: missing (optional),
+                                        },
+                                    },
+                                },
+                            },
                         },
                     ],
                     r_paren_token: R_PAREN@322..324 ")" [] [Whitespace(" ")],
@@ -169,9 +180,15 @@ ModuleRoot {
                     l_paren_token: L_PAREN@372..373 "(" [] [],
                     parameters: LambdaParameterList [
                         Parameter {
-                            pat: IdentPat {
-                                name: Name {
-                                    value_token: IDENT@373..374 "x" [] [],
+                            pat: PathPat {
+                                path: Path {
+                                    qualifier: missing (optional),
+                                    segment: PathSegment {
+                                        root: Name {
+                                            value_token: IDENT@373..374 "x" [] [],
+                                        },
+                                        type_args: missing (optional),
+                                    },
                                 },
                             },
                             type_annotation: TypeAnnotation {
@@ -229,9 +246,15 @@ ModuleRoot {
                     l_paren_token: L_PAREN@417..418 "(" [] [],
                     parameters: LambdaParameterList [
                         Parameter {
-                            pat: IdentPat {
-                                name: Name {
-                                    value_token: IDENT@418..419 "x" [] [],
+                            pat: PathPat {
+                                path: Path {
+                                    qualifier: missing (optional),
+                                    segment: PathSegment {
+                                        root: Name {
+                                            value_token: IDENT@418..419 "x" [] [],
+                                        },
+                                        type_args: missing (optional),
+                                    },
                                 },
                             },
                             type_annotation: missing (optional),
@@ -278,9 +301,15 @@ ModuleRoot {
                     l_paren_token: L_PAREN@456..457 "(" [] [],
                     parameters: LambdaParameterList [
                         Parameter {
-                            pat: IdentPat {
-                                name: Name {
-                                    value_token: IDENT@457..458 "x" [] [],
+                            pat: PathPat {
+                                path: Path {
+                                    qualifier: missing (optional),
+                                    segment: PathSegment {
+                                        root: Name {
+                                            value_token: IDENT@457..458 "x" [] [],
+                                        },
+                                        type_args: missing (optional),
+                                    },
                                 },
                             },
                             type_annotation: missing (optional),
@@ -325,9 +354,15 @@ ModuleRoot {
                     l_paren_token: L_PAREN@503..504 "(" [] [],
                     parameters: LambdaParameterList [
                         Parameter {
-                            pat: IdentPat {
-                                name: Name {
-                                    value_token: IDENT@504..506 "x" [] [Whitespace(" ")],
+                            pat: PathPat {
+                                path: Path {
+                                    qualifier: missing (optional),
+                                    segment: PathSegment {
+                                        root: Name {
+                                            value_token: IDENT@504..506 "x" [] [Whitespace(" ")],
+                                        },
+                                        type_args: missing (optional),
+                                    },
                                 },
                             },
                             type_annotation: missing (optional),
@@ -379,8 +414,9 @@ ModuleRoot {
           1: L_PAREN@259..260 "(" [] []
           2: LAMBDA_PARAMETER_LIST@260..261
             0: PARAMETER@260..261
-              0: BOGUS_PAT@260..261
-                0: INT_LITERAL@260..261 "1" [] []
+              0: LITERAL_PAT@260..261
+                0: INT_LITERAL@260..261
+                  0: INT_LITERAL@260..261 "1" [] []
               1: (empty)
           3: R_PAREN@261..263 ")" [] [Whitespace(" ")]
           4: FAT_ARROW@263..266 "=>" [] [Whitespace(" ")]
@@ -412,11 +448,18 @@ ModuleRoot {
           1: L_PAREN@315..316 "(" [] []
           2: LAMBDA_PARAMETER_LIST@316..322
             0: PARAMETER@316..322
-              0: BOGUS_PAT@316..322
-                0: INT_LITERAL@316..317 "1" [] []
-                1: COLON@317..319 ":" [] [Whitespace(" ")]
-                2: IDENT@319..322 "Int" [] []
-              1: (empty)
+              0: LITERAL_PAT@316..317
+                0: INT_LITERAL@316..317
+                  0: INT_LITERAL@316..317 "1" [] []
+              1: TYPE_ANNOTATION@317..322
+                0: COLON@317..319 ":" [] [Whitespace(" ")]
+                1: PATH_TYPE@319..322
+                  0: PATH@319..322
+                    0: (empty)
+                    1: PATH_SEGMENT@319..322
+                      0: NAME@319..322
+                        0: IDENT@319..322 "Int" [] []
+                      1: (empty)
           3: R_PAREN@322..324 ")" [] [Whitespace(" ")]
           4: FAT_ARROW@324..327 "=>" [] [Whitespace(" ")]
           5: INT_LITERAL@327..328
@@ -447,9 +490,13 @@ ModuleRoot {
           1: L_PAREN@372..373 "(" [] []
           2: LAMBDA_PARAMETER_LIST@373..376
             0: PARAMETER@373..376
-              0: IDENT_PAT@373..374
-                0: NAME@373..374
-                  0: IDENT@373..374 "x" [] []
+              0: PATH_PAT@373..374
+                0: PATH@373..374
+                  0: (empty)
+                  1: PATH_SEGMENT@373..374
+                    0: NAME@373..374
+                      0: IDENT@373..374 "x" [] []
+                    1: (empty)
               1: TYPE_ANNOTATION@374..376
                 0: COLON@374..376 ":" [] [Whitespace(" ")]
                 1: (empty)
@@ -488,9 +535,13 @@ ModuleRoot {
           1: L_PAREN@417..418 "(" [] []
           2: LAMBDA_PARAMETER_LIST@418..419
             0: PARAMETER@418..419
-              0: IDENT_PAT@418..419
-                0: NAME@418..419
-                  0: IDENT@418..419 "x" [] []
+              0: PATH_PAT@418..419
+                0: PATH@418..419
+                  0: (empty)
+                  1: PATH_SEGMENT@418..419
+                    0: NAME@418..419
+                      0: IDENT@418..419 "x" [] []
+                    1: (empty)
               1: (empty)
           3: R_PAREN@419..421 ")" [] [Whitespace(" ")]
           4: (empty)
@@ -522,9 +573,13 @@ ModuleRoot {
           1: L_PAREN@456..457 "(" [] []
           2: LAMBDA_PARAMETER_LIST@457..458
             0: PARAMETER@457..458
-              0: IDENT_PAT@457..458
-                0: NAME@457..458
-                  0: IDENT@457..458 "x" [] []
+              0: PATH_PAT@457..458
+                0: PATH@457..458
+                  0: (empty)
+                  1: PATH_SEGMENT@457..458
+                    0: NAME@457..458
+                      0: IDENT@457..458 "x" [] []
+                    1: (empty)
               1: (empty)
           3: R_PAREN@458..460 ")" [] [Whitespace(" ")]
           4: FAT_ARROW@460..462 "=>" [] []
@@ -555,9 +610,13 @@ ModuleRoot {
           1: L_PAREN@503..504 "(" [] []
           2: LAMBDA_PARAMETER_LIST@504..506
             0: PARAMETER@504..506
-              0: IDENT_PAT@504..506
-                0: NAME@504..506
-                  0: IDENT@504..506 "x" [] [Whitespace(" ")]
+              0: PATH_PAT@504..506
+                0: PATH@504..506
+                  0: (empty)
+                  1: PATH_SEGMENT@504..506
+                    0: NAME@504..506
+                      0: IDENT@504..506 "x" [] [Whitespace(" ")]
+                    1: (empty)
               1: (empty)
           3: (empty)
           4: FAT_ARROW@506..509 "=>" [] [Whitespace(" ")]
@@ -569,10 +628,6 @@ ModuleRoot {
 
 ## Diagnostics
 
-260..261: Expected a pattern but instead found '1'.
-    Detail Some(260..261): Expected a pattern here.
-316..322: Expected a pattern but instead found '1: Int'.
-    Detail Some(316..322): Expected a pattern here.
 376..377: Expected a type but instead found ')'.
     Detail Some(376..377): Expected a type here.
 421..422: expected `=>` but instead found `1`

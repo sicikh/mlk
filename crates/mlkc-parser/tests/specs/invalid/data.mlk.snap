@@ -31,6 +31,7 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@199..204 "Empty" [] [],
             },
+            parameters: missing (optional),
             fields: AdtFields {
                 l_paren_token: L_PAREN@204..205 "(" [] [],
                 fields: AdtFieldList [],
@@ -45,6 +46,7 @@ ModuleRoot {
             name: Name {
                 value_token: IDENT@213..221 "Missing" [] [Whitespace(" ")],
             },
+            parameters: missing (optional),
             fields: missing (optional),
             constructors: AdtConstructors {
                 eq_token: EQ@221..223 "=" [] [Whitespace(" ")],
@@ -103,11 +105,12 @@ ModuleRoot {
       2: DATA_KW@0..199 "data" [Comments("// What a data declar ..."), Newline("\n"), Comments("// list with no const ..."), Newline("\n"), Comments("// is."), Newline("\n"), Newline("\n")] [Whitespace(" ")]
       3: NAME@199..204
         0: IDENT@199..204 "Empty" [] []
-      4: ADT_FIELDS@204..206
+      4: (empty)
+      5: ADT_FIELDS@204..206
         0: L_PAREN@204..205 "(" [] []
         1: ADT_FIELD_LIST@205..205
         2: R_PAREN@205..206 ")" [] []
-      5: (empty)
+      6: (empty)
     1: ADT_DECL@206..224
       0: ATTRIBUTE_LIST@206..206
       1: (empty)
@@ -115,7 +118,8 @@ ModuleRoot {
       3: NAME@213..221
         0: IDENT@213..221 "Missing" [] [Whitespace(" ")]
       4: (empty)
-      5: ADT_CONSTRUCTORS@221..224
+      5: (empty)
+      6: ADT_CONSTRUCTORS@221..224
         0: EQ@221..223 "=" [] [Whitespace(" ")]
         1: PIPE_BAR@223..224 "|" [] []
         2: CONSTRUCTOR_LIST@224..224

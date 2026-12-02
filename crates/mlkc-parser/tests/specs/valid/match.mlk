@@ -1,0 +1,37 @@
+// A match: the value it reads, the arms it tries in order, and the `end` that closes it. The
+// bar before the first arm is optional.
+
+fun unwrapped(value: Option[Int]): Int =
+    match value with
+    | None => 0
+    | Some(x) => x
+    end
+
+fun without-the-first-bar(value: Option[Int]): Int =
+    match value with
+    None => 0
+    Some(x) => x
+    end
+
+// The arms of a match are patterns: literals, wildcards, bindings, constructors, and nested
+// patterns, written positionally or by the name of a field.
+
+fun described(value: Option[Shape]): String =
+    match value with
+    | Some(Rect(width = 0, height = _)) => "flat"
+    | Some(Rect(width, height)) => "rect"
+    | Some(Circle(radius)) => "circle"
+    | None => "none"
+    end
+
+fun zero-or-more(value: Int): Int =
+    match value with
+    | 0 => 0
+    | _ => value
+    end
+
+// An empty match is the eliminator of an empty type.
+
+fun absurd(value: Void): Int =
+    match value with
+    end

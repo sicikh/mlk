@@ -57,9 +57,15 @@ ModuleRoot {
                 eq_token: EQ@18..19 "=" [] [],
                 expr: LetExpr {
                     let_token: LET_KW@19..28 "let" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")],
-                    pat: IdentPat {
-                        name: Name {
-                            value_token: IDENT@28..30 "x" [] [Whitespace(" ")],
+                    pat: PathPat {
+                        path: Path {
+                            qualifier: missing (optional),
+                            segment: PathSegment {
+                                root: Name {
+                                    value_token: IDENT@28..30 "x" [] [Whitespace(" ")],
+                                },
+                                type_args: missing (optional),
+                            },
                         },
                     },
                     eq_token: EQ@30..32 "=" [] [Whitespace(" ")],
@@ -69,9 +75,15 @@ ModuleRoot {
                     in_token: IN_KW@34..36 "in" [] [],
                     body: LetExpr {
                         let_token: LET_KW@36..45 "let" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")],
-                        pat: IdentPat {
-                            name: Name {
-                                value_token: IDENT@45..47 "y" [] [Whitespace(" ")],
+                        pat: PathPat {
+                            path: Path {
+                                qualifier: missing (optional),
+                                segment: PathSegment {
+                                    root: Name {
+                                        value_token: IDENT@45..47 "y" [] [Whitespace(" ")],
+                                    },
+                                    type_args: missing (optional),
+                                },
                             },
                         },
                         eq_token: EQ@47..49 "=" [] [Whitespace(" ")],
@@ -182,9 +194,15 @@ ModuleRoot {
                 eq_token: EQ@137..138 "=" [] [],
                 expr: LetExpr {
                     let_token: LET_KW@138..147 "let" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")],
-                    pat: IdentPat {
-                        name: Name {
-                            value_token: IDENT@147..149 "x" [] [Whitespace(" ")],
+                    pat: PathPat {
+                        path: Path {
+                            qualifier: missing (optional),
+                            segment: PathSegment {
+                                root: Name {
+                                    value_token: IDENT@147..149 "x" [] [Whitespace(" ")],
+                                },
+                                type_args: missing (optional),
+                            },
                         },
                     },
                     eq_token: EQ@149..151 "=" [] [Whitespace(" ")],
@@ -287,18 +305,26 @@ ModuleRoot {
         0: EQ@18..19 "=" [] []
         1: LET_EXPR@19..63
           0: LET_KW@19..28 "let" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")]
-          1: IDENT_PAT@28..30
-            0: NAME@28..30
-              0: IDENT@28..30 "x" [] [Whitespace(" ")]
+          1: PATH_PAT@28..30
+            0: PATH@28..30
+              0: (empty)
+              1: PATH_SEGMENT@28..30
+                0: NAME@28..30
+                  0: IDENT@28..30 "x" [] [Whitespace(" ")]
+                1: (empty)
           2: EQ@30..32 "=" [] [Whitespace(" ")]
           3: INT_LITERAL@32..34
             0: INT_LITERAL@32..34 "1" [] [Whitespace(" ")]
           4: IN_KW@34..36 "in" [] []
           5: LET_EXPR@36..63
             0: LET_KW@36..45 "let" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")]
-            1: IDENT_PAT@45..47
-              0: NAME@45..47
-                0: IDENT@45..47 "y" [] [Whitespace(" ")]
+            1: PATH_PAT@45..47
+              0: PATH@45..47
+                0: (empty)
+                1: PATH_SEGMENT@45..47
+                  0: NAME@45..47
+                    0: IDENT@45..47 "y" [] [Whitespace(" ")]
+                  1: (empty)
             2: EQ@47..49 "=" [] [Whitespace(" ")]
             3: INT_LITERAL@49..51
               0: INT_LITERAL@49..51 "2" [] [Whitespace(" ")]
@@ -373,9 +399,13 @@ ModuleRoot {
         0: EQ@137..138 "=" [] []
         1: LET_EXPR@138..170
           0: LET_KW@138..147 "let" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")]
-          1: IDENT_PAT@147..149
-            0: NAME@147..149
-              0: IDENT@147..149 "x" [] [Whitespace(" ")]
+          1: PATH_PAT@147..149
+            0: PATH@147..149
+              0: (empty)
+              1: PATH_SEGMENT@147..149
+                0: NAME@147..149
+                  0: IDENT@147..149 "x" [] [Whitespace(" ")]
+                1: (empty)
           2: EQ@149..151 "=" [] [Whitespace(" ")]
           3: CALL_EXPR@151..156
             0: PATH_EXPR@151..152

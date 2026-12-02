@@ -1,3 +1,6 @@
-fun broken(1): Unit = 1
+// A parameter that does not start with a pattern: the keyword `fn` is where a pattern
+// belongs, and the parameter around the mistake is kept.
+
+fun broken(fn): Unit = 1
 
 fun after(): Unit = 2

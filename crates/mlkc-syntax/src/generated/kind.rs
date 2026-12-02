@@ -46,6 +46,7 @@ pub enum SyntaxKind {
     DATA_KW,
     ELIF_KW,
     ELSE_KW,
+    END_KW,
     FALSE_KW,
     FN_KW,
     FUN_KW,
@@ -53,13 +54,16 @@ pub enum SyntaxKind {
     IN_KW,
     LET_KW,
     LOCAL_KW,
+    MATCH_KW,
     MODULE_KW,
+    PRIVATE_KW,
     PROJECT_KW,
     PUB_KW,
     SELF_KW,
     THEN_KW,
     TRUE_KW,
     USE_KW,
+    WITH_KW,
     INT_LITERAL,
     STRING_LITERAL,
     ERROR_TOKEN,
@@ -76,6 +80,10 @@ pub enum SyntaxKind {
     PROJECT,
     TYPE_ARGS,
     TYPE_ARG_LIST,
+    TYPE_PARAMETERS,
+    TYPE_PARAMETER_LIST,
+    TYPE_PARAMETER,
+    TYPE_PARAMETER_KIND,
     MODULE_ROOT,
     MODULE_PREAMBLE,
     MODULE_ITEM_LIST,
@@ -126,12 +134,21 @@ pub enum SyntaxKind {
     LAMBDA_EXPR,
     LAMBDA_PARAMETER_LIST,
     LOCAL_EXPR,
+    MATCH_EXPR,
+    MATCH_ARM_LIST,
+    MATCH_ARM,
     PAREN_EXPR,
     TYPE,
     PATH_TYPE,
     INFER_TYPE,
     PAT,
-    IDENT_PAT,
+    LITERAL_PAT,
+    PATH_PAT,
+    CONSTRUCTOR_PAT,
+    PATTERN_ARGUMENT_LIST,
+    PATTERN_ARGUMENT,
+    NAMED_PATTERN_ARGUMENT,
+    PAREN_PAT,
     WILDCARD_PAT,
     BOGUS,
     BOGUS_DECL,
@@ -193,6 +210,7 @@ impl SyntaxKind {
         matches!(
             self,
             TYPE_ARG_LIST
+                | TYPE_PARAMETER_LIST
                 | MODULE_ITEM_LIST
                 | ATTRIBUTE_LIST
                 | ADT_FIELD_LIST
@@ -202,6 +220,8 @@ impl SyntaxKind {
                 | ARGUMENT_LIST
                 | IF_ARM_LIST
                 | LAMBDA_PARAMETER_LIST
+                | MATCH_ARM_LIST
+                | PATTERN_ARGUMENT_LIST
         )
     }
     pub fn from_keyword(ident: &str) -> Option<Self> {
@@ -210,6 +230,7 @@ impl SyntaxKind {
             "data" => DATA_KW,
             "elif" => ELIF_KW,
             "else" => ELSE_KW,
+            "end" => END_KW,
             "false" => FALSE_KW,
             "fn" => FN_KW,
             "fun" => FUN_KW,
@@ -217,13 +238,16 @@ impl SyntaxKind {
             "in" => IN_KW,
             "let" => LET_KW,
             "local" => LOCAL_KW,
+            "match" => MATCH_KW,
             "module" => MODULE_KW,
+            "private" => PRIVATE_KW,
             "project" => PROJECT_KW,
             "pub" => PUB_KW,
             "self" => SELF_KW,
             "then" => THEN_KW,
             "true" => TRUE_KW,
             "use" => USE_KW,
+            "with" => WITH_KW,
             _ => return None,
         };
         Some(kw)
@@ -264,6 +288,7 @@ impl SyntaxKind {
             DATA_KW => "data",
             ELIF_KW => "elif",
             ELSE_KW => "else",
+            END_KW => "end",
             FALSE_KW => "false",
             FN_KW => "fn",
             FUN_KW => "fun",
@@ -271,13 +296,16 @@ impl SyntaxKind {
             IN_KW => "in",
             LET_KW => "let",
             LOCAL_KW => "local",
+            MATCH_KW => "match",
             MODULE_KW => "module",
+            PRIVATE_KW => "private",
             PROJECT_KW => "project",
             PUB_KW => "pub",
             SELF_KW => "self",
             THEN_KW => "then",
             TRUE_KW => "true",
             USE_KW => "use",
+            WITH_KW => "with",
             EOF => "",
             _ => return None,
         };
@@ -286,4 +314,4 @@ impl SyntaxKind {
 }
 #[doc = r" Utility macro for creating a `SyntaxKind` through simple macro syntax"]
 #[macro_export]
-macro_rules ! T { [.] => { $ crate :: SyntaxKind :: DOT } ; [,] => { $ crate :: SyntaxKind :: COMMA } ; ['{'] => { $ crate :: SyntaxKind :: L_CURLY } ; ['}'] => { $ crate :: SyntaxKind :: R_CURLY } ; [#] => { $ crate :: SyntaxKind :: HASH } ; ['('] => { $ crate :: SyntaxKind :: L_PAREN } ; [')'] => { $ crate :: SyntaxKind :: R_PAREN } ; ['['] => { $ crate :: SyntaxKind :: L_BRACK } ; [']'] => { $ crate :: SyntaxKind :: R_BRACK } ; [:] => { $ crate :: SyntaxKind :: COLON } ; [::] => { $ crate :: SyntaxKind :: COLON_COLON } ; [;] => { $ crate :: SyntaxKind :: SEMICOLON } ; [=] => { $ crate :: SyntaxKind :: EQ } ; [=>] => { $ crate :: SyntaxKind :: FAT_ARROW } ; [->] => { $ crate :: SyntaxKind :: ARROW } ; ["_"] => { $ crate :: SyntaxKind :: UNDERSCORE } ; [+] => { $ crate :: SyntaxKind :: PLUS } ; [-] => { $ crate :: SyntaxKind :: MINUS } ; [*] => { $ crate :: SyntaxKind :: STAR } ; [/] => { $ crate :: SyntaxKind :: SLASH } ; [==] => { $ crate :: SyntaxKind :: EQ2 } ; [!=] => { $ crate :: SyntaxKind :: BANG_EQ } ; [<] => { $ crate :: SyntaxKind :: LT } ; [>] => { $ crate :: SyntaxKind :: GT } ; [<=] => { $ crate :: SyntaxKind :: LT_EQ } ; [>=] => { $ crate :: SyntaxKind :: GT_EQ } ; [&&] => { $ crate :: SyntaxKind :: AND2 } ; [||] => { $ crate :: SyntaxKind :: OR2 } ; [|] => { $ crate :: SyntaxKind :: PIPE_BAR } ; [|>] => { $ crate :: SyntaxKind :: PIPE } ; [as] => { $ crate :: SyntaxKind :: AS_KW } ; [data] => { $ crate :: SyntaxKind :: DATA_KW } ; [elif] => { $ crate :: SyntaxKind :: ELIF_KW } ; [else] => { $ crate :: SyntaxKind :: ELSE_KW } ; [false] => { $ crate :: SyntaxKind :: FALSE_KW } ; [fn] => { $ crate :: SyntaxKind :: FN_KW } ; [fun] => { $ crate :: SyntaxKind :: FUN_KW } ; [if] => { $ crate :: SyntaxKind :: IF_KW } ; [in] => { $ crate :: SyntaxKind :: IN_KW } ; [let] => { $ crate :: SyntaxKind :: LET_KW } ; [local] => { $ crate :: SyntaxKind :: LOCAL_KW } ; [module] => { $ crate :: SyntaxKind :: MODULE_KW } ; [project] => { $ crate :: SyntaxKind :: PROJECT_KW } ; [pub] => { $ crate :: SyntaxKind :: PUB_KW } ; [self] => { $ crate :: SyntaxKind :: SELF_KW } ; [then] => { $ crate :: SyntaxKind :: THEN_KW } ; [true] => { $ crate :: SyntaxKind :: TRUE_KW } ; [use] => { $ crate :: SyntaxKind :: USE_KW } ; [ident] => { $ crate :: SyntaxKind :: IDENT } ; [EOF] => { $ crate :: SyntaxKind :: EOF } ; [UNICODE_BOM] => { $ crate :: SyntaxKind :: UNICODE_BOM } ; }
+macro_rules ! T { [.] => { $ crate :: SyntaxKind :: DOT } ; [,] => { $ crate :: SyntaxKind :: COMMA } ; ['{'] => { $ crate :: SyntaxKind :: L_CURLY } ; ['}'] => { $ crate :: SyntaxKind :: R_CURLY } ; [#] => { $ crate :: SyntaxKind :: HASH } ; ['('] => { $ crate :: SyntaxKind :: L_PAREN } ; [')'] => { $ crate :: SyntaxKind :: R_PAREN } ; ['['] => { $ crate :: SyntaxKind :: L_BRACK } ; [']'] => { $ crate :: SyntaxKind :: R_BRACK } ; [:] => { $ crate :: SyntaxKind :: COLON } ; [::] => { $ crate :: SyntaxKind :: COLON_COLON } ; [;] => { $ crate :: SyntaxKind :: SEMICOLON } ; [=] => { $ crate :: SyntaxKind :: EQ } ; [=>] => { $ crate :: SyntaxKind :: FAT_ARROW } ; [->] => { $ crate :: SyntaxKind :: ARROW } ; ["_"] => { $ crate :: SyntaxKind :: UNDERSCORE } ; [+] => { $ crate :: SyntaxKind :: PLUS } ; [-] => { $ crate :: SyntaxKind :: MINUS } ; [*] => { $ crate :: SyntaxKind :: STAR } ; [/] => { $ crate :: SyntaxKind :: SLASH } ; [==] => { $ crate :: SyntaxKind :: EQ2 } ; [!=] => { $ crate :: SyntaxKind :: BANG_EQ } ; [<] => { $ crate :: SyntaxKind :: LT } ; [>] => { $ crate :: SyntaxKind :: GT } ; [<=] => { $ crate :: SyntaxKind :: LT_EQ } ; [>=] => { $ crate :: SyntaxKind :: GT_EQ } ; [&&] => { $ crate :: SyntaxKind :: AND2 } ; [||] => { $ crate :: SyntaxKind :: OR2 } ; [|] => { $ crate :: SyntaxKind :: PIPE_BAR } ; [|>] => { $ crate :: SyntaxKind :: PIPE } ; [as] => { $ crate :: SyntaxKind :: AS_KW } ; [data] => { $ crate :: SyntaxKind :: DATA_KW } ; [elif] => { $ crate :: SyntaxKind :: ELIF_KW } ; [else] => { $ crate :: SyntaxKind :: ELSE_KW } ; [end] => { $ crate :: SyntaxKind :: END_KW } ; [false] => { $ crate :: SyntaxKind :: FALSE_KW } ; [fn] => { $ crate :: SyntaxKind :: FN_KW } ; [fun] => { $ crate :: SyntaxKind :: FUN_KW } ; [if] => { $ crate :: SyntaxKind :: IF_KW } ; [in] => { $ crate :: SyntaxKind :: IN_KW } ; [let] => { $ crate :: SyntaxKind :: LET_KW } ; [local] => { $ crate :: SyntaxKind :: LOCAL_KW } ; [match] => { $ crate :: SyntaxKind :: MATCH_KW } ; [module] => { $ crate :: SyntaxKind :: MODULE_KW } ; [private] => { $ crate :: SyntaxKind :: PRIVATE_KW } ; [project] => { $ crate :: SyntaxKind :: PROJECT_KW } ; [pub] => { $ crate :: SyntaxKind :: PUB_KW } ; [self] => { $ crate :: SyntaxKind :: SELF_KW } ; [then] => { $ crate :: SyntaxKind :: THEN_KW } ; [true] => { $ crate :: SyntaxKind :: TRUE_KW } ; [use] => { $ crate :: SyntaxKind :: USE_KW } ; [with] => { $ crate :: SyntaxKind :: WITH_KW } ; [ident] => { $ crate :: SyntaxKind :: IDENT } ; [EOF] => { $ crate :: SyntaxKind :: EOF } ; [UNICODE_BOM] => { $ crate :: SyntaxKind :: UNICODE_BOM } ; }

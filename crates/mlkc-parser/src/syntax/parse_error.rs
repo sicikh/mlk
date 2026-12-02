@@ -100,6 +100,11 @@ pub(crate) fn expected_expr(p: &MlkParser, range: TextRange) -> ParseDiagnostic 
     ParseDiagnostic::new_single_node("expression", range, p)
 }
 
+/// The parser expected a parameter of a data type.
+pub(crate) fn expected_type_parameter(p: &MlkParser, range: TextRange) -> ParseDiagnostic {
+    ParseDiagnostic::new_single_node("type parameter", range, p)
+}
+
 /// The parser expected a field of a data declaration.
 pub(crate) fn expected_field(p: &MlkParser, range: TextRange) -> ParseDiagnostic {
     ParseDiagnostic::new_single_node("field", range, p)
@@ -108,6 +113,22 @@ pub(crate) fn expected_field(p: &MlkParser, range: TextRange) -> ParseDiagnostic
 /// The parser expected a constructor of a data declaration.
 pub(crate) fn expected_constructor(p: &MlkParser, range: TextRange) -> ParseDiagnostic {
     ParseDiagnostic::new_single_node("constructor", range, p)
+}
+
+/// The parser found the keyword `project` where a pattern belongs.
+///
+/// The keyword roots a path --- `project::types::Thing` --- and a pattern is a name, a
+/// literal, or a constructor path: a bare `project` names nothing a value is matched against
+/// or bound by.
+pub(crate) fn project_where_a_pattern_belongs(p: &MlkParser, range: TextRange) -> ParseDiagnostic {
+    ParseDiagnostic::new(
+        format!(
+            "Expected a pattern but instead found '{}': the keyword `project` roots a path, and \
+             a pattern is a name, a literal, or a constructor path.",
+            p.text(range)
+        ),
+        range,
+    )
 }
 
 /// The parser expected a type.

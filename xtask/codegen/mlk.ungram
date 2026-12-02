@@ -120,8 +120,27 @@ AdtDecl =
     visibility: 'pub'?
     'data'
     name: Name
+    parameters: TypeParameters?
     fields: AdtFields?
     constructors: AdtConstructors?
+
+// The parameters a data type is applied to: `Result[ok, err]`.
+//
+// A parameter is a name and the kind it stands for; a kind that is not written is `Type`.
+TypeParameters =
+    '['
+    parameters: TypeParameterList
+    ']'
+
+TypeParameterList = (TypeParameter (',' TypeParameter)* ','?)
+
+TypeParameter =
+    name: Name
+    kind: TypeParameterKind?
+
+TypeParameterKind =
+    ':'
+    kind: Type
 
 AdtFields =
     '(' fields: AdtFieldList ')'
@@ -147,6 +166,7 @@ AdtConstructors =
 ConstructorList = (Constructor ('|' Constructor)*)
 
 Constructor =
+    visibility: 'private'?
     name: Name
     fields: AdtFields?
 
@@ -275,6 +295,7 @@ Expr =
     | LetExpr
     | LambdaExpr
     | LocalExpr
+    | MatchExpr
     | ParenExpr
     | BogusExpr
 
@@ -428,6 +449,27 @@ ParenExpr =
     expr: Expr
     ')'
 
+// A choice between the arms an expression may take: the value, and the patterns it is
+// matched against. The arms are tried in the order they are written, and the expression is
+// one value.
+//
+// The leading `|` of the first arm is optional, and `end` closes the expression. An arm's
+// body extends as far as it can; what is written after it is written after the match.
+MatchExpr =
+    'match'
+    scrutinee: Expr
+    'with'
+    arms: MatchArmList
+    'end'
+
+MatchArmList = MatchArm*
+
+MatchArm =
+    '|'?
+    pat: Pat
+    '=>'
+    body: Expr
+
 //****************************//
 //           Types            //
 //****************************//
@@ -446,10 +488,44 @@ InferType = '_'
 //************************//
 
 Pat =
-    IdentPat
+    LiteralPat
+    | PathPat
+    | ConstructorPat
     | WildcardPat
+    | ParenPat
     | BogusPat
 
-IdentPat = Name
+// A literal a value is matched against: `0`, `"text"`, `true`.
+LiteralPat = Literal
+
+// A pattern written as a path: a binding, a nullary constructor, or a nullary type pattern.
+// What it is is what the resolver makes of the case of its name and of what it names.
+PathPat = path: Path
+
+// A pattern written as a call: a constructor pattern, or a type pattern.
+//
+// An argument is a pattern, or a name and a pattern for a field the constructor declares by
+// that name. A call-shaped pattern is all positional or all named.
+ConstructorPat =
+    path: Path
+    '('
+    arguments: PatternArgumentList
+    ')'
+
+PatternArgumentList = (PatternArgument (',' PatternArgument)* ','?)
+
+PatternArgument =
+    NamedPatternArgument
+    | Pat
+
+NamedPatternArgument =
+    name: Name
+    '='
+    pat: Pat
+
+ParenPat =
+    '('
+    pat: Pat
+    ')'
 
 WildcardPat = '_'

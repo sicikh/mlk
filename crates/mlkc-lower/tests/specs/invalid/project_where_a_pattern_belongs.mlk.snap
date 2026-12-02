@@ -67,5 +67,5 @@ No diagnostics.
 
 ## Parse Diagnostics
 
-178..185: Expected a pattern but instead found 'project'.
-207..214: Expected a pattern but instead found 'project'.
+178..185: Expected a pattern but instead found 'project': the keyword `project` roots a path, and a pattern is a name, a literal, or a constructor path.
+207..214: Expected a pattern but instead found 'project': the keyword `project` roots a path, and a pattern is a name, a literal, or a constructor path.

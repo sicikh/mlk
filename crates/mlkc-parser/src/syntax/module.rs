@@ -12,7 +12,8 @@ use mlkc_syntax::{
         BOGUS_TYPE, BOGUS_USE_GROUP_ITEM, CONSTRUCTOR, CONSTRUCTOR_LIST, DATA_KW, FUN_BODY,
         FUN_DECL, FUN_KW, FUN_RETURN_TYPE_ANNOTATION, HASH, IDENT, L_BRACK, MODULE_ITEM_LIST,
         MODULE_KW, MODULE_PREAMBLE, MODULE_ROOT, NAMED_FIELD, PARAMETER, PARAMETER_LIST,
-        PARAMETERS, POSITIONAL_FIELD, R_BRACK, TYPE_ANNOTATION, USE_ALIAS, USE_DECL, USE_GROUP,
+        PARAMETERS, POSITIONAL_FIELD, R_BRACK, TYPE_ANNOTATION, TYPE_PARAMETER,
+        TYPE_PARAMETER_KIND, TYPE_PARAMETER_LIST, TYPE_PARAMETERS, USE_ALIAS, USE_DECL, USE_GROUP,
         USE_GROUP_ITEM_LIST, USE_SELF, USE_TREE,
     },
     T,
@@ -27,7 +28,7 @@ use crate::{
         parse_error::{
             alias_after_a_group, expected_constructor, expected_declaration, expected_expr,
             expected_field, expected_import_name, expected_name, expected_parameter,
-            expected_parameters, expected_path, expected_type,
+            expected_parameters, expected_path, expected_type, expected_type_parameter,
         },
         pat::parse_pat_or_recover,
         ty::{parse_path, parse_type, parse_use_path},
@@ -46,6 +47,10 @@ const PARAMETER_RECOVERY_SET: TokenSet<SyntaxKind> = token_set![T![,], T![')']];
 /// The tokens a broken name of a group is recovered at: the end of the name it was written
 /// in, or the end of the group it belongs to.
 const USE_GROUP_RECOVERY_SET: TokenSet<SyntaxKind> = token_set![T![,], T!['}']];
+
+/// The tokens a broken type parameter is recovered at: the parameter after it, or the end of
+/// the list it belongs to.
+const TYPE_PARAMETER_RECOVERY_SET: TokenSet<SyntaxKind> = token_set![T![,], T![']']];
 
 /// The tokens a broken field of a data declaration is recovered at: the end of the field it
 /// was written in, or the end of the list it belongs to.
@@ -411,10 +416,85 @@ fn parse_adt_decl(p: &mut MlkParser) -> ParsedSyntax {
     p.expect(T![data]);
     parse_name(p).or_add_diagnostic(p, expected_name);
 
+    parse_type_parameters(p).ok();
     parse_adt_fields(p).ok();
     parse_adt_constructors(p).ok();
 
     Present(m.complete(p, ADT_DECL))
+}
+
+/// Parses the parameters a data type is applied to: `Option[a]`.
+fn parse_type_parameters(p: &mut MlkParser) -> ParsedSyntax {
+    if !p.at(T!['[']) {
+        return ParsedSyntax::Absent;
+    }
+
+    let m = p.start();
+
+    p.bump(T!['[']);
+    TypeParameterListParse.parse_list(p);
+    p.expect(T![']']);
+
+    Present(m.complete(p, TYPE_PARAMETERS))
+}
+
+/// The parameters of a data type: `[a, b : Type]`.
+struct TypeParameterListParse;
+
+impl ParseSeparatedList for TypeParameterListParse {
+    type Kind = SyntaxKind;
+    type Parser<'source> = MlkParser<'source>;
+
+    const LIST_KIND: SyntaxKind = TYPE_PARAMETER_LIST;
+
+    fn parse_element(&mut self, p: &mut MlkParser) -> ParsedSyntax {
+        parse_type_parameter(p)
+    }
+
+    fn is_at_list_end(&self, p: &mut MlkParser) -> bool {
+        p.at(T![']'])
+    }
+
+    fn recover(&mut self, p: &mut MlkParser, parsed_element: ParsedSyntax) -> RecoveryResult {
+        parsed_element.or_recover_with_token_set(
+            p,
+            &ParseRecoveryTokenSet::new(BOGUS_TYPE, TYPE_PARAMETER_RECOVERY_SET),
+            expected_type_parameter,
+        )
+    }
+
+    fn allow_empty(&self) -> bool {
+        false
+    }
+
+    fn separating_element_kind(&mut self) -> SyntaxKind {
+        T![,]
+    }
+
+    fn allow_trailing_separating_element(&self) -> bool {
+        true
+    }
+}
+
+/// Parses one parameter of a data type: a name, and the kind it stands for if one is written.
+fn parse_type_parameter(p: &mut MlkParser) -> ParsedSyntax {
+    if !p.at(IDENT) {
+        return ParsedSyntax::Absent;
+    }
+
+    let m = p.start();
+
+    parse_name(p).ok();
+
+    if p.at(T![:]) {
+        let kind = p.start();
+
+        p.bump(T![:]);
+        parse_type(p).or_add_diagnostic(p, expected_type);
+        kind.complete(p, TYPE_PARAMETER_KIND);
+    }
+
+    Present(m.complete(p, TYPE_PARAMETER))
 }
 
 /// Parses the fields written after the name of a data declaration, parentheses included.
@@ -547,15 +627,19 @@ impl ParseSeparatedList for ConstructorListParse {
     }
 }
 
-/// Parses one constructor: a name, and the fields it declares, if any.
+/// Parses one constructor: a visibility, a name, and the fields it declares, if any.
+///
+/// A constructor is as visible as its data type unless it is marked `private`, which makes
+/// it invisible outside the module that declares it.
 fn parse_constructor(p: &mut MlkParser) -> ParsedSyntax {
-    if !p.at(IDENT) {
+    if !(p.at(IDENT) || p.at(T![private])) {
         return ParsedSyntax::Absent;
     }
 
     let m = p.start();
 
-    parse_name(p).ok();
+    p.eat(T![private]);
+    parse_name(p).or_add_diagnostic(p, expected_name);
     parse_adt_fields(p).ok();
 
     Present(m.complete(p, CONSTRUCTOR))

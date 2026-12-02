@@ -19,7 +19,7 @@ fun println-int(value: Int): Unit
 pub fun size(value: Int): Int =
     value
 
-fun private(value: Int): Int =
+fun hidden(value: Int): Int =
     value
 
 ```
@@ -44,7 +44,7 @@ ITEM TREE
     visibility: public
     param: Int -> data Int
     ret: Int -> data Int
-  fun private  @2.4
+  fun hidden  @2.4
     visibility: private
     param: Int -> data Int
     ret: Int -> data Int
@@ -85,7 +85,7 @@ paths
 ```
 
 ```
-BODY fun private in module #0
+BODY fun hidden in module #0
 
 root expr#0
 params

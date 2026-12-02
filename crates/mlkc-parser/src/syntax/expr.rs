@@ -28,9 +28,9 @@ use mlkc_syntax::{
         self, ARGUMENT_LIST, BIN_EXPR, BOGUS_DECL, BOGUS_EXPR, BOGUS_PARAMETER, BOGUS_PAT,
         BOOL_LITERAL, CALL_EXPR, ELSE_BRANCH, FALSE_KW, FIELD_EXPR, FN_KW, IDENT, IF_ARM,
         IF_ARM_LIST, IF_EXPR, IF_KW, INT_LITERAL, L_PAREN, LAMBDA_EXPR, LAMBDA_PARAMETER_LIST,
-        LET_EXPR, LET_KW, LOCAL_EXPR, LOCAL_KW, MODULE_ITEM_LIST, PARAMETER, PAREN_EXPR, PATH_EXPR,
-        PIPE_EXPR, PLACEHOLDER_EXPR, PROJECT_KW, STRING_LITERAL, TRUE_KW, UFCS_CALL, UNARY_EXPR,
-        UNDERSCORE,
+        LET_EXPR, LET_KW, LOCAL_EXPR, LOCAL_KW, MATCH_ARM, MATCH_ARM_LIST, MATCH_EXPR, MATCH_KW,
+        MODULE_ITEM_LIST, PARAMETER, PAREN_EXPR, PATH_EXPR, PIPE_EXPR, PLACEHOLDER_EXPR,
+        PROJECT_KW, STRING_LITERAL, TRUE_KW, UFCS_CALL, UNARY_EXPR, UNDERSCORE,
     },
     T,
 };
@@ -76,7 +76,9 @@ const EXPR_RECOVERY_SET: TokenSet<SyntaxKind> = token_set![
     T![local],
     T![then],
     T![elif],
-    T![else]
+    T![else],
+    T![|],
+    T![end]
 ];
 
 /// The tokens a broken step is recovered at: what stands after a step, and what ends the
@@ -450,6 +452,7 @@ fn parse_primary_expr(p: &mut MlkParser) -> ParsedSyntax {
         LET_KW => parse_let_expr(p),
         FN_KW => parse_lambda_expr(p),
         LOCAL_KW => parse_local_expr(p),
+        MATCH_KW => parse_match_expr(p),
         L_PAREN => parse_paren_expr(p),
         UNDERSCORE => parse_placeholder_expr(p),
         _ => ParsedSyntax::Absent,
@@ -461,7 +464,7 @@ fn parse_primary_expr(p: &mut MlkParser) -> ParsedSyntax {
 // test mlk literals_are_numbers_and_strings
 // fun literals(): Int =
 //     "a string"
-fn parse_literal(p: &mut MlkParser) -> ParsedSyntax {
+pub(crate) fn parse_literal(p: &mut MlkParser) -> ParsedSyntax {
     let kind = p.cur();
 
     if !kind.is_literal() {
@@ -486,7 +489,7 @@ fn parse_literal(p: &mut MlkParser) -> ParsedSyntax {
 // test mlk a_truth_value_may_be_anything_a_value_may_be
 // fun choose(flag: Bool): Bool =
 //     flag && true
-fn parse_bool_literal(p: &mut MlkParser) -> ParsedSyntax {
+pub(crate) fn parse_bool_literal(p: &mut MlkParser) -> ParsedSyntax {
     if !(p.at(T![true]) || p.at(T![false])) {
         return ParsedSyntax::Absent;
     }
@@ -848,6 +851,118 @@ impl ParseNodeList for LocalItemListParse {
             expected_declaration,
         )
     }
+}
+
+/// The tokens a broken arm of a `match` is recovered at: the arm that follows it, the `end`
+/// that closes the match, and what starts an item after it.
+const MATCH_ARM_RECOVERY_SET: TokenSet<SyntaxKind> = token_set![
+    T![|],
+    T![end],
+    T![in],
+    T![#],
+    T![pub],
+    T![fun],
+    T![data],
+    T![use]
+];
+
+/// Parses a `match`: the value it reads, the arms it tries in order, and the `end` that closes
+/// it.
+///
+/// The arms are read until the `end`, and an arm's body extends as far as it can: what is
+/// written after it, a bar or the `end`, is written after the value the arm is. A match with
+/// no arm is the eliminator of an empty type, and it is read as a match like any other.
+// test mlk a_match_reads_a_value_and_tries_its_arms
+// fun unwrapped(value: Option[Int]): Int =
+//     match value with
+//     | None => 0
+//     | Some(x) => x
+//     end
+//
+// test mlk the_bar_before_the_first_arm_is_optional
+// fun unwrapped(value: Option[Int]): Int =
+//     match value with
+//     None => 0
+//     Some(x) => x
+//     end
+//
+// test mlk a_match_may_have_no_arms
+// fun absurd(value: Void): Int =
+//     match value with
+//     end
+fn parse_match_expr(p: &mut MlkParser) -> ParsedSyntax {
+    if !p.at(MATCH_KW) {
+        return ParsedSyntax::Absent;
+    }
+
+    let m = p.start();
+
+    p.bump(MATCH_KW);
+    parse_expr(p).or_add_diagnostic(p, expected_expr);
+    p.expect(T![with]);
+    MatchArmListParse.parse_list(p);
+    p.expect(T![end]);
+
+    Present(m.complete(p, MATCH_EXPR))
+}
+
+/// The arms of a `match`, written between the `with` and the `end`.
+struct MatchArmListParse;
+
+impl ParseNodeList for MatchArmListParse {
+    type Kind = SyntaxKind;
+    type Parser<'source> = MlkParser<'source>;
+
+    const LIST_KIND: SyntaxKind = MATCH_ARM_LIST;
+
+    fn parse_element(&mut self, p: &mut MlkParser) -> ParsedSyntax {
+        parse_match_arm(p)
+    }
+
+    fn is_at_list_end(&self, p: &mut MlkParser) -> bool {
+        // The `end` closes the match, and the end of the file is where a match whose `end` is
+        // not written stops: what is left is what the `end` is reported by.
+        p.at(T![end]) || p.at(T![EOF])
+    }
+
+    fn recover(&mut self, p: &mut MlkParser, parsed_element: ParsedSyntax) -> RecoveryResult {
+        parsed_element.or_recover_with_token_set(
+            p,
+            &ParseRecoveryTokenSet::new(BOGUS_PAT, MATCH_ARM_RECOVERY_SET),
+            expected_pattern,
+        )
+    }
+}
+
+/// Parses one arm of a `match`: an optional bar, the pattern, the arrow, and the body.
+fn parse_match_arm(p: &mut MlkParser) -> ParsedSyntax {
+    if !p.at(T![|]) && !is_at_pattern(p) {
+        return ParsedSyntax::Absent;
+    }
+
+    let m = p.start();
+
+    p.eat(T![|]);
+    parse_pat(p).or_add_diagnostic(p, expected_pattern);
+    p.expect(T![=>]);
+    parse_expr(p).or_add_diagnostic(p, expected_expr);
+
+    Present(m.complete(p, MATCH_ARM))
+}
+
+/// Whether the parser is at a token a pattern starts with.
+fn is_at_pattern(p: &mut MlkParser) -> bool {
+    matches!(
+        p.cur(),
+        UNDERSCORE
+            | INT_LITERAL
+            | STRING_LITERAL
+            | TRUE_KW
+            | FALSE_KW
+            | L_PAREN
+            | IDENT
+            | PROJECT_KW
+    )
 }
 
 /// The arguments of a call: `f(a, b)`.

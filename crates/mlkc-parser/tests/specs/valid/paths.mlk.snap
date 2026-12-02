@@ -43,9 +43,15 @@ ModuleRoot {
                 l_paren_token: L_PAREN@13..14 "(" [] [],
                 items: ParameterList [
                     Parameter {
-                        pat: IdentPat {
-                            name: Name {
-                                value_token: IDENT@14..19 "value" [] [],
+                        pat: PathPat {
+                            path: Path {
+                                qualifier: missing (optional),
+                                segment: PathSegment {
+                                    root: Name {
+                                        value_token: IDENT@14..19 "value" [] [],
+                                    },
+                                    type_args: missing (optional),
+                                },
                             },
                         },
                         type_annotation: TypeAnnotation {
@@ -128,9 +134,15 @@ ModuleRoot {
                 l_paren_token: L_PAREN@67..68 "(" [] [],
                 items: ParameterList [
                     Parameter {
-                        pat: IdentPat {
-                            name: Name {
-                                value_token: IDENT@68..73 "value" [] [],
+                        pat: PathPat {
+                            path: Path {
+                                qualifier: missing (optional),
+                                segment: PathSegment {
+                                    root: Name {
+                                        value_token: IDENT@68..73 "value" [] [],
+                                    },
+                                    type_args: missing (optional),
+                                },
                             },
                         },
                         type_annotation: TypeAnnotation {
@@ -219,9 +231,15 @@ ModuleRoot {
                 l_paren_token: L_PAREN@137..138 "(" [] [],
                 items: ParameterList [
                     Parameter {
-                        pat: IdentPat {
-                            name: Name {
-                                value_token: IDENT@138..143 "value" [] [],
+                        pat: PathPat {
+                            path: Path {
+                                qualifier: missing (optional),
+                                segment: PathSegment {
+                                    root: Name {
+                                        value_token: IDENT@138..143 "value" [] [],
+                                    },
+                                    type_args: missing (optional),
+                                },
                             },
                         },
                         type_annotation: TypeAnnotation {
@@ -322,9 +340,15 @@ ModuleRoot {
                 l_paren_token: L_PAREN@219..220 "(" [] [],
                 items: ParameterList [
                     Parameter {
-                        pat: IdentPat {
-                            name: Name {
-                                value_token: IDENT@220..225 "value" [] [],
+                        pat: PathPat {
+                            path: Path {
+                                qualifier: missing (optional),
+                                segment: PathSegment {
+                                    root: Name {
+                                        value_token: IDENT@220..225 "value" [] [],
+                                    },
+                                    type_args: missing (optional),
+                                },
                             },
                         },
                         type_annotation: TypeAnnotation {
@@ -590,9 +614,13 @@ ModuleRoot {
         0: L_PAREN@13..14 "(" [] []
         1: PARAMETER_LIST@14..35
           0: PARAMETER@14..35
-            0: IDENT_PAT@14..19
-              0: NAME@14..19
-                0: IDENT@14..19 "value" [] []
+            0: PATH_PAT@14..19
+              0: PATH@14..19
+                0: (empty)
+                1: PATH_SEGMENT@14..19
+                  0: NAME@14..19
+                    0: IDENT@14..19 "value" [] []
+                  1: (empty)
             1: TYPE_ANNOTATION@19..35
               0: COLON@19..21 ":" [] [Whitespace(" ")]
               1: PATH_TYPE@21..35
@@ -645,9 +673,13 @@ ModuleRoot {
         0: L_PAREN@67..68 "(" [] []
         1: PARAMETER_LIST@68..91
           0: PARAMETER@68..91
-            0: IDENT_PAT@68..73
-              0: NAME@68..73
-                0: IDENT@68..73 "value" [] []
+            0: PATH_PAT@68..73
+              0: PATH@68..73
+                0: (empty)
+                1: PATH_SEGMENT@68..73
+                  0: NAME@68..73
+                    0: IDENT@68..73 "value" [] []
+                  1: (empty)
             1: TYPE_ANNOTATION@73..91
               0: COLON@73..75 ":" [] [Whitespace(" ")]
               1: PATH_TYPE@75..91
@@ -704,9 +736,13 @@ ModuleRoot {
         0: L_PAREN@137..138 "(" [] []
         1: PARAMETER_LIST@138..167
           0: PARAMETER@138..167
-            0: IDENT_PAT@138..143
-              0: NAME@138..143
-                0: IDENT@138..143 "value" [] []
+            0: PATH_PAT@138..143
+              0: PATH@138..143
+                0: (empty)
+                1: PATH_SEGMENT@138..143
+                  0: NAME@138..143
+                    0: IDENT@138..143 "value" [] []
+                  1: (empty)
             1: TYPE_ANNOTATION@143..167
               0: COLON@143..145 ":" [] [Whitespace(" ")]
               1: PATH_TYPE@145..167
@@ -771,9 +807,13 @@ ModuleRoot {
         0: L_PAREN@219..220 "(" [] []
         1: PARAMETER_LIST@220..254
           0: PARAMETER@220..254
-            0: IDENT_PAT@220..225
-              0: NAME@220..225
-                0: IDENT@220..225 "value" [] []
+            0: PATH_PAT@220..225
+              0: PATH@220..225
+                0: (empty)
+                1: PATH_SEGMENT@220..225
+                  0: NAME@220..225
+                    0: IDENT@220..225 "value" [] []
+                  1: (empty)
             1: TYPE_ANNOTATION@225..254
               0: COLON@225..227 ":" [] [Whitespace(" ")]
               1: PATH_TYPE@227..254

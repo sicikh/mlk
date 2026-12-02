@@ -49,6 +49,7 @@ pub(crate) fn adt_decl(
         data_token,
         name,
         visibility_token: None,
+        parameters: None,
         fields: None,
         constructors: None,
     }
@@ -58,12 +59,17 @@ pub(crate) struct AdtDeclBuilder {
     data_token: SyntaxToken,
     name: Name,
     visibility_token: Option<SyntaxToken>,
+    parameters: Option<TypeParameters>,
     fields: Option<AdtFields>,
     constructors: Option<AdtConstructors>,
 }
 impl AdtDeclBuilder {
     pub(crate) fn with_visibility_token(mut self, visibility_token: SyntaxToken) -> Self {
         self.visibility_token = Some(visibility_token);
+        self
+    }
+    pub(crate) fn with_parameters(mut self, parameters: TypeParameters) -> Self {
+        self.parameters = Some(parameters);
         self
     }
     pub(crate) fn with_fields(mut self, fields: AdtFields) -> Self {
@@ -81,6 +87,8 @@ impl AdtDeclBuilder {
                 .map(|token| SyntaxElement::Token(token)),
             Some(SyntaxElement::Token(self.data_token)),
             Some(SyntaxElement::Node(self.name.into_syntax())),
+            self.parameters
+                .map(|token| SyntaxElement::Node(token.into_syntax())),
             self.fields
                 .map(|token| SyntaxElement::Node(token.into_syntax())),
             self.constructors
@@ -138,24 +146,48 @@ pub(crate) fn call_expr(
     ]))
 }
 pub(crate) fn constructor(name: Name) -> ConstructorBuilder {
-    ConstructorBuilder { name, fields: None }
+    ConstructorBuilder {
+        name,
+        visibility_token: None,
+        fields: None,
+    }
 }
 pub(crate) struct ConstructorBuilder {
     name: Name,
+    visibility_token: Option<SyntaxToken>,
     fields: Option<AdtFields>,
 }
 impl ConstructorBuilder {
+    pub(crate) fn with_visibility_token(mut self, visibility_token: SyntaxToken) -> Self {
+        self.visibility_token = Some(visibility_token);
+        self
+    }
     pub(crate) fn with_fields(mut self, fields: AdtFields) -> Self {
         self.fields = Some(fields);
         self
     }
     pub(crate) fn build(self) -> Constructor {
         Constructor::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::CONSTRUCTOR, [
+            self.visibility_token
+                .map(|token| SyntaxElement::Token(token)),
             Some(SyntaxElement::Node(self.name.into_syntax())),
             self.fields
                 .map(|token| SyntaxElement::Node(token.into_syntax())),
         ]))
     }
+}
+pub(crate) fn constructor_pat(
+    path: Path,
+    l_paren_token: SyntaxToken,
+    arguments: PatternArgumentList,
+    r_paren_token: SyntaxToken,
+) -> ConstructorPat {
+    ConstructorPat::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::CONSTRUCTOR_PAT, [
+        Some(SyntaxElement::Node(path.into_syntax())),
+        Some(SyntaxElement::Token(l_paren_token)),
+        Some(SyntaxElement::Node(arguments.into_syntax())),
+        Some(SyntaxElement::Token(r_paren_token)),
+    ]))
 }
 pub(crate) fn else_branch(else_token: SyntaxToken, expr: Expr) -> ElseBranch {
     ElseBranch::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::ELSE_BRANCH, [
@@ -243,11 +275,6 @@ pub(crate) fn fun_return_type_annotation(
             Some(SyntaxElement::Node(return_type.into_syntax())),
         ],
     ))
-}
-pub(crate) fn ident_pat(name: Name) -> IdentPat {
-    IdentPat::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::IDENT_PAT, [Some(
-        SyntaxElement::Node(name.into_syntax()),
-    )]))
 }
 pub(crate) fn if_arm(
     elif_token: SyntaxToken,
@@ -347,6 +374,11 @@ pub(crate) fn let_expr(
         Some(SyntaxElement::Node(body.into_syntax())),
     ]))
 }
+pub(crate) fn literal_pat(literal: Literal) -> LiteralPat {
+    LiteralPat::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::LITERAL_PAT, [Some(
+        SyntaxElement::Node(literal.into_syntax()),
+    )]))
+}
 pub(crate) fn local_expr(
     local_token: SyntaxToken,
     items: ModuleItemList,
@@ -358,6 +390,50 @@ pub(crate) fn local_expr(
         Some(SyntaxElement::Node(items.into_syntax())),
         Some(SyntaxElement::Token(in_token)),
         Some(SyntaxElement::Node(body.into_syntax())),
+    ]))
+}
+pub(crate) fn match_arm(pat: Pat, fat_arrow_token: SyntaxToken, body: Expr) -> MatchArmBuilder {
+    MatchArmBuilder {
+        pat,
+        fat_arrow_token,
+        body,
+        bitwise_or_token: None,
+    }
+}
+pub(crate) struct MatchArmBuilder {
+    pat: Pat,
+    fat_arrow_token: SyntaxToken,
+    body: Expr,
+    bitwise_or_token: Option<SyntaxToken>,
+}
+impl MatchArmBuilder {
+    pub(crate) fn with_bitwise_or_token(mut self, bitwise_or_token: SyntaxToken) -> Self {
+        self.bitwise_or_token = Some(bitwise_or_token);
+        self
+    }
+    pub(crate) fn build(self) -> MatchArm {
+        MatchArm::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::MATCH_ARM, [
+            self.bitwise_or_token
+                .map(|token| SyntaxElement::Token(token)),
+            Some(SyntaxElement::Node(self.pat.into_syntax())),
+            Some(SyntaxElement::Token(self.fat_arrow_token)),
+            Some(SyntaxElement::Node(self.body.into_syntax())),
+        ]))
+    }
+}
+pub(crate) fn match_expr(
+    match_token: SyntaxToken,
+    scrutinee: Expr,
+    with_token: SyntaxToken,
+    arms: MatchArmList,
+    end_token: SyntaxToken,
+) -> MatchExpr {
+    MatchExpr::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::MATCH_EXPR, [
+        Some(SyntaxElement::Token(match_token)),
+        Some(SyntaxElement::Node(scrutinee.into_syntax())),
+        Some(SyntaxElement::Token(with_token)),
+        Some(SyntaxElement::Node(arms.into_syntax())),
+        Some(SyntaxElement::Token(end_token)),
     ]))
 }
 pub(crate) fn module_preamble(
@@ -416,6 +492,20 @@ pub(crate) fn named_field(name: Name, colon_token: SyntaxToken, ty: Type) -> Nam
         Some(SyntaxElement::Node(ty.into_syntax())),
     ]))
 }
+pub(crate) fn named_pattern_argument(
+    name: Name,
+    eq_token: SyntaxToken,
+    pat: Pat,
+) -> NamedPatternArgument {
+    NamedPatternArgument::unwrap_cast(SyntaxNode::new_detached(
+        SyntaxKind::NAMED_PATTERN_ARGUMENT,
+        [
+            Some(SyntaxElement::Node(name.into_syntax())),
+            Some(SyntaxElement::Token(eq_token)),
+            Some(SyntaxElement::Node(pat.into_syntax())),
+        ],
+    ))
+}
 pub(crate) fn parameter(pat: Pat) -> ParameterBuilder {
     ParameterBuilder {
         pat,
@@ -461,6 +551,17 @@ pub(crate) fn paren_expr(
         Some(SyntaxElement::Token(r_paren_token)),
     ]))
 }
+pub(crate) fn paren_pat(
+    l_paren_token: SyntaxToken,
+    pat: Pat,
+    r_paren_token: SyntaxToken,
+) -> ParenPat {
+    ParenPat::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::PAREN_PAT, [
+        Some(SyntaxElement::Token(l_paren_token)),
+        Some(SyntaxElement::Node(pat.into_syntax())),
+        Some(SyntaxElement::Token(r_paren_token)),
+    ]))
+}
 pub(crate) fn path(segment: PathSegment) -> PathBuilder {
     PathBuilder {
         segment,
@@ -486,6 +587,11 @@ impl PathBuilder {
 }
 pub(crate) fn path_expr(path: Path) -> PathExpr {
     PathExpr::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::PATH_EXPR, [Some(
+        SyntaxElement::Node(path.into_syntax()),
+    )]))
+}
+pub(crate) fn path_pat(path: Path) -> PathPat {
+    PathPat::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::PATH_PAT, [Some(
         SyntaxElement::Node(path.into_syntax()),
     )]))
 }
@@ -564,6 +670,43 @@ pub(crate) fn type_args(
     TypeArgs::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::TYPE_ARGS, [
         Some(SyntaxElement::Token(l_brack_token)),
         Some(SyntaxElement::Node(type_arg_list.into_syntax())),
+        Some(SyntaxElement::Token(r_brack_token)),
+    ]))
+}
+pub(crate) fn type_parameter(name: Name) -> TypeParameterBuilder {
+    TypeParameterBuilder { name, kind: None }
+}
+pub(crate) struct TypeParameterBuilder {
+    name: Name,
+    kind: Option<TypeParameterKind>,
+}
+impl TypeParameterBuilder {
+    pub(crate) fn with_kind(mut self, kind: TypeParameterKind) -> Self {
+        self.kind = Some(kind);
+        self
+    }
+    pub(crate) fn build(self) -> TypeParameter {
+        TypeParameter::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::TYPE_PARAMETER, [
+            Some(SyntaxElement::Node(self.name.into_syntax())),
+            self.kind
+                .map(|token| SyntaxElement::Node(token.into_syntax())),
+        ]))
+    }
+}
+pub(crate) fn type_parameter_kind(colon_token: SyntaxToken, kind: Type) -> TypeParameterKind {
+    TypeParameterKind::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::TYPE_PARAMETER_KIND, [
+        Some(SyntaxElement::Token(colon_token)),
+        Some(SyntaxElement::Node(kind.into_syntax())),
+    ]))
+}
+pub(crate) fn type_parameters(
+    l_brack_token: SyntaxToken,
+    parameters: TypeParameterList,
+    r_brack_token: SyntaxToken,
+) -> TypeParameters {
+    TypeParameters::unwrap_cast(SyntaxNode::new_detached(SyntaxKind::TYPE_PARAMETERS, [
+        Some(SyntaxElement::Token(l_brack_token)),
+        Some(SyntaxElement::Node(parameters.into_syntax())),
         Some(SyntaxElement::Token(r_brack_token)),
     ]))
 }
@@ -802,6 +945,18 @@ where
         }),
     ))
 }
+pub(crate) fn match_arm_list<I>(items: I) -> MatchArmList
+where
+    I: IntoIterator<Item = MatchArm>,
+    I::IntoIter: ExactSizeIterator,
+{
+    MatchArmList::unwrap_cast(SyntaxNode::new_detached(
+        SyntaxKind::MATCH_ARM_LIST,
+        items
+            .into_iter()
+            .map(|item| Some(item.into_syntax().into())),
+    ))
+}
 pub(crate) fn module_item_list<I>(items: I) -> ModuleItemList
 where
     I: IntoIterator<Item = ModuleItem>,
@@ -835,6 +990,27 @@ where
         }),
     ))
 }
+pub(crate) fn pattern_argument_list<I, S>(items: I, separators: S) -> PatternArgumentList
+where
+    I: IntoIterator<Item = PatternArgument>,
+    I::IntoIter: ExactSizeIterator,
+    S: IntoIterator<Item = SyntaxToken>,
+    S::IntoIter: ExactSizeIterator,
+{
+    let mut items = items.into_iter();
+    let mut separators = separators.into_iter();
+    let length = items.len() + separators.len();
+    PatternArgumentList::unwrap_cast(SyntaxNode::new_detached(
+        SyntaxKind::PATTERN_ARGUMENT_LIST,
+        (0..length).map(|index| {
+            if index % 2 == 0 {
+                Some(items.next()?.into_syntax().into())
+            } else {
+                Some(separators.next()?.into())
+            }
+        }),
+    ))
+}
 pub(crate) fn type_arg_list<I, S>(items: I, separators: S) -> TypeArgList
 where
     I: IntoIterator<Item = Type>,
@@ -847,6 +1023,27 @@ where
     let length = items.len() + separators.len();
     TypeArgList::unwrap_cast(SyntaxNode::new_detached(
         SyntaxKind::TYPE_ARG_LIST,
+        (0..length).map(|index| {
+            if index % 2 == 0 {
+                Some(items.next()?.into_syntax().into())
+            } else {
+                Some(separators.next()?.into())
+            }
+        }),
+    ))
+}
+pub(crate) fn type_parameter_list<I, S>(items: I, separators: S) -> TypeParameterList
+where
+    I: IntoIterator<Item = TypeParameter>,
+    I::IntoIter: ExactSizeIterator,
+    S: IntoIterator<Item = SyntaxToken>,
+    S::IntoIter: ExactSizeIterator,
+{
+    let mut items = items.into_iter();
+    let mut separators = separators.into_iter();
+    let length = items.len() + separators.len();
+    TypeParameterList::unwrap_cast(SyntaxNode::new_detached(
+        SyntaxKind::TYPE_PARAMETER_LIST,
         (0..length).map(|index| {
             if index % 2 == 0 {
                 Some(items.next()?.into_syntax().into())

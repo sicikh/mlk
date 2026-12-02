@@ -81,9 +81,15 @@ ModuleRoot {
                 l_paren_token: L_PAREN@287..288 "(" [] [],
                 items: ParameterList [
                     Parameter {
-                        pat: IdentPat {
-                            name: Name {
-                                value_token: IDENT@288..289 "x" [] [],
+                        pat: PathPat {
+                            path: Path {
+                                qualifier: missing (optional),
+                                segment: PathSegment {
+                                    root: Name {
+                                        value_token: IDENT@288..289 "x" [] [],
+                                    },
+                                    type_args: missing (optional),
+                                },
                             },
                         },
                         type_annotation: TypeAnnotation {
@@ -150,9 +156,15 @@ ModuleRoot {
                 eq_token: EQ@320..321 "=" [] [],
                 expr: LetExpr {
                     let_token: LET_KW@321..330 "let" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")],
-                    pat: IdentPat {
-                        name: Name {
-                            value_token: IDENT@330..332 "x" [] [Whitespace(" ")],
+                    pat: PathPat {
+                        path: Path {
+                            qualifier: missing (optional),
+                            segment: PathSegment {
+                                root: Name {
+                                    value_token: IDENT@330..332 "x" [] [Whitespace(" ")],
+                                },
+                                type_args: missing (optional),
+                            },
                         },
                     },
                     eq_token: EQ@332..334 "=" [] [Whitespace(" ")],
@@ -298,9 +310,13 @@ ModuleRoot {
         0: L_PAREN@287..288 "(" [] []
         1: PARAMETER_LIST@288..294
           0: PARAMETER@288..294
-            0: IDENT_PAT@288..289
-              0: NAME@288..289
-                0: IDENT@288..289 "x" [] []
+            0: PATH_PAT@288..289
+              0: PATH@288..289
+                0: (empty)
+                1: PATH_SEGMENT@288..289
+                  0: NAME@288..289
+                    0: IDENT@288..289 "x" [] []
+                  1: (empty)
             1: TYPE_ANNOTATION@289..294
               0: COLON@289..291 ":" [] [Whitespace(" ")]
               1: PATH_TYPE@291..294
@@ -344,9 +360,13 @@ ModuleRoot {
         0: EQ@320..321 "=" [] []
         1: LET_EXPR@321..395
           0: LET_KW@321..330 "let" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")]
-          1: IDENT_PAT@330..332
-            0: NAME@330..332
-              0: IDENT@330..332 "x" [] [Whitespace(" ")]
+          1: PATH_PAT@330..332
+            0: PATH@330..332
+              0: (empty)
+              1: PATH_SEGMENT@330..332
+                0: NAME@330..332
+                  0: IDENT@330..332 "x" [] [Whitespace(" ")]
+                1: (empty)
           2: EQ@332..334 "=" [] [Whitespace(" ")]
           3: BIN_EXPR@334..369
             0: BIN_EXPR@334..364

@@ -47,9 +47,15 @@ ModuleRoot {
                 eq_token: EQ@17..18 "=" [] [],
                 expr: LetExpr {
                     let_token: LET_KW@18..27 "let" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")],
-                    pat: IdentPat {
-                        name: Name {
-                            value_token: IDENT@27..29 "x" [] [Whitespace(" ")],
+                    pat: PathPat {
+                        path: Path {
+                            qualifier: missing (optional),
+                            segment: PathSegment {
+                                root: Name {
+                                    value_token: IDENT@27..29 "x" [] [Whitespace(" ")],
+                                },
+                                type_args: missing (optional),
+                            },
                         },
                     },
                     eq_token: EQ@29..31 "=" [] [Whitespace(" ")],
@@ -96,9 +102,13 @@ ModuleRoot {
         0: EQ@17..18 "=" [] []
         1: LET_EXPR@18..32
           0: LET_KW@18..27 "let" [Newline("\n"), Whitespace("    ")] [Whitespace(" ")]
-          1: IDENT_PAT@27..29
-            0: NAME@27..29
-              0: IDENT@27..29 "x" [] [Whitespace(" ")]
+          1: PATH_PAT@27..29
+            0: PATH@27..29
+              0: (empty)
+              1: PATH_SEGMENT@27..29
+                0: NAME@27..29
+                  0: IDENT@27..29 "x" [] [Whitespace(" ")]
+                1: (empty)
           2: EQ@29..31 "=" [] [Whitespace(" ")]
           3: INT_LITERAL@31..32
             0: INT_LITERAL@31..32 "1" [] []

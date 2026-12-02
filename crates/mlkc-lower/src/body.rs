@@ -152,6 +152,8 @@ impl BodyLowering<'_> {
             ExprSyntax::LetExpr(let_expr) => self.let_expr(let_expr),
             ExprSyntax::LambdaExpr(lambda) => self.lambda_expr(lambda),
             ExprSyntax::LocalExpr(local) => self.local_expr(local),
+            // A match is an expression of the body, and the HIR learns one in a later stage.
+            ExprSyntax::MatchExpr(_) => self.missing(),
             // A parenthesized expression is the expression it holds: how the source is
             // grouped is the parser's business, and what it hands over is a tree already.
             ExprSyntax::ParenExpr(paren) => self.optional(paren.expr().ok()),

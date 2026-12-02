@@ -254,8 +254,6 @@ struct Emitter<'a> {
     function: Function,
     origins: Vec<Origin>,
     diags: Vec<CodegenDiag>,
-    /// Set once a construct could not be emitted: the rest of the body is skipped.
-    failed: bool,
 }
 
 impl<'a> Emitter<'a> {
@@ -271,7 +269,6 @@ impl<'a> Emitter<'a> {
             function: Function::new_with_locals_types(locals),
             origins: Vec::new(),
             diags: Vec::new(),
-            failed: false,
         }
     }
 
@@ -295,10 +292,6 @@ impl<'a> Emitter<'a> {
     /// nodes around its leaf, so encoding makes no decision here.
     fn structured(&mut self, nodes: &'a [Node]) {
         for node in nodes {
-            if self.failed {
-                return;
-            }
-
             match node {
                 Node::Block { body, .. } => {
                     self.insn(Span::dummy(), Instruction::Block(BlockType::Empty));
@@ -491,10 +484,6 @@ impl<'a> Emitter<'a> {
     /// read, which is [`Emitter::inlined`].
     fn insts(&mut self, insts: &'a [mlkc_lir_wasm::Inst]) {
         for inst in insts {
-            if self.failed {
-                return;
-            }
-
             let Some(local) = self.lir.locals.values[inst.value.index()] else {
                 continue;
             };
@@ -589,7 +578,28 @@ impl<'a> Emitter<'a> {
                 self.insn(span, Instruction::I32Const(*index as i32));
                 self.insn(span, Instruction::ArrayGet(*ty));
             },
-            Op::String(_) => self.unsupported("a string constant", span),
+            // A string constant is the array of its bytes: the type is the one the layout
+            // planned for every string, and the bytes are the UTF-8 text ([ADR-0018]).
+            //
+            // [ADR-0018]: ../../docs/adr/0018-values-as-words.md
+            Op::String(value) => {
+                let bytes = value.as_bytes();
+
+                for byte in bytes {
+                    self.insn(span, Instruction::I32Const(i32::from(*byte)));
+                }
+
+                let array_type_index = self
+                    .ctx
+                    .layout
+                    .string_type()
+                    .expect("a string constant to have the string type planned");
+
+                self.insn(span, Instruction::ArrayNewFixed {
+                    array_type_index,
+                    array_size: bytes.len() as u32,
+                });
+            },
         }
     }
 
@@ -749,12 +759,6 @@ impl<'a> Emitter<'a> {
         }
 
         self.function.instruction(&instruction);
-    }
-
-    /// Reports a construct the emitter does not lower yet, and stops emitting the body.
-    fn unsupported(&mut self, what: &'static str, span: Span) {
-        self.diags.push(CodegenDiag::Unsupported { what, span });
-        self.failed = true;
     }
 
     /// Finishes the artifact and the reports of what could not be emitted.

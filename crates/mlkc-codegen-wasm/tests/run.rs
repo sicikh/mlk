@@ -100,6 +100,13 @@ runs! {
     //
     // [adr-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
     deriving: "deriving",
+
+    // Strings as GC arrays of bytes: equality, concatenation, the decimal text of an integer,
+    // the quoted spelling, and a string pattern, computed the same way by the interpreter and
+    // by the modules ([ADR-0018]).
+    //
+    // [adr-0018]: ../../docs/adr/0018-values-as-words.md
+    strings: "strings",
 }
 
 /// Runs the run `name`, and checks it against its snapshot.
@@ -222,6 +229,15 @@ impl Host for Output {
 
                 Ok(Value::Unit)
             },
+            "print-string" => {
+                let Some(Value::String(text)) = args.first() else {
+                    panic!("a string to print");
+                };
+
+                self.printed.push(text.to_string());
+
+                Ok(Value::Unit)
+            },
             _ => {
                 Err(Trap::host(format!(
                     "the test host does not implement `{function}`",
@@ -283,6 +299,37 @@ fn instantiate(project: &RunProject) -> Output {
                 name,
                 ty,
                 move |mut caller: Caller<'_, HostData>, params, results| {
+                    if recorded == "print-string" {
+                        let Val::AnyRef(Some(value)) = &params[0] else {
+                            panic!("a string to print");
+                        };
+                        let array = value
+                            .as_array(&caller)?
+                            .expect("a string to be an array of bytes");
+                        let length = array.len(&caller)?;
+                        let mut bytes = Vec::with_capacity(length as usize);
+
+                        for index in 0..length {
+                            let Val::I32(byte) = array.get(&mut caller, index)? else {
+                                panic!("a byte of a string");
+                            };
+
+                            bytes.push(byte as u8);
+                        }
+
+                        caller
+                            .data_mut()
+                            .printed
+                            .push(String::from_utf8(bytes).expect("a string to be UTF-8"));
+
+                        results[0] = Val::AnyRef(Some(AnyRef::from_i31(
+                            &mut caller,
+                            I31::new_i32(0).expect("zero to be an immediate"),
+                        )));
+
+                        return Ok(());
+                    }
+
                     let argument = match &params[0] {
                         Val::AnyRef(Some(value)) => {
                             value

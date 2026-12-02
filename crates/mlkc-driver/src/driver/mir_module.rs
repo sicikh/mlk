@@ -20,8 +20,8 @@ use std::{
 
 use mlkc_codegen_wasm::{FnSignature, ModuleFunction, ModuleImport, ModuleMir};
 use mlkc_hir_def::{
-    AdtLoc, BodyLoc, EntityData, EntityLoc, FunctionLoc, ItemLoc, ItemLocLike, MemberOwner,
-    ModuleId, Name,
+    AdtLoc, BodyEntityLoc, BodyLoc, EntityData, EntityLoc, FunctionLoc, ItemLoc, ItemLocLike,
+    MemberOwner, ModuleId, Name,
 };
 use mlkc_hir_ty::{DataTypes, Ty};
 use mlkc_mir::{Callee, FunctionLoc as MirFunctionLoc, Rvalue, StmtKind};
@@ -88,15 +88,29 @@ impl Driver {
                     (function_name, data.visibility.is_public())
                 },
                 BodyLoc::Member(member) => {
-                    let owner_name = match &member.owner {
-                        MemberOwner::Class(class) => class.item.name(),
-                        MemberOwner::Impl(implementation) => implementation.item.name(),
+                    let (owner_name, public) = match &member.owner {
+                        MemberOwner::Class(class) => {
+                            let public = class
+                                .item
+                                .data_in(lowered.item_tree())
+                                .is_some_and(|data| data.visibility.is_public());
+
+                            (class.item.name(), public)
+                        },
+                        MemberOwner::Impl(implementation) => {
+                            let public = implementation
+                                .item
+                                .data_in(lowered.item_tree())
+                                .is_some_and(|data| data.visibility.is_public());
+
+                            (implementation.item.name(), public)
+                        },
                     };
                     let Some(owner_name) = owner_name else {
                         continue;
                     };
 
-                    (format!("{owner_name}::{}", member.name), false)
+                    (format!("{owner_name}::{}", member.name), public)
                 },
                 // A constant's body is a body, but it has no function ABI and nothing calls it:
                 // it is not a function of the module, and neither is a function lifted out of it.
@@ -136,24 +150,9 @@ impl Driver {
             }
         }
 
-        let local: BTreeSet<EntityLoc<FunctionLoc>> = functions
+        let local: BTreeSet<MirFunctionLoc> = functions
             .iter()
-            .filter_map(|function| {
-                match &function.function {
-                    MirFunctionLoc::Entity(owner) => {
-                        match &owner.item {
-                            BodyLoc::Function(loc) => {
-                                Some(EntityLoc {
-                                    module: owner.module,
-                                    item: loc.clone(),
-                                })
-                            },
-                            BodyLoc::Const(_) | BodyLoc::Member(_) => None,
-                        }
-                    },
-                    MirFunctionLoc::Lifted { .. } => None,
-                }
-            })
+            .map(|function| function.function.clone())
             .collect();
         // The data types the code of the module names: the constructors it builds, the patterns
         // it matches, and the fields it reads. Their shapes are what the back end plans the
@@ -177,31 +176,52 @@ impl Driver {
         let mut imports = Vec::new();
         let mut callees = BTreeMap::new();
 
-        for entity in callees_of(&functions) {
-            if local.contains(&entity) {
+        for function in callees_of(&functions) {
+            if local.contains(&function) {
                 continue;
             }
 
-            let Some(name) = entity.item.name().map(ToString::to_string) else {
+            let MirFunctionLoc::Entity(owner) = &function else {
                 continue;
             };
-            let module_name = self.module_name(entity.module)?;
-            let callee_types = self.module_types(entity.module)?;
+            let Some(name) = import_name(&function) else {
+                continue;
+            };
+            let module = owner.module;
+            let module_name = self.module_name(module)?;
+            let callee_types = self.module_types(module)?;
 
-            callees.insert(entity.module, Arc::clone(&callee_types));
+            callees.insert(module, Arc::clone(&callee_types));
 
             // The signature a caller passes is the ABI one: the dictionaries of the callee's
-            // constraints come first ([ADR-0037]).
+            // constraints come first ([ADR-0037]). A member's signature takes the dictionary
+            // of its class first, which is the receiver of a dictionary field ([ADR-0040]).
             //
             // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
-            let ty = callee_types.abi_signature(&EntityLoc::from(entity.clone()))?;
+            // [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+            let ty = callee_types.abi_signature_of(&BodyEntityLoc {
+                module,
+                item: owner.item.clone(),
+            })?;
             let Ty::Fn { params, ret } = &ty else {
                 return None;
             };
-            let callee_lowered = self.lower(entity.module.0)?;
-            let external = external_of(&callee_lowered, &entity);
+            let entity = match &owner.item {
+                BodyLoc::Function(loc) => {
+                    Some(EntityLoc {
+                        module,
+                        item: loc.clone(),
+                    })
+                },
+                BodyLoc::Const(_) | BodyLoc::Member(_) => None,
+            };
+            let external = entity.as_ref().is_some_and(|entity| {
+                self.lower(module.0)
+                    .is_some_and(|lowered| external_of(&lowered, entity))
+            });
 
             imports.push(ModuleImport {
+                function,
                 entity,
                 module: module_name,
                 name,
@@ -319,7 +339,7 @@ fn datas_of(functions: &[ModuleFunction]) -> BTreeSet<EntityLoc<AdtLoc>> {
 }
 
 /// The entities a call of a module names, whichever function of it wrote the call.
-fn callees_of(functions: &[ModuleFunction]) -> BTreeSet<EntityLoc<FunctionLoc>> {
+fn callees_of(functions: &[ModuleFunction]) -> BTreeSet<MirFunctionLoc> {
     let mut callees = BTreeSet::new();
 
     for function in functions {
@@ -327,22 +347,55 @@ fn callees_of(functions: &[ModuleFunction]) -> BTreeSet<EntityLoc<FunctionLoc>> 
             for stmt in &block.stmts {
                 let StmtKind::Assign { rvalue, .. } = &stmt.kind;
 
-                if let Rvalue::Call {
-                    callee: Callee::Direct(MirFunctionLoc::Entity(owner)),
-                    ..
-                } = rvalue
-                    && let BodyLoc::Function(loc) = &owner.item
-                {
-                    callees.insert(EntityLoc {
-                        module: owner.module,
-                        item: loc.clone(),
-                    });
+                match rvalue {
+                    // A call of a function of another module, or of a member of one: a
+                    // dictionary of this module holds the member as a function value
+                    // ([ADR-0040]).
+                    //
+                    // [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+                    Rvalue::Call {
+                        callee: Callee::Direct(callee @ MirFunctionLoc::Entity(owner)),
+                        ..
+                    }
+                    | Rvalue::Function {
+                        function: callee @ MirFunctionLoc::Entity(owner),
+                    } => {
+                        if matches!(owner.item, BodyLoc::Function(_) | BodyLoc::Member(_)) {
+                            callees.insert(callee.clone());
+                        }
+                    },
+                    _ => {},
                 }
             }
         }
     }
 
     callees
+}
+
+/// The name a function of a module is known by outside it.
+///
+/// A function of an entity is its name; a member of a class or of an impl is named under the
+/// class or the impl, the way the module numbers it ([ADR-0040]).
+///
+/// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+fn import_name(function: &MirFunctionLoc) -> Option<String> {
+    let MirFunctionLoc::Entity(owner) = function else {
+        return None;
+    };
+
+    match &owner.item {
+        BodyLoc::Function(loc) => loc.name().map(ToString::to_string),
+        BodyLoc::Member(member) => {
+            let owner_name = match &member.owner {
+                MemberOwner::Class(class) => class.item.name(),
+                MemberOwner::Impl(implementation) => implementation.item.name(),
+            }?;
+
+            Some(format!("{owner_name}::{}", member.name))
+        },
+        BodyLoc::Const(_) => None,
+    }
 }
 
 /// Whether the function is declared `#[extern]` in the module that declares it.

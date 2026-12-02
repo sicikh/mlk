@@ -1,0 +1,26 @@
+// Strings are GC arrays of bytes ([ADR-0018]): the compiler implements the equality of two,
+// the concatenation of two, the decimal text of an integer, and the quoted spelling of a
+// string, and a program observes them through the host. The interpreter and the modules have
+// to compute the same bytes. The primitives are declarations of `std::core`, and the standard
+// prelude exports the class and the impls over them, not the operations themselves.
+//
+// [adr-0018]: ../../../../docs/adr/0018-values-as-words.md
+
+//- /main.mlk
+
+#[entry]
+pub fun main(): Unit =
+    let one = print-string(std::core::string-append("abc", "def")) in
+    let two = print-string(std::core::int-to-string(0)) in
+    let three = print-string(std::core::int-to-string(-123)) in
+    let four = print-string(std::core::string-quoted("a\"b\nc\\d")) in
+    let five = print-bool(std::core::string-eq("same", "same")) in
+    let six = print-bool(std::core::string-eq("one", "two")) in
+    let seven = print-bool(kind("a") == 1) in
+    print-bool(kind("z") == 0)
+
+pub fun kind(text: String): Int =
+    match text with
+    | "a" => 1
+    | _ => 0
+    end

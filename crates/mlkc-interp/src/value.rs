@@ -14,8 +14,8 @@ use mlkc_mir::FunctionLoc;
 
 /// One word.
 ///
-/// The variants are the kinds the language can have of a word today; a structure and a string
-/// are words too, and join this enum when the language reads a field or a length ([ADR-0018]).
+/// The variants are the kinds the language can have of a word today; a structure joins this
+/// enum when the language reads a field ([ADR-0018]).
 ///
 /// [adr-0018]: ../../docs/adr/0018-values-as-words.md
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -26,6 +26,13 @@ pub enum Value {
     Bool(bool),
     /// The unit value.
     Unit,
+    /// A string, as the bytes of its text ([ADR-0018]).
+    ///
+    /// The WASM back end holds a string as a GC array of bytes, and the interpreter holds the
+    /// text; what the two agree on is the value, which is what a run compares.
+    ///
+    /// [adr-0018]: ../../docs/adr/0018-values-as-words.md
+    String(Arc<str>),
     /// A closure: the code of a lambda, and the words it captured ([ADR-0026][adr-0026]).
     ///
     /// [adr-0026]: ../../docs/adr/0026-closure-representation.md
@@ -83,9 +90,9 @@ impl Value {
             Self::Int(value) => Some(*value),
             Self::Bool(value) => Some(i32::from(*value)),
             Self::Unit => Some(0),
-            // A closure and a data value are references: they are not immediates, whatever they
-            // carry.
-            Self::Closure(_) | Self::Data(_) | Self::Dictionary(_) => None,
+            // A closure, a data value, a string, and a dictionary are references: they are not
+            // immediates, whatever they carry.
+            Self::Closure(_) | Self::Data(_) | Self::String(_) | Self::Dictionary(_) => None,
         }
     }
 

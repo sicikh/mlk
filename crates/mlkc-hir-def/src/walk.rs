@@ -135,6 +135,8 @@ impl Target {
     pub(crate) fn fill(&mut self, other: Self) {
         self.ty = self.ty.take().or(other.ty);
         self.value = self.value.take().or(other.value);
+        self.class = self.class.take().or(other.class);
+        self.implementation = self.implementation.take().or(other.implementation);
         self.module = self.module.take().or(other.module);
         self.place = self.place.take().or(other.place);
     }

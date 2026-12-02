@@ -12,3 +12,39 @@ pub data String
 
 #[builtin]
 pub data Bool
+
+// What the compiler implements over strings ([ADR-0018]). A declaration puts the name in the
+// scope of the module; a call of one is an operation of the compiler, in the interpreter and in
+// the modules alike.
+//
+// [adr-0018]: ../../../docs/adr/0018-values-as-words.md
+
+#[builtin]
+pub fun string-eq(left: String, right: String): Bool
+
+#[builtin]
+pub fun string-append(left: String, right: String): String
+
+#[builtin]
+pub fun int-to-string(value: Int): String
+
+#[builtin]
+pub fun string-quoted(value: String): String
+
+// The standard class of a value's canonical text, and the impls of the builtin types
+// ([ADR-0039]). The spelling of a string is the quoted form the compiler writes, escapes
+// included; the spelling of an integer is its decimal text.
+//
+// [adr-0039]: ../../../docs/adr/0039-deriving-equality-ordering-and-show.md
+
+pub class Show[a] =
+    fun show(x: a): String
+end
+
+pub impl show-int : Show[Int] =
+    fun show(x: Int): String = int-to-string(x)
+end
+
+pub impl show-string : Show[String] =
+    fun show(x: String): String = string-quoted(x)
+end

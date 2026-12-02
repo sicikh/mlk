@@ -40,10 +40,11 @@
 //!
 //! # What is not emitted yet
 //!
-//! The emitter reports [`CodegenDiag::Unsupported`] for the constructs it does not lower yet
-//! rather than emitting something wrong: string constants, calls to functions declared inside a
-//! body, indirect calls, and field access. A call to a function of another module, and a call to
-//! one declared `#[extern]`, is an import ([`ModuleImport`]), and the linker resolves it
+//! The emitter reports [`CodegenDiag::Unsupported`] for a construct it does not lower yet
+//! rather than emitting something wrong; every instruction the LIR has is emitted today, and a
+//! string constant is the array of its bytes ([ADR-0018]). A call to a function of another
+//! module, and a call to one declared `#[extern]`, is an import ([`ModuleImport`]), and the
+//! linker resolves it
 //! ([ADR-0021][adr-0021]). The DIEs of variables, locals allocated by live range, and folding
 //! constants in the LIR are the next milestones of [ADR-0020][adr-0020] and [ADR-0025][adr-0025].
 //!
@@ -64,6 +65,7 @@ mod module;
 mod refine;
 mod select;
 mod sourcemap;
+mod strings;
 mod structure;
 
 pub use crate::{

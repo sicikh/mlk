@@ -56,10 +56,6 @@ Not lowered: the module of the body is not whole.
 
 Not lowered: the module of the body is not whole.
 
-`fun string_pattern`
-
-Not lowered: the module of the body is not whole.
-
 `member impl show-int-box::show`
 
 Not lowered: the module of the body is not whole.

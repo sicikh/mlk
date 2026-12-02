@@ -36,8 +36,13 @@ SCOPE
     ty: data String in module #0 (private)
   Bool
     ty: data Bool in module #0 (private)
+  Show
+  show-int
+  show-string
   print-int
     value: fun print-int in module #2 (private)
   print-bool
     value: fun print-bool in module #2 (private)
+  print-string
+    value: fun print-string in module #2 (private)
 ```

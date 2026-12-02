@@ -456,7 +456,8 @@ impl<'a> Interpreter<'a> {
     fn prim(&self, op: PrimOp, args: &[Value], span: Span) -> Result<Value, Trap> {
         use PrimOp::{
             BoolAnd, BoolEq, BoolNe, BoolNot, BoolOr, IntAdd, IntDiv, IntEq, IntGe, IntGt, IntLe,
-            IntLt, IntMul, IntNe, IntNeg, IntSub, RefEq,
+            IntLt, IntMul, IntNe, IntNeg, IntSub, IntToString, RefEq, StringAppend, StringEq,
+            StringQuoted,
         };
 
         match op {
@@ -520,6 +521,49 @@ impl<'a> Interpreter<'a> {
                     BoolNe => Ok(Value::Bool(left != right)),
                     _ => unreachable!("the arm above fixes the operators"),
                 }
+            },
+            StringEq => {
+                let [left, right] = args else {
+                    return Err(Trap::Unsupported {
+                        what: "a binary operator with not two operands",
+                        span,
+                    });
+                };
+
+                Ok(Value::Bool(string(left, span)? == string(right, span)?))
+            },
+            StringAppend => {
+                let [left, right] = args else {
+                    return Err(Trap::Unsupported {
+                        what: "a binary operator with not two operands",
+                        span,
+                    });
+                };
+                let left = string(left, span)?;
+                let right = string(right, span)?;
+
+                Ok(Value::String(Arc::from(format!("{left}{right}"))))
+            },
+            IntToString => {
+                let [operand] = args else {
+                    return Err(Trap::Unsupported {
+                        what: "a unary operator with not one operand",
+                        span,
+                    });
+                };
+                let operand = immediate(operand, span)?;
+
+                Ok(Value::String(Arc::from(operand.to_string())))
+            },
+            StringQuoted => {
+                let [operand] = args else {
+                    return Err(Trap::Unsupported {
+                        what: "a unary operator with not one operand",
+                        span,
+                    });
+                };
+
+                Ok(Value::String(Arc::from(quote(string(operand, span)?))))
             },
             RefEq => {
                 let [left, right] = args else {
@@ -668,21 +712,19 @@ fn entity_of(function: &MirFunctionLoc) -> Option<EntityLoc<FunctionLoc>> {
 }
 
 /// The word a constant is.
-fn constant_value(constant: &Const, span: Span) -> Result<Value, Trap> {
+fn constant_value(constant: &Const, _span: Span) -> Result<Value, Trap> {
     match constant {
         Const::Int(value) => Ok(Value::Int(*value)),
         Const::Bool(value) => Ok(Value::Bool(*value)),
         Const::Unit => Ok(Value::Unit),
-        Const::Str(_) => {
-            Err(Trap::Unsupported {
-                what: "a string constant",
-                span,
-            })
-        },
+        Const::Str(value) => Ok(Value::String(Arc::from(&**value))),
     }
 }
 
 /// The payload a constant compares by, the way `i31.get_s` reads it.
+///
+/// A string is a reference, and a string pattern is compared by its bytes before the MIR is
+/// built; a switch never holds one.
 fn constant_payload(constant: &Const, span: Span) -> Result<i32, Trap> {
     match constant {
         Const::Int(value) => Ok(*value),
@@ -690,11 +732,49 @@ fn constant_payload(constant: &Const, span: Span) -> Result<i32, Trap> {
         Const::Unit => Ok(0),
         Const::Str(_) => {
             Err(Trap::Unsupported {
-                what: "a string constant",
+                what: "a string constant in a switch",
                 span,
             })
         },
     }
+}
+
+/// Reads a word as the text it has to be.
+fn string(value: &Value, span: Span) -> Result<&str, Trap> {
+    match value {
+        Value::String(text) => Ok(text),
+        _ => {
+            Err(Trap::Unsupported {
+                what: "a value that is not a string where a string belongs",
+                span,
+            })
+        },
+    }
+}
+
+/// The spelling of a string: quoted, with the escapes the language writes ([ADR-0039]).
+///
+/// [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
+fn quote(text: &str) -> String {
+    let mut quoted = String::with_capacity(text.len() + 2);
+
+    quoted.push('"');
+
+    for character in text.chars() {
+        match character {
+            '\\' => quoted.push_str("\\\\"),
+            '"' => quoted.push_str("\\\""),
+            '\n' => quoted.push_str("\\n"),
+            '\r' => quoted.push_str("\\r"),
+            '\t' => quoted.push_str("\\t"),
+            '\0' => quoted.push_str("\\0"),
+            character => quoted.push(character),
+        }
+    }
+
+    quoted.push('"');
+
+    quoted
 }
 
 /// Reads a word as the payload of the immediate it has to be.

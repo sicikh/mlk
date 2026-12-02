@@ -2435,8 +2435,11 @@ impl Checker<'_> {
                 self.bindings.insert(pat, scheme.clone());
             },
             // A literal is refutable, and what it compares against is the value it is matched
-            // with: the arms of a match are where one is read. A string literal needs equality
-            // the language has no type for yet, and is reported rather than compared.
+            // with: the arms of a match are where one is read. A string literal compares the
+            // bytes of the two strings, which the primitive of the string equality does
+            // ([ADR-0018]).
+            //
+            // [ADR-0018]: ../../docs/adr/0018-values-as-words.md
             Pat::Literal(literal) => {
                 if let Literal::Int(value) = &literal
                     && !(INT_MIN..=INT_MAX).contains(value)
@@ -2445,15 +2448,6 @@ impl Checker<'_> {
                         TypeError::IntOutOfRange { value: *value },
                         TypePlace::Pat(pat),
                     );
-                }
-
-                if matches!(literal, Literal::Str(_)) {
-                    let string = self.builtin(Builtin::String);
-                    let string = self.engine.zonk(&string);
-                    self.report_at(TypeError::NoEquality { ty: string }, TypePlace::Pat(pat));
-                    self.record_pat(pat, InferTy::Error);
-
-                    return;
                 }
 
                 let literal_ty = self.literal_type(&literal);

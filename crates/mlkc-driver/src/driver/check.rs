@@ -4,9 +4,10 @@ use std::{collections::BTreeMap, sync::Arc};
 
 use mlkc_diagnostics::Diagnostic;
 use mlkc_hir_def::{
-    AdtLoc, Body, BodyEntityLoc, EntityData, EntityLoc, ModuleId, Name, PathAnchor, ProjectId,
+    AdtLoc, Body, BodyEntityLoc, EntityData, EntityLoc, FunctionLoc, ModuleId, Name, PathAnchor,
+    ProjectId,
 };
-use mlkc_hir_ty::{Builtins, CheckDeps, CheckedBody, ModuleTypes};
+use mlkc_hir_ty::{BuiltinFunctions, Builtins, CheckDeps, CheckedBody, ModuleTypes};
 use mlkc_resolve::closure;
 use mlkc_span::Span;
 use mlkc_syntax::TextRange;
@@ -91,12 +92,40 @@ impl Driver {
             })
         };
 
-        Some(Builtins::new(
-            adt("Int")?,
-            adt("Unit")?,
-            adt("String")?,
-            adt("Bool")?,
-        ))
+        // The operations the compiler implements over strings are functions the library
+        // declares `#[builtin]` ([ADR-0018]). They are resolved the way the data types are:
+        // by the name the library declares, and only where the declaration carries the marker.
+        //
+        // [ADR-0018]: ../../docs/adr/0018-values-as-words.md
+        let function = |name: &str| -> Option<EntityLoc<FunctionLoc>> {
+            let target = tree.scope().get(&Name::new(name))?.value.as_ref()?;
+            let PathAnchor::Item(entity) = target.anchor() else {
+                return None;
+            };
+            let EntityData::Function(data) = tree.entity_data(entity.item.clone())? else {
+                return None;
+            };
+
+            if !data.attributes.builtin {
+                return None;
+            }
+
+            Some(EntityLoc {
+                module: entity.module,
+                item: FunctionLoc::try_from(entity.item).ok()?,
+            })
+        };
+
+        Some(
+            Builtins::new(adt("Int")?, adt("Unit")?, adt("String")?, adt("Bool")?).with_functions(
+                BuiltinFunctions::new(
+                    function("string-eq")?,
+                    function("string-append")?,
+                    function("int-to-string")?,
+                    function("string-quoted")?,
+                ),
+            ),
+        )
     }
 
     /// The types of `module`'s entities, resolved from the signatures it writes ([ADR-0017]).

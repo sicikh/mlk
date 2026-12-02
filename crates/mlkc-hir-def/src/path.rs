@@ -229,13 +229,17 @@ impl PathData {
     ///
     /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
     pub(crate) fn resolve_type(&mut self, scope: &LocalScope) {
-        self.resolve(scope, Namespace::Ty);
-
-        // A class is not a type, but `Index::Output` and an impl head name one: a root the
-        // type namespace does not hold is looked for among the classes.
-        if matches!(self.anchor, PathAnchor::Unresolved) {
-            self.resolve(scope, Namespace::Class);
+        if matches!(self.anchor, PathAnchor::Unresolved)
+            && let Some(name) = self.root.name()
+        {
+            // A class is not a type, but `Index::Output` and an impl head name one: the scope
+            // reads the type namespace and the classes before it reads an import
+            // ([`LocalScope::anchor_type`]).
+            self.anchor = scope.anchor_type(name);
         }
+
+        // The root is settled; what is left is the types written at its arguments.
+        self.resolve(scope, Namespace::Ty);
     }
 }
 

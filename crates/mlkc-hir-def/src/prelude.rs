@@ -110,12 +110,32 @@ impl Prelude {
                 PlainPath::from_segments([
                     Name::new("std"),
                     Name::new("prelude"),
+                    Name::new("Show"),
+                ]),
+                PlainPath::from_segments([
+                    Name::new("std"),
+                    Name::new("prelude"),
+                    Name::new("show-int"),
+                ]),
+                PlainPath::from_segments([
+                    Name::new("std"),
+                    Name::new("prelude"),
+                    Name::new("show-string"),
+                ]),
+                PlainPath::from_segments([
+                    Name::new("std"),
+                    Name::new("prelude"),
                     Name::new("print-int"),
                 ]),
                 PlainPath::from_segments([
                     Name::new("std"),
                     Name::new("prelude"),
                     Name::new("print-bool"),
+                ]),
+                PlainPath::from_segments([
+                    Name::new("std"),
+                    Name::new("prelude"),
+                    Name::new("print-string"),
                 ]),
             ])
         })
@@ -192,8 +212,12 @@ mod tests {
             "Unit",
             "String",
             "Bool",
+            "Show",
+            "show-int",
+            "show-string",
             "print-int",
-            "print-bool"
+            "print-bool",
+            "print-string"
         ]);
         assert_eq!(prelude.imports()[0].path().to_string(), "std::prelude::Int");
     }

@@ -94,10 +94,6 @@ Not lowered: the front end reported a mistake.
 
 Not lowered: the front end reported a mistake.
 
-`fun string_pattern`
-
-Not lowered: the front end reported a mistake.
-
 `member impl show-int-box::show`
 
 CFG form:

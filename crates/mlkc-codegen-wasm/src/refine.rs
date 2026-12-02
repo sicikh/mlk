@@ -191,7 +191,13 @@ pub(crate) fn of_prim(op: PrimOp) -> Refinement {
         | PrimOp::BoolNot
         | PrimOp::BoolEq
         | PrimOp::BoolNe
-        | PrimOp::RefEq => Refinement::Bool,
+        | PrimOp::RefEq
+        | PrimOp::StringEq => Refinement::Bool,
+        // A string the compiler builds is a word like any other: the back end holds it as the
+        // array of its bytes ([ADR-0018]).
+        //
+        // [ADR-0018]: ../../docs/adr/0018-values-as-words.md
+        PrimOp::StringAppend | PrimOp::IntToString | PrimOp::StringQuoted => Refinement::Word,
     }
 }
 

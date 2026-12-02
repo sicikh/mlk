@@ -1,7 +1,7 @@
 //! A reference to a type, and a type variable.
 
 use crate::{
-    def_map::{LocalScope, Namespace},
+    def_map::LocalScope,
     id::{EntityLoc, LocalDefId},
     item_data::TypeParameterData,
     name::Name,
@@ -130,11 +130,7 @@ impl TypeRef {
                 if matches!(path.anchor, crate::path::PathAnchor::Unresolved)
                     && let Some(name) = path.root.name()
                 {
-                    path.anchor = scope.anchor(name, Namespace::Ty);
-
-                    if matches!(path.anchor, crate::path::PathAnchor::Unresolved) {
-                        path.anchor = scope.anchor(name, Namespace::Class);
-                    }
+                    path.anchor = scope.anchor_type(name);
                 }
 
                 for arg in &mut path.root_args {

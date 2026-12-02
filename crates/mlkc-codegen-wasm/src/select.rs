@@ -16,7 +16,7 @@
 //! [adr-0022]: ../../docs/adr/0022-wasm-lir.md
 
 use mlkc_hir_def::{AdtLoc, ClassLoc, EntityLoc};
-use mlkc_hir_ty::Ty as CheckedTy;
+use mlkc_hir_ty::{BuiltinFunction, Ty as CheckedTy};
 use mlkc_lir_wasm::{
     Block, BlockId, BlockTarget as LirTarget, BodyBuilder, Inst, Op, RefTy, Terminator, Ty,
     ValueData, ValueId,
@@ -33,6 +33,19 @@ use crate::{
     module::DataShape,
     refine::{self, AbiType, Refinements},
 };
+
+/// The string operation a primitive is, if it is one ([ADR-0018]).
+///
+/// [ADR-0018]: ../../docs/adr/0018-values-as-words.md
+fn string_function(op: PrimOp) -> Option<BuiltinFunction> {
+    match op {
+        PrimOp::StringEq => Some(BuiltinFunction::StringEq),
+        PrimOp::StringAppend => Some(BuiltinFunction::StringAppend),
+        PrimOp::IntToString => Some(BuiltinFunction::IntToString),
+        PrimOp::StringQuoted => Some(BuiltinFunction::StringQuoted),
+        _ => None,
+    }
+}
 
 /// The representation a value of this kind has in the target.
 pub(crate) fn ty_of(abi: AbiType) -> Ty {
@@ -240,7 +253,13 @@ impl<'a> Selector<'a> {
             Rvalue::Use(Operand::Value(value)) => self.mapped(*value),
             Rvalue::Use(operand) => self.operand_value(operand, stmt.span),
             Rvalue::Const(constant) => self.constant(constant, stmt.span),
-            Rvalue::Prim { op, args } => self.prim(*op, args, stmt.span),
+            Rvalue::Prim { op, args } => {
+                if let Some(function) = string_function(*op) {
+                    self.string_prim(function, args, stmt.span)
+                } else {
+                    self.prim(*op, args, stmt.span)
+                }
+            },
             Rvalue::Call { callee, args } => self.call(callee, args, stmt.span),
             Rvalue::Closure { lambda, captures } => self.closure(*lambda, captures, stmt.span),
             Rvalue::Capture { index } => self.capture(*index, abi, stmt.span),
@@ -791,6 +810,51 @@ impl<'a> Selector<'a> {
         }
     }
 
+    /// Selects one of the string operations of the compiler: a call of the helper the module
+    /// declares ([ADR-0018]).
+    ///
+    /// [ADR-0018]: ../../docs/adr/0018-values-as-words.md
+    fn string_prim(
+        &mut self,
+        function: BuiltinFunction,
+        args: &'a [Operand],
+        span: Span,
+    ) -> ValueId {
+        let plan = self
+            .ctx
+            .layout
+            .string_helper(function)
+            .unwrap_or_else(|| panic!("a string operation the layout did not plan"));
+        let mut arguments = Vec::with_capacity(args.len());
+
+        for arg in args {
+            let value = self.operand_value(arg, span);
+
+            arguments.push(match function {
+                // The text is a word, and the integer is the immediate inside its box.
+                BuiltinFunction::IntToString => self.immediate(value, span),
+                BuiltinFunction::StringEq
+                | BuiltinFunction::StringAppend
+                | BuiltinFunction::StringQuoted => self.operand_word(arg, span),
+            });
+        }
+
+        self.inst(
+            Op::Call {
+                function: plan.function(),
+                args: arguments,
+            },
+            match function {
+                // An equality gives back the boxed boolean, which is a word.
+                BuiltinFunction::StringEq => Ty::I31,
+                BuiltinFunction::StringAppend
+                | BuiltinFunction::IntToString
+                | BuiltinFunction::StringQuoted => Ty::EQREF,
+            },
+            span,
+        )
+    }
+
     /// Selects a primitive, boxed into the word it computes.
     fn prim(&mut self, op: PrimOp, args: &'a [Operand], span: Span) -> ValueId {
         use PrimOp::{
@@ -836,6 +900,12 @@ impl<'a> Selector<'a> {
                 let rhs = self.operand_word(rhs, span);
 
                 self.inst(Op::RefEq(lhs, rhs), Ty::I32, span)
+            },
+            PrimOp::StringEq
+            | PrimOp::StringAppend
+            | PrimOp::IntToString
+            | PrimOp::StringQuoted => {
+                unreachable!("a string operation is selected as a call of its helper")
             },
         };
 

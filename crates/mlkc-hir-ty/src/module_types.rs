@@ -34,6 +34,15 @@ pub struct ModuleTypes {
     impls: FxIndexMap<EntityLoc<ImplLoc>, ImplType>,
     /// The type of every class or impl member, in the order the module declares them.
     members: FxIndexMap<MemberLoc, Ty>,
+    /// The type every member crosses the ABI as when a dictionary holds it, in the same order.
+    ///
+    /// A member of a class is its declared method type; a member of an impl is the type the
+    /// class declares as well, because one dictionary of a class holds functions of one shape
+    /// whatever the impl is ([ADR-0040]). The map is what `member_abi_signature` reads, and it
+    /// is resolved with the class's surface at hand.
+    ///
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    member_abis: FxIndexMap<MemberLoc, Ty>,
     /// The constraints of every function that binds some, in the order it declares them.
     constraints: FxIndexMap<EntityLoc, Vec<crate::ClassApplication>>,
     /// The names of the binders of those constraints, in the same order.
@@ -134,6 +143,11 @@ impl ModuleTypes {
     ///
     /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
     fn member_abi_signature(&self, member: &MemberLoc) -> Option<Ty> {
+        // The class of the member is the class of the impl's head, which may live in another
+        // module than the impl: an impl of a class of the standard library is one. What the
+        // signature needs of the class is the dictionary it is called with, and the head says
+        // that; the method type the class declares is what the surface recorded next to the
+        // member ([`ModuleTypes::insert_member_abi`]).
         let (class, receiver_args) = match &member.owner {
             MemberOwner::Class(class) => (class.clone(), self.class(class)?.parameters().to_vec()),
             MemberOwner::Impl(implementation) => {
@@ -142,12 +156,7 @@ impl ModuleTypes {
                 (head.class().clone(), head.args().to_vec())
             },
         };
-        let class_shape = self.class(&class)?;
-        let method = class_shape
-            .methods()
-            .iter()
-            .find(|method| method.member().name == member.name)?;
-        let Ty::Fn { params, ret } = method.ty() else {
+        let Ty::Fn { params, ret } = self.member_abi(member)? else {
             return None;
         };
         let receiver = Ty::Dict {
@@ -258,6 +267,20 @@ impl ModuleTypes {
     /// The member types of the surface, in the order the module declares them.
     pub fn members(&self) -> impl ExactSizeIterator<Item = (&MemberLoc, &Ty)> {
         self.members.iter()
+    }
+
+    /// Records the type a member crosses the ABI as when a dictionary holds it, replacing what
+    /// it had: the type the class declares, with the class's parameters ([ADR-0040]).
+    ///
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    pub fn insert_member_abi(&mut self, member: MemberLoc, ty: Ty) -> Option<Ty> {
+        self.member_abis.insert(member, ty)
+    }
+
+    /// The type a member crosses the ABI as when a dictionary holds it, if the surface holds
+    /// one.
+    pub fn member_abi(&self, member: &MemberLoc) -> Option<&Ty> {
+        self.member_abis.get(member)
     }
 
     /// Records the constraints a function binds.

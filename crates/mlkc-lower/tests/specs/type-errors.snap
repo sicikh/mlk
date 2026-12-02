@@ -33,33 +33,32 @@ ITEM TREE
     visibility: private
     param: Int[Bool -> use Bool] -> use Int
     ret: Int[Bool -> use Bool] -> use Int
-  fun no-equality  @2.7
+  data NoEq  @2.7
     visibility: private
-    param: String -> use String
-    param: String -> use String
+    constructor: NoEq (primary, private)
+  fun no-equality  @2.8
+    visibility: private
+    param: NoEq -> data NoEq
+    param: NoEq -> data NoEq
     ret: Bool -> use Bool
-  fun condition-not-a-bool  @2.8
+  fun condition-not-a-bool  @2.9
     visibility: private
     param: Int -> use Int
     ret: Int -> use Int
-  fun branch-of-another-type  @2.9
+  fun branch-of-another-type  @2.10
     visibility: private
     ret: Int -> use Int
-  fun arm-of-another-type  @2.10
+  fun arm-of-another-type  @2.11
     visibility: private
     param: Bool -> use Bool
     ret: Unit -> use Unit
-  fun non_exhaustive  @2.11
+  fun non_exhaustive  @2.12
     visibility: private
     param: Int -> use Int
     ret: Int -> use Int
-  fun match_arm_of_another_type  @2.12
+  fun match_arm_of_another_type  @2.13
     visibility: private
     param: Int -> use Int
-    ret: Int -> use Int
-  fun string_pattern  @2.13
-    visibility: private
-    param: String -> use String
     ret: Int -> use Int
   class Show  @2.14
     visibility: private
@@ -135,11 +134,23 @@ ITEM TREE
   use Bool  prelude
     path: std::prelude::Bool
     visibility: private
+  use Show  prelude
+    path: std::prelude::Show
+    visibility: private
+  use show-int  prelude
+    path: std::prelude::show-int
+    visibility: private
+  use show-string  prelude
+    path: std::prelude::show-string
+    visibility: private
   use print-int  prelude
     path: std::prelude::print-int
     visibility: private
   use print-bool  prelude
     path: std::prelude::print-bool
+    visibility: private
+  use print-string  prelude
+    path: std::prelude::print-string
     visibility: private
 ```
 
@@ -354,27 +365,6 @@ exprs
 pats
   pat#0  bind value
   pat#1  literal 0
-  pat#2  _
-paths
-  path#0  value -> binding pat#0
-```
-
-`fun string_pattern`
-
-```
-BODY fun string_pattern in module #3
-
-root expr#3
-params
-  pat#0
-exprs
-  expr#0  path path#0
-  expr#1  literal 1
-  expr#2  literal 2
-  expr#3  match expr#0 with | pat#1 => expr#1 | pat#2 => expr#2
-pats
-  pat#0  bind value
-  pat#1  literal "a"
   pat#2  _
 paths
   path#0  value -> binding pat#0

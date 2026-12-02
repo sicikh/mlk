@@ -214,12 +214,16 @@ pub fn run_project(fixture: &str) -> RunProject {
                 name: import.name.clone(),
             };
 
-            cfg.declare_extern(import.entity.clone(), external.clone());
-            ssa.declare_extern(import.entity.clone(), external);
-
             // What a host implements is the import of an extern: an import of another module is
             // resolved by the linker, from the module it names.
             if import.external {
+                let entity = import
+                    .entity
+                    .clone()
+                    .expect("an extern to be a function of an entity");
+
+                cfg.declare_extern(entity.clone(), external.clone());
+                ssa.declare_extern(entity, external);
                 externs.insert(
                     (import.module.clone(), import.name.clone()),
                     import.signature.shape(&module.builtins),

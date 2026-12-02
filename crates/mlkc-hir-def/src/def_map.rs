@@ -270,6 +270,28 @@ impl LocalScope {
         }
     }
 
+    /// The anchor a name written where a type belongs resolves to.
+    ///
+    /// A type path is read in the type namespace, or in the namespace of the classes, which an
+    /// impl head and a projection root their paths at ([ADR-0036]). A declaration in either of
+    /// them wins over an import of the name: an import is what a name denotes only where the
+    /// module declares nothing ([ADR-0011]), and a class is declared even though it is not a
+    /// type.
+    ///
+    /// [ADR-0011]: ../../docs/adr/0011-module-prelude.md
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    pub fn anchor_type(&self, name: &Name) -> PathAnchor {
+        if let Some(entry) = self.entries.get(name) {
+            for namespace in [Namespace::Ty, Namespace::Class] {
+                if let Some(target) = entry.get(namespace) {
+                    return target.anchor();
+                }
+            }
+        }
+
+        self.anchor(name, Namespace::Ty)
+    }
+
     /// Records the projects the module may name, replacing the ones that are there.
     ///
     /// A module calls the project it is written in by the keyword `project` and by nothing

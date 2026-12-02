@@ -15,9 +15,10 @@
 use mlkc_hir_def::{
     AdtData, AdtLoc, BinaryOp, BodyBuilder, BodySourceMap, ConstraintData, ConstructorData,
     EntityLoc, Expr, ExprId, FunctionData, ImplLoc, ImplMember, ImplMemberData, ItemLocLike,
-    ItemTree, Literal, MatchArm, Name, Pat, PatArg, PatId, PathAnchor, PathData, PathRoot,
-    Signature, TypeRef, item_data::ParamData, path::PathSegmentData,
+    ItemTree, Literal, LocalScope, MatchArm, Name, Pat, PatArg, PatId, PathAnchor, PathData,
+    PathRoot, Signature, TypeRef, item_data::ParamData, path::PathSegmentData,
 };
+use mlkc_intern::Interned;
 
 use crate::LoweredBody;
 
@@ -26,6 +27,15 @@ const EQ: &str = "eq";
 
 /// The name of the member a derived `Ord` provides.
 const COMPARE: &str = "compare";
+
+/// The name of the member a derived `Show` provides.
+const SHOW: &str = "show";
+
+/// The function the standard library implements that puts one string before another; a derived
+/// `Show` builds its text with it ([ADR-0039]).
+///
+/// [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
+const STRING_APPEND: &str = "string-append";
 
 /// The data type an `Ord` comparison gives back.
 const ORDERING: &str = "Ordering";
@@ -61,6 +71,7 @@ impl Derived<'_> {
         match self.class_name()?.as_str() {
             "Eq" => Some(self.member_of(EQ, "Bool")),
             "Ord" => Some(self.member_of(COMPARE, ORDERING)),
+            "Show" => Some(self.show_member()),
             _ => None,
         }
     }
@@ -69,7 +80,7 @@ impl Derived<'_> {
     pub(crate) fn is_supported(&self) -> bool {
         matches!(
             self.class_name().as_ref().map(Name::as_str),
-            Some("Eq" | "Ord")
+            Some("Eq" | "Ord" | "Show")
         )
     }
 
@@ -78,6 +89,7 @@ impl Derived<'_> {
         match self.class_name()?.as_str() {
             "Eq" => Some(Name::new(EQ)),
             "Ord" => Some(Name::new(COMPARE)),
+            "Show" => Some(Name::new(SHOW)),
             _ => None,
         }
     }
@@ -144,37 +156,63 @@ impl Derived<'_> {
         binders
     }
 
-    /// The body of the generated `eq`, or `None` for a class the first version does not derive.
-    pub(crate) fn body(&self) -> Option<LoweredBody> {
+    /// The body of the generated member, or `None` for a class the first version does not
+    /// derive.
+    ///
+    /// The scope is the one of the data's module: a body the compiler writes names the module
+    /// and its imports the way a written body does, and [`BodyBuilder::finish`] anchors the
+    /// names against it.
+    pub(crate) fn body(&self, scope: &LocalScope) -> Option<LoweredBody> {
         if !self.is_supported() {
             return None;
         }
 
         let mut builder = BodyBuilder::new();
         let x = builder.alloc_pat(Pat::Bind(Name::new("x")));
-        let y = builder.alloc_pat(Pat::Bind(Name::new("y")));
 
         builder.push_param(x);
-        builder.push_param(y);
 
         let root = match self.class_name()?.as_str() {
-            "Eq" => self.eq_of(&mut builder, x, y),
-            "Ord" => self.compare_of(&mut builder, x, y),
+            "Show" => self.show_of(&mut builder, x),
+            "Eq" => {
+                let y = builder.alloc_pat(Pat::Bind(Name::new("y")));
+
+                builder.push_param(y);
+
+                self.eq_of(&mut builder, x, y)
+            },
+            "Ord" => {
+                let y = builder.alloc_pat(Pat::Bind(Name::new("y")));
+
+                builder.push_param(y);
+
+                self.compare_of(&mut builder, x, y)
+            },
             _ => return None,
         };
 
         builder.set_root(root);
 
         Some(LoweredBody {
-            body: builder.finish(&Default::default()),
+            body: builder.finish(scope),
             diagnostics: Vec::new(),
             source_map: BodySourceMap::default(),
         })
     }
 
+    /// The signature of the generated `show`: the data type, and the string it is shown as.
+    fn show_member(&self) -> ImplMemberData {
+        self.member_of_with(SHOW, "String", 1)
+    }
+
     /// The signature of the generated member: the data type compared with itself, and the
     /// result the class declares.
     fn member_of(&self, member: &str, result: &str) -> ImplMemberData {
+        self.member_of_with(member, result, 2)
+    }
+
+    /// The signature of a generated member that takes `arity` values of the data type.
+    fn member_of_with(&self, member: &str, result: &str, arity: usize) -> ImplMemberData {
         let head = self.head();
         let result = TypeRef::Path(PathData::ident(Name::new(result), PathAnchor::Unresolved));
 
@@ -185,12 +223,13 @@ impl Derived<'_> {
                 attributes: mlkc_hir_def::Attributes::default(),
                 visibility: self.data.visibility,
                 signature: Signature {
-                    params: vec![
-                        ParamData {
-                            ty: Some(head.clone()),
-                        },
-                        ParamData { ty: Some(head) },
-                    ],
+                    params: (0..arity)
+                        .map(|_| {
+                            ParamData {
+                                ty: Some(head.clone()),
+                            }
+                        })
+                        .collect(),
                     ret: Some(result),
                 },
                 has_body: true,
@@ -436,7 +475,7 @@ impl Derived<'_> {
 
         for (index, (left, right)) in x_fields.iter().zip(y_fields).enumerate() {
             let ty = self.field_type(index, constructor);
-            let call = self.member_call(builder, ty, EQ, *left, *right);
+            let call = self.member_call(builder, ty, EQ, &[*left, *right]);
 
             comparison = Some(match comparison {
                 Some(previous) => {
@@ -468,12 +507,137 @@ impl Derived<'_> {
 
         for (index, (left, right)) in x_fields.iter().zip(y_fields).enumerate().rev() {
             let ty = self.field_type(index, constructor);
-            let call = self.member_call(builder, ty, COMPARE, *left, *right);
+            let call = self.member_call(builder, ty, COMPARE, &[*left, *right]);
 
             result = self.match_ordering(builder, call, result);
         }
 
         result
+    }
+
+    /// The expression that shows a value of the data type: a match of it, constructor by
+    /// constructor, and the text of the constructor the value was built with ([ADR-0039]).
+    ///
+    /// [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
+    fn show_of(&self, builder: &mut BodyBuilder, x: PatId) -> ExprId {
+        let x_expr = self.binding_expr(builder, "x", x);
+        let mut arms = Vec::with_capacity(self.data.constructors.len());
+
+        for (index, constructor) in self.data.constructors.iter().enumerate() {
+            let (pat, fields) = self.constructor_pattern(builder, constructor, index, "x");
+            let body = self.show_constructor(builder, constructor, &fields);
+
+            arms.push(MatchArm { pat, body });
+        }
+
+        builder.alloc_expr(Expr::Match {
+            scrutinee: x_expr,
+            arms,
+        })
+    }
+
+    /// The text of one constructor: its name, and the spelling of its fields ([ADR-0039]).
+    ///
+    /// The text is built from the pieces with `string-append`, which the standard library
+    /// implements; a field a constructor declares under a label is written `label = value`.
+    ///
+    /// [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
+    fn show_constructor(
+        &self,
+        builder: &mut BodyBuilder,
+        constructor: &ConstructorData,
+        fields: &[ExprId],
+    ) -> ExprId {
+        // A single private constructor the type exposes a type pattern for is shown under the
+        // type's name, which is the one the pattern is written with ([ADR-0039]).
+        //
+        // [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
+        let name = if self.data.type_pattern && !constructor.visibility.is_public() {
+            self.name.as_str()
+        } else {
+            constructor.name.as_str()
+        };
+
+        if fields.is_empty() {
+            return self.string_literal(builder, name);
+        }
+
+        let mut text = self.string_literal(builder, &format!("{name}("));
+
+        for (index, field) in fields.iter().enumerate() {
+            if index > 0 {
+                let separator = self.string_literal(builder, ", ");
+
+                text = self.append_string(builder, text, separator);
+            }
+
+            if let Some(label) = self.field_label(index, constructor) {
+                let label = self.string_literal(builder, &format!("{label} = "));
+
+                text = self.append_string(builder, text, label);
+            }
+
+            let ty = self.field_type(index, constructor);
+            let shown = self.member_call(builder, ty, SHOW, &[*field]);
+
+            text = self.append_string(builder, text, shown);
+        }
+
+        let closing = self.string_literal(builder, ")");
+
+        self.append_string(builder, text, closing)
+    }
+
+    /// A string literal of the standard library's text ([ADR-0039]).
+    ///
+    /// [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
+    fn string_literal(&self, builder: &mut BodyBuilder, text: &str) -> ExprId {
+        builder.alloc_expr(Expr::Literal(Literal::Str(Interned::new_str(text))))
+    }
+
+    /// One text followed by another, through the function the standard library implements
+    /// ([ADR-0039]).
+    ///
+    /// [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
+    fn append_string(&self, builder: &mut BodyBuilder, left: ExprId, right: ExprId) -> ExprId {
+        let path = PathData {
+            root: PathRoot::Named(Name::new("std")),
+            root_args: Vec::new(),
+            segments: vec![
+                PathSegmentData {
+                    name: Name::new("core"),
+                    args: Vec::new(),
+                },
+                PathSegmentData {
+                    name: Name::new(STRING_APPEND),
+                    args: Vec::new(),
+                },
+            ],
+            anchor: PathAnchor::Unresolved,
+        };
+        let path = builder.intern_path(path);
+        let callee = builder.alloc_expr(Expr::Path(path));
+
+        builder.alloc_expr(Expr::Call {
+            callee,
+            args: vec![left, right],
+            dictionaries: Vec::new(),
+        })
+    }
+
+    /// The label the `index`th full field of one constructor is declared under.
+    fn field_label<'a>(
+        &'a self,
+        index: usize,
+        constructor: &'a ConstructorData,
+    ) -> Option<&'a Name> {
+        if index < self.data.fields.len() {
+            self.data.fields[index].label.as_ref()
+        } else {
+            constructor.fields[index - self.data.fields.len()]
+                .label
+                .as_ref()
+        }
     }
 
     /// The type of the `index`th full field of one constructor.
@@ -485,14 +649,13 @@ impl Derived<'_> {
         }
     }
 
-    /// A call of `member` that compares a field of `ty`.
+    /// A call of `member` over a field of `ty`.
     fn member_call(
         &self,
         builder: &mut BodyBuilder,
         ty: &TypeRef,
         member: &str,
-        left: ExprId,
-        right: ExprId,
+        args: &[ExprId],
     ) -> ExprId {
         let callee = match self.binder_of(ty) {
             Some(binder) => {
@@ -521,7 +684,7 @@ impl Derived<'_> {
 
         builder.alloc_expr(Expr::Call {
             callee,
-            args: vec![left, right],
+            args: args.to_vec(),
             dictionaries: Vec::new(),
         })
     }
@@ -653,7 +816,7 @@ pub fn lower_derived(
         explicit: &implementation_data.constraints.binders,
     };
 
-    shape.body()
+    shape.body(tree.scope())
 }
 
 /// The name of the member a clause generates for the impl `implementation` over `data`.

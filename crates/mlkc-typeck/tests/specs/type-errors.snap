@@ -15,19 +15,19 @@ MODULE TYPES
   fun extra-argument: () -> Int
   fun not-callable: () -> Int
   fun applied: (Int[Bool]) -> Int[Bool]
-  fun no-equality: (String, String) -> Bool
+  fun no-equality: (NoEq, NoEq) -> Bool
   fun condition-not-a-bool: (Int) -> Int
   fun branch-of-another-type: () -> Int
   fun arm-of-another-type: (Bool) -> Unit
   fun non_exhaustive: (Int) -> Int
   fun match_arm_of_another_type: (Int) -> Int
-  fun string_pattern: (String) -> Int
   fun show: ('0) -> String
   fun unknown-entry: () -> String
   fun duplicate-entry: () -> String
   fun unused-entry: () -> String
   fun mismatched-entry: () -> String
   fun ambiguous-entry: () -> String
+  data NoEq = NoEq
   data IntBox = IntBox
   data Other = Other
   data Box = Boxed(value: '0)
@@ -108,11 +108,11 @@ CHECKED BODY
 
 ```
 CHECKED BODY
-  expr #0: String
-  expr #1: String
+  expr #0: NoEq
+  expr #1: NoEq
   expr #2: Bool
-  pat #0: String
-  pat #1: String
+  pat #0: NoEq
+  pat #1: NoEq
 ```
 
 `fun condition-not-a-bool`
@@ -170,19 +170,6 @@ CHECKED BODY
   pat #0: Int
   pat #1: Int
   pat #2: Int
-```
-
-`fun string_pattern`
-
-```
-CHECKED BODY
-  expr #0: String
-  expr #1: Int
-  expr #2: Int
-  expr #3: Int
-  pat #0: String
-  pat #1: {error}
-  pat #2: String
 ```
 
 `member impl show-int-box::show`

@@ -27,7 +27,9 @@ fun not-callable(): Int =
 fun applied(value: Int[Bool]): Int[Bool] =
     value
 
-fun no-equality(left: String, right: String): Bool =
+data NoEq = NoEq
+
+fun no-equality(left: NoEq, right: NoEq): Bool =
     left == right
 
 fun condition-not-a-bool(value: Int): Int =
@@ -50,11 +52,6 @@ fun match_arm_of_another_type(value: Int): Int =
     | _ => 1
     end
 
-fun string_pattern(value: String): Int =
-    match value with
-    | "a" => 1
-    | _ => 2
-    end
 
 // What the check reports about the dictionaries a call supplies: a name nothing binds, a binder
 // filled twice, an entry no goal asks for, an entry that supplies another goal, and two entries

@@ -40,7 +40,8 @@ use mlkc_hir_def::{
     SelectorLoc, UnaryOp, ValueMember, Walk,
 };
 use mlkc_hir_ty::{
-    CheckDeps, CheckedBody, ClassApplication, DataTypes, Evidence, INT_MAX, INT_MIN, Ty,
+    BuiltinFunction, CheckDeps, CheckedBody, ClassApplication, DataTypes, Evidence, INT_MAX,
+    INT_MIN, Ty,
 };
 use mlkc_la_arena::ArenaMap;
 use mlkc_mir::{
@@ -592,6 +593,19 @@ impl Lowerer<'_, '_> {
                     return self.constructor_call(&loc, args);
                 }
 
+                // A call of a function the compiler implements is the operation itself, and
+                // not a call of a body ([ADR-0018]).
+                //
+                // [ADR-0018]: ../../docs/adr/0018-values-as-words.md
+                if let Some(op) = self.builtin_prim(*callee) {
+                    let args = args
+                        .iter()
+                        .map(|arg| Operand::Local(self.expr(*arg)))
+                        .collect();
+
+                    return Rvalue::Prim { op, args };
+                }
+
                 let mut lowered = Vec::with_capacity(args.len());
 
                 for arg in args {
@@ -805,12 +819,7 @@ impl Lowerer<'_, '_> {
                         (PrimOp::IntEq, Const::Int(value as i32))
                     },
                     Literal::Bool(value) => (PrimOp::BoolEq, Const::Bool(value)),
-                    Literal::Str(_) => {
-                        ice!(
-                            "the lowering met a string literal pattern, and the check accepted \
-                             it"
-                        )
-                    },
+                    Literal::Str(value) => (PrimOp::StringEq, Const::Str(value.clone())),
                 };
                 let boolean = Ty::adt(self.deps.builtins().boolean().clone());
                 let condition = self.slot(span, None, boolean);
@@ -1938,7 +1947,12 @@ impl Lowerer<'_, '_> {
             Some(slot) => Operand::Local(*slot),
             None => {
                 ice!(
-                    "the lowering met a call of the assumption #{index}, which the body does not bind"
+                    "the lowering met a call of the assumption #{index}, which the body does \
+                     not bind (assumptions: {}, layout: {})",
+                    layout
+                        .as_ref()
+                        .map_or(0, |(_, _, applications)| applications.len()),
+                    layout.is_some(),
                 )
             },
         }
@@ -1965,8 +1979,11 @@ impl Lowerer<'_, '_> {
         match &member.owner {
             MemberOwner::Impl(implementation) => {
                 let shape = types.implementation(implementation)?;
+                // The class of the impl's head may live in another module than the impl: an
+                // impl of a class of the standard library is one, and the dictionary layout is
+                // the class's, read from the module that declares it.
                 let class = shape.head()?.class().clone();
-                let class_shape = types.class(&class)?;
+                let class_shape = self.deps.types(class.module)?.class(&class)?;
                 let offset = class_shape.superclasses().len() + class_shape.methods().len();
 
                 Some((class, offset, shape.constraints().to_vec()))
@@ -2014,14 +2031,6 @@ impl Lowerer<'_, '_> {
             MemberOwner::Impl(implementation) => implementation.module,
         };
 
-        if module != self.module {
-            ice!(
-                "the lowering met a call of the member `{}` of another module, which is not \
-                 written yet",
-                member.name,
-            )
-        }
-
         let function = FunctionLoc::Entity(EntityLoc {
             module,
             item: BodyLoc::Member(member.clone()),
@@ -2038,6 +2047,36 @@ impl Lowerer<'_, '_> {
             .unwrap_or_else(|| ice!("a member body to have an ABI signature"));
 
         (function, ty)
+    }
+
+    /// The operation a call of a builtin function is, if the callee is one ([ADR-0018]).
+    ///
+    /// The name is resolved the way the check resolved it, and the entity is what says whether
+    /// the compiler implements it: no stage matches on a name ([ADR-0010]).
+    ///
+    /// [ADR-0010]: ../../docs/adr/0010-stable-entity-identity.md
+    /// [ADR-0018]: ../../docs/adr/0018-values-as-words.md
+    fn builtin_prim(&mut self, callee: ExprId) -> Option<PrimOp> {
+        let Expr::Path(path) = self.body[callee].clone() else {
+            return None;
+        };
+        let path = self.body[path].clone();
+        let (entity, _) =
+            self.walk
+                .entity_of(self.module, self.resolution, &path, Namespace::Value);
+        let entity = entity?;
+        let function = mlkc_hir_def::FunctionLoc::try_from(entity.item).ok()?;
+        let function = EntityLoc {
+            module: entity.module,
+            item: function,
+        };
+
+        match self.deps.builtins().functions().get(&function)? {
+            BuiltinFunction::StringEq => Some(PrimOp::StringEq),
+            BuiltinFunction::StringAppend => Some(PrimOp::StringAppend),
+            BuiltinFunction::IntToString => Some(PrimOp::IntToString),
+            BuiltinFunction::StringQuoted => Some(PrimOp::StringQuoted),
+        }
     }
 
     /// The dictionaries a call discharges, in the order the callee declares its constraints.
@@ -2157,13 +2196,6 @@ impl Lowerer<'_, '_> {
         superclasses: &[Operand],
         context: &[Operand],
     ) -> LocalId {
-        if implementation.module != self.module {
-            ice!(
-                "the lowering met a dictionary of an impl of another module, which is not built \
-                 yet"
-            );
-        }
-
         let span = Span::dummy();
         let class = goal.class().clone();
         let class_shape = self

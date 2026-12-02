@@ -174,6 +174,12 @@ pub(crate) fn sections(
 pub(crate) struct Layout {
     /// One entry per function, in the order the assembler writes them.
     pub(crate) functions: Vec<At>,
+    /// The bodies of the functions the compiler writes itself, after the module's own: their
+    /// lengths, in the order the assembler writes them, which the code-section layout counts
+    /// and the source map does not describe ([ADR-0018]).
+    ///
+    /// [ADR-0018]: ../../docs/adr/0018-values-as-words.md
+    pub(crate) helpers: Vec<u32>,
 }
 
 /// One function in the code section.
@@ -190,8 +196,8 @@ impl Layout {
     ///
     /// The offsets are from the first byte of the contents of the code section, the count of the
     /// bodies; each function begins at its own body content, after its length prefix.
-    pub(crate) fn of(functions: &[EmittedFunction]) -> Self {
-        let count = functions.len() as u32;
+    pub(crate) fn of(functions: &[EmittedFunction], helpers: &[u32]) -> Self {
+        let count = functions.len() as u32 + helpers.len() as u32;
         let mut at = leb_len(count);
         let mut functions_at = Vec::with_capacity(functions.len());
 
@@ -209,16 +215,24 @@ impl Layout {
 
         Self {
             functions: functions_at,
+            helpers: helpers.to_vec(),
         }
     }
 
     /// The length of the contents of the code section: the count and the bodies.
     pub(crate) fn payload(&self) -> u32 {
-        leb_len(self.functions.len() as u32)
+        let count = self.functions.len() as u32 + self.helpers.len() as u32;
+
+        leb_len(count)
             + self
                 .functions
                 .iter()
                 .map(|at| leb_len(at.body) + at.body)
+                .sum::<u32>()
+            + self
+                .helpers
+                .iter()
+                .map(|body| leb_len(*body) + *body)
                 .sum::<u32>()
     }
 }

@@ -119,11 +119,23 @@ ITEM TREE
   use Bool  prelude
     path: std::prelude::Bool
     visibility: private
+  use Show  prelude
+    path: std::prelude::Show
+    visibility: private
+  use show-int  prelude
+    path: std::prelude::show-int
+    visibility: private
+  use show-string  prelude
+    path: std::prelude::show-string
+    visibility: private
   use print-int  prelude
     path: std::prelude::print-int
     visibility: private
   use print-bool  prelude
     path: std::prelude::print-bool
+    visibility: private
+  use print-string  prelude
+    path: std::prelude::print-string
     visibility: private
 ```
 

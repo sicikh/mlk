@@ -5,6 +5,8 @@
 
 mod harness;
 
+use std::sync::Arc;
+
 use harness::{Compiled, NoHost, Output};
 use mlkc_interp::{Trap, Value};
 
@@ -357,8 +359,11 @@ fun divide(left: Int, right: Int): Int =
     assert!(matches!(trapped, Trap::DivideByZero { .. }), "{trapped}");
 }
 
+/// A string is a value the interpreter computes ([ADR-0018]).
+///
+/// [ADR-0018]: ../../docs/adr/0018-values-as-words.md
 #[test]
-fn a_string_constant_is_not_run_yet() {
+fn a_string_constant_is_a_value() {
     let program = program(
         "\
 fun text(): String =
@@ -366,12 +371,8 @@ fun text(): String =
 ",
     );
 
-    let trapped = program
-        .ssa("app::main::text", &[], &mut NoHost)
-        .expect_err("the string constant to be reported");
-
-    assert!(
-        matches!(trapped, Trap::Unsupported { what, .. } if what == "a string constant"),
-        "{trapped}",
+    assert_eq!(
+        program.run("app::main::text", &[]),
+        Ok(Value::String(Arc::from("hello"))),
     );
 }

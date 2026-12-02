@@ -23,8 +23,8 @@ use std::{
     sync::Arc,
 };
 
-use mlkc_hir_def::{AdtLoc, BodyLoc, ClassLoc, EntityLoc, FunctionLoc, Name};
-use mlkc_hir_ty::{Builtins, DataTypes, Ty};
+use mlkc_hir_def::{AdtLoc, ClassLoc, EntityLoc, FunctionLoc, Name};
+use mlkc_hir_ty::{BuiltinFunction, Builtins, DataTypes, Ty};
 use mlkc_lir_wasm::Body as LirBody;
 use mlkc_mir::{Body as MirBody, CodeRef, FunctionLoc as MirFunctionLoc, Rvalue, StmtKind};
 use wasm_encoder::{
@@ -362,8 +362,15 @@ pub struct EmittedFunction {
 /// [adr-0021]: ../../docs/adr/0021-translation-units.md
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ModuleImport {
-    /// The entity the import is of; it is what a body of this module calls.
-    pub entity: EntityLoc<FunctionLoc>,
+    /// The function the import is of; it is what a body of this module calls.
+    ///
+    /// It is the body of an entity, or the body of a member of a class or of an impl, which
+    /// a dictionary of the importing module holds as a function value ([ADR-0040]).
+    ///
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    pub function: MirFunctionLoc,
+    /// The entity a host implements, where the function is declared `#[extern]`.
+    pub entity: Option<EntityLoc<FunctionLoc>>,
     /// The canonical path of the module the function belongs to.
     pub module: String,
     /// The name of the function inside its module.
@@ -419,6 +426,29 @@ pub struct ModuleMir {
     pub datas: BTreeMap<EntityLoc<AdtLoc>, DataTypes>,
 }
 
+/// Where a string function of the compiler stands in the module ([ADR-0018]).
+///
+/// [ADR-0018]: ../../docs/adr/0018-values-as-words.md
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StringHelperPlan {
+    /// The index of the function in the function index space.
+    function: u32,
+    /// The index of its type in the type section.
+    ty: u32,
+}
+
+impl StringHelperPlan {
+    /// The index of the function in the function index space.
+    pub fn function(&self) -> u32 {
+        self.function
+    }
+
+    /// The index of its type in the type section.
+    pub fn ty(&self) -> u32 {
+        self.ty
+    }
+}
+
 /// How the functions of a module are numbered in the WASM module it becomes ([ADR-0026]).
 ///
 /// The layout is computed from the module alone, so the emitter and the assembler both derive
@@ -457,6 +487,15 @@ pub struct ModuleLayout {
     /// The classes whose dictionaries the module's code builds or reads, in the order of their
     /// entities.
     dicts: BTreeMap<EntityLoc<ClassLoc>, DictPlan>,
+    /// The type of a string: a GC array of bytes, at the end of the type section, when the
+    /// module's code uses one ([ADR-0018]).
+    ///
+    /// [ADR-0018]: ../../docs/adr/0018-values-as-words.md
+    string: Option<u32>,
+    /// The string operations the module's code uses, with where each stands ([ADR-0018]).
+    ///
+    /// [ADR-0018]: ../../docs/adr/0018-values-as-words.md
+    helpers: BTreeMap<BuiltinFunction, StringHelperPlan>,
 }
 
 impl ModuleLayout {
@@ -552,6 +591,25 @@ impl ModuleLayout {
         self.datas.iter()
     }
 
+    /// The type of a string, by its index in the type section, when the module's code uses one.
+    pub fn string_type(&self) -> Option<u32> {
+        self.string
+    }
+
+    /// Where a string operation of the compiler stands, if the module's code uses it.
+    pub fn string_helper(&self, function: BuiltinFunction) -> Option<&StringHelperPlan> {
+        self.helpers.get(&function)
+    }
+
+    /// The string operations the module's code uses, in the order they are planned.
+    pub fn string_helpers(
+        &self,
+    ) -> impl ExactSizeIterator<Item = (BuiltinFunction, &StringHelperPlan)> {
+        self.helpers
+            .iter()
+            .map(|(function, plan)| (*function, plan))
+    }
+
     /// The representation of a class's dictionary, if the module's code uses one.
     pub fn dict(&self, class: &EntityLoc<ClassLoc>) -> Option<&DictPlan> {
         self.dicts.get(class)
@@ -618,18 +676,28 @@ pub fn layout(module: &ModuleMir) -> ModuleLayout {
     let mut by_function = BTreeMap::new();
     let mut pending = Vec::new();
 
+    let mut imported_values = Vec::new();
+
     for import in &module.imports {
         let index = signatures.len() as u32;
+        let shape = import.signature.shape(&builtins);
 
         signatures.push(import.signature.clone());
-        planner.plain(&import.signature.shape(&builtins));
-        by_function.insert(
-            MirFunctionLoc::Entity(mlkc_hir_def::EntityLoc {
-                module: import.entity.module,
-                item: BodyLoc::Function(import.entity.item.clone()),
-            }),
-            index,
-        );
+        planner.plain(&shape);
+        // A member body is a dictionary field, so an import of one is a function value the
+        // importing module wraps in a closure; the shape is planned for the function and not
+        // only for a value of it, so that two modules of a program number it the same way
+        // ([ADR-0021], [ADR-0040]). An ordinary import is called directly and needs no
+        // closure.
+        //
+        // [ADR-0021]: ../../docs/adr/0021-translation-units.md
+        // [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+        if import.function.is_member() {
+            planner.shape(&shape);
+            imported_values.push((import.function.clone(), index));
+        }
+
+        by_function.insert(import.function.clone(), index);
     }
 
     for function in &module.functions {
@@ -710,6 +778,29 @@ pub fn layout(module: &ModuleMir) -> ModuleLayout {
         dicts.insert(class, DictPlan { ty });
     }
 
+    // A string is a GC array of bytes, and the operations the compiler implements are
+    // functions planned after the module's own when the code uses them. A module that never
+    // touches a string carries neither the type nor the code ([ADR-0018]).
+    //
+    // [ADR-0018]: ../../docs/adr/0018-values-as-words.md
+    let operations = string_helpers_of(module);
+    let string = if operations.is_empty() && !uses_string_constants(module) {
+        None
+    } else {
+        let ty = next;
+        next += 1;
+        Some(ty)
+    };
+    let mut helpers = BTreeMap::new();
+
+    for (position, helper) in operations.into_iter().enumerate() {
+        let ty = next;
+        next += 1;
+        let function = signatures.len() as u32 + position as u32;
+
+        helpers.insert(helper, StringHelperPlan { function, ty });
+    }
+
     for (function, closure) in pending {
         let types = ClosureTypes {
             fn_type: shape_base + 2 * closure.at as u32,
@@ -724,6 +815,33 @@ pub fn layout(module: &ModuleMir) -> ModuleLayout {
         });
     }
 
+    // An imported function a body takes as a value is a closure too, with the code of the
+    // import and nothing captured ([ADR-0026]).
+    //
+    // [ADR-0026]: ../../docs/adr/0026-closure-representation.md
+    for (function, index) in imported_values {
+        let Some(shape) = signatures
+            .get(index as usize)
+            .map(|signature| signature.shape(&builtins))
+        else {
+            continue;
+        };
+        let Some(at) = shapes.iter().position(|planned| *planned == shape) else {
+            continue;
+        };
+        let types = ClosureTypes {
+            fn_type: shape_base + 2 * at as u32,
+            closure: shape_base + 2 * at as u32 + 1,
+        };
+
+        closures.insert(function, ClosurePlan {
+            index,
+            captures: Vec::new(),
+            types,
+            env: None,
+        });
+    }
+
     ModuleLayout {
         builtins,
         signatures,
@@ -735,7 +853,70 @@ pub fn layout(module: &ModuleMir) -> ModuleLayout {
         envs,
         datas,
         dicts,
+        string,
+        helpers,
     }
+}
+
+/// Whether the code of the module builds a string constant.
+///
+/// A string constant is an operation over the string type, so the type is planned for it the
+/// way it is planned for a helper ([ADR-0018]).
+///
+/// [ADR-0018]: ../../docs/adr/0018-values-as-words.md
+fn uses_string_constants(module: &ModuleMir) -> bool {
+    module.functions.iter().any(|function| {
+        function.body.code().blocks.iter().any(|(_, block)| {
+            block.stmts.iter().any(|stmt| {
+                matches!(&stmt.kind, mlkc_mir::StmtKind::Assign {
+                    rvalue: mlkc_mir::Rvalue::Const(mlkc_mir::Const::Str(_)),
+                    ..
+                })
+            })
+        })
+    })
+}
+
+/// The string operations the module's code uses, in the order the enum declares them.
+///
+/// The order is a function of the module alone, so two compilations number the same helpers
+/// the same way ([ADR-0008]).
+///
+/// [ADR-0008]: ../../docs/adr/0008-compiler-driver.md
+fn string_helpers_of(module: &ModuleMir) -> BTreeSet<BuiltinFunction> {
+    let mut helpers = BTreeSet::new();
+
+    for function in &module.functions {
+        for (_, block) in function.body.code().blocks.iter() {
+            for stmt in &block.stmts {
+                let mlkc_mir::StmtKind::Assign {
+                    rvalue: mlkc_mir::Rvalue::Prim { op, .. },
+                    ..
+                } = &stmt.kind
+                else {
+                    continue;
+                };
+
+                match op {
+                    mlkc_mir::PrimOp::StringEq => {
+                        helpers.insert(BuiltinFunction::StringEq);
+                    },
+                    mlkc_mir::PrimOp::StringAppend => {
+                        helpers.insert(BuiltinFunction::StringAppend);
+                    },
+                    mlkc_mir::PrimOp::IntToString => {
+                        helpers.insert(BuiltinFunction::IntToString);
+                    },
+                    mlkc_mir::PrimOp::StringQuoted => {
+                        helpers.insert(BuiltinFunction::StringQuoted);
+                    },
+                    _ => {},
+                }
+            }
+        }
+    }
+
+    helpers
 }
 
 /// The data types the code of a module names.
@@ -1281,14 +1462,51 @@ pub fn assemble_module(
         });
     }
 
+    // A string is a GC array of bytes, and the operations the compiler implements are
+    // functions of the module, with their own types ([ADR-0018]). A module that uses no
+    // string carries neither the type nor the functions.
+    //
+    // [ADR-0018]: ../../docs/adr/0018-values-as-words.md
+    if layout.string_type().is_some() {
+        types.ty().subtype(&SubType {
+            is_final: true,
+            supertype_idxs: Vec::new(),
+            composite_type: CompositeType {
+                inner: CompositeInnerType::Array(crate::strings::array_type()),
+                shared: false,
+                descriptor: None,
+                describes: None,
+            },
+        });
+    }
+
+    for (function, _) in layout.string_helpers() {
+        let (params, ret) = crate::strings::signature(function);
+
+        types.ty().function(params, [ret]);
+    }
+
     let mut import_section = ImportSection::new();
     let mut import_table = Vec::with_capacity(module.imports.len());
 
     for import in &module.imports {
         let shape = import.signature.shape(&module.builtins);
-        let type_index = layout
-            .plain_type(&shape)
-            .expect("an import's shape to be in the type plan");
+        // A member body is a dictionary field, so its code is entered with its closure first
+        // ([ADR-0026], [ADR-0040]): the module that declares it gives it the type of the shape's
+        // closure, and a module that imports it names the same type here.
+        //
+        // [ADR-0026]: ../../docs/adr/0026-closure-representation.md
+        // [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+        let type_index = if import.function.is_member() {
+            layout
+                .closure(&import.function)
+                .map(|plan| plan.types.fn_type)
+                .expect("an imported member to have a closure plan")
+        } else {
+            layout
+                .plain_type(&shape)
+                .expect("an import's shape to be in the type plan")
+        };
 
         import_section.import(
             &import.module,
@@ -1312,6 +1530,10 @@ pub fn assemble_module(
         function_section.function(function.type_index);
     }
 
+    for (_, plan) in layout.string_helpers() {
+        function_section.function(plan.ty());
+    }
+
     let mut exports = ExportSection::new();
     let mut export_table = Vec::new();
 
@@ -1328,15 +1550,25 @@ pub fn assemble_module(
         }
     }
 
-    // A function a `ref.func` names must be declared, and a lifted lambda and a member body are
-    // only ever named that way: the module declares every one of them in a declarative element
-    // segment.
-    let declared: Vec<u32> = functions
+    // A function a `ref.func` names must be declared, and a lifted lambda, a member body, and an
+    // imported member are only ever named that way: the module declares every one of them in a
+    // declarative element segment ([ADR-0026]).
+    //
+    // [ADR-0026]: ../../docs/adr/0026-closure-representation.md
+    let mut declared: Vec<u32> = module
+        .imports
         .iter()
         .enumerate()
-        .filter(|(_, function)| function.function.is_lambda() || function.function.is_member())
-        .map(|(index, _)| offset + index as u32)
+        .filter(|(_, import)| import.function.is_member())
+        .map(|(index, _)| index as u32)
         .collect();
+    declared.extend(
+        functions
+            .iter()
+            .enumerate()
+            .filter(|(_, function)| function.function.is_lambda() || function.function.is_member())
+            .map(|(index, _)| offset + index as u32),
+    );
 
     let mut code = CodeSection::new();
 
@@ -1346,7 +1578,29 @@ pub fn assemble_module(
         code.raw(&function.artifact.body);
     }
 
-    let code_layout = dwarf::Layout::of(functions);
+    // The string helpers follow the bodies of the module: they are code the module owns, not a
+    // call into a host, and they carry no source of their own ([ADR-0018]).
+    //
+    // [ADR-0018]: ../../docs/adr/0018-values-as-words.md
+    let helpers: Vec<wasm_encoder::Function> = match layout.string_type() {
+        Some(string) => {
+            layout
+                .string_helpers()
+                .map(|(function, _)| crate::strings::body(function, string))
+                .collect()
+        },
+        None => Vec::new(),
+    };
+    let helper_lengths: Vec<u32> = helpers
+        .iter()
+        .map(|helper| helper.byte_len() as u32)
+        .collect();
+
+    for helper in &helpers {
+        code.function(helper);
+    }
+
+    let code_layout = dwarf::Layout::of(functions, &helper_lengths);
     let mut wasm = wasm_encoder::Module::new();
 
     wasm.section(&types);

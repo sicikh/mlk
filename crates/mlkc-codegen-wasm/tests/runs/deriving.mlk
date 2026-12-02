@@ -1,6 +1,7 @@
 // What a `deriving` clause generates: a structural `Eq` and `Ord` for data types with no
-// parameter and for a recursive one. A derived `Ord` needs `Eq` as its superclass, and the
-// dictionary it builds embeds the derived `Eq` ([ADR-0039]).
+// parameter and for a recursive one, and the canonical `Show` text of a constructor and its
+// fields. A derived `Ord` needs `Eq` as its superclass, and the dictionary it builds embeds
+// the derived `Eq` ([ADR-0039]).
 
 //- /main.mlk
 
@@ -18,15 +19,27 @@ end
 
 pub data Level = Low | High
     deriving level-eq : Eq,
-             level-ord : Ord
+             level-ord : Ord,
+             level-show : Show
 
 pub data Nat = Zero | Succ(previous: Nat)
     deriving nat-eq : Eq,
              nat-ord : Ord
 
+// A data type with a parameter and a field of a builtin type, and a header-form type whose
+// constructor takes the header fields: the text of each is its constructor applied to the
+// labels and the shown values ([ADR-0039]).
+pub data Pair[a] = Pair(left: a, right: Int)
+    deriving pair-show : Show
+
+pub data Person(name: String, age: Int) = Person
+    deriving person-show : Show
+
 pub fun same[a]{eq-a : Eq[a]}(x: a, y: a): Bool = eq-a::eq(x, y)
 
 pub fun compare[a]{ord-a : Ord[a]}(x: a, y: a): Ordering = ord-a::compare(x, y)
+
+pub fun render[a]{show-a : Show[a]}(x: a): String = show-a::show(x)
 
 pub fun is-less(ordering: Ordering): Bool =
     match ordering with
@@ -42,4 +55,7 @@ pub fun main(): Unit =
     let four = print-bool(is-less(compare(Level::Low, Level::High))) in
     let five = print-bool(is-less(compare(Level::High, Level::Low))) in
     let six = print-bool(is-less(compare(Nat::Zero, Nat::Succ(Nat::Zero)))) in
-    print-bool(is-less(compare(Nat::Succ(Nat::Zero), Nat::Succ(Nat::Succ(Nat::Zero)))))
+    let seven = print-string(render(Level::High)) in
+    let eight = print-string(render(Pair("a\"b", 7))) in
+    let nine = print-string(render(Person("Ada", 42))) in
+    print-string(render(Pair(Level::Low, 0)))

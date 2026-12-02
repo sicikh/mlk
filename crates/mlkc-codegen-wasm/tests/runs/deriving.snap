@@ -17,4 +17,7 @@ What the program printed:
 - true
 - false
 - true
-- true
+- High
+- Pair(left = "a\"b", right = 7)
+- Person(name = "Ada", age = 42)
+- Pair(left = Low, right = 0)

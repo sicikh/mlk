@@ -13,7 +13,7 @@ use mlkc_la_arena::{Arena, ArenaMap, Idx};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::{
-    def_map::LocalScope,
+    def_map::{LocalScope, Namespace},
     id::{LocalConstId, LocalDefId, LocalFunctionId},
     item_data::{DictionaryEntryData, Signature},
     name::Name,
@@ -719,6 +719,26 @@ impl BodyBuilder {
             for segment in &mut path.segments {
                 for arg in &mut segment.args {
                     arg.resolve(scope);
+                }
+            }
+
+            // A body built by hand --- one a `deriving` clause generated --- names a module
+            // through a qualified path, and the scope is what says what the root denotes: a name
+            // of the module or an import of it, which the lowering of a written body would have
+            // anchored ([ADR-0039]).
+            //
+            // A path with no segment is left unresolved: inside the body of a class or impl
+            // member a bare name may name a member, and only the check knows which one.
+            //
+            // [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
+            if matches!(path.anchor, PathAnchor::Unresolved)
+                && !path.segments.is_empty()
+                && let Some(name) = path.root.name()
+            {
+                let anchor = scope.anchor(name, Namespace::Module);
+
+                if !matches!(anchor, PathAnchor::Unresolved) {
+                    path.anchor = anchor;
                 }
             }
         }

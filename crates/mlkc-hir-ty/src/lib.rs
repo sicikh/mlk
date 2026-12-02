@@ -41,7 +41,7 @@ pub mod ty;
 
 pub use crate::{
     alias_types::AliasType,
-    builtins::Builtins,
+    builtins::{BuiltinFunction, BuiltinFunctions, Builtins},
     checked::{CheckedBody, Evidence},
     class_types::{AssocType, ClassApplication, ClassMethodType, ClassType, RequiredType},
     data_types::{ConstructorType, DataTypes, FieldType},

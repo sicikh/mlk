@@ -6,8 +6,6 @@
 
 mod harness;
 
-use mlkc_codegen_wasm::CodegenDiag;
-
 #[test]
 fn the_fixtures_validate() {
     for name in ["arithmetic", "branching", "recursion", "data", "generics"] {
@@ -68,18 +66,18 @@ fn an_extern_function_becomes_an_import() {
     );
 }
 
+/// A string is a value the back end emits: an array of bytes that validates like any other
+/// construct ([ADR-0018]).
+///
+/// [ADR-0018]: ../../docs/adr/0018-values-as-words.md
 #[test]
-fn a_string_constant_is_reported_not_emitted() {
+fn a_string_constant_is_emitted() {
     let compiled = harness::module("pub fun text(): String = \"hello\"\n");
 
     assert!(
-        compiled.diagnostics.iter().any(|diagnostic| {
-            matches!(
-                diagnostic,
-                CodegenDiag::Unsupported { what, .. } if *what == "a string constant",
-            )
-        }),
-        "the back end to report the string constant: {:?}",
+        compiled.diagnostics.is_empty(),
+        "the string constant to be emitted: {:?}",
         compiled.diagnostics,
     );
+    compiled.validate();
 }

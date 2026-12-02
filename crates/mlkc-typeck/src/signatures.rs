@@ -339,6 +339,11 @@ pub fn resolve_module_types(
                             );
                             diagnostics.extend(found);
                             types.insert_member(member_loc.clone(), ty.clone());
+                            // A class method crosses the ABI as the class declares it: every
+                            // dictionary of the class holds functions of one shape ([ADR-0040]).
+                            //
+                            // [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+                            types.insert_member_abi(member_loc.clone(), ty.clone());
                             methods.push(ClassMethodType::new(member_loc, ty, function.has_body));
                         },
                     }
@@ -522,9 +527,72 @@ pub fn resolve_module_types(
         ));
     }
 
+    resolve_member_abis(tree, &mut types, deps);
     check_impls(tree, &types, deps, &mut diagnostics);
 
     (types, diagnostics)
+}
+
+/// Records the type every impl member crosses the ABI as when a dictionary holds it
+/// ([ADR-0040]).
+///
+/// The type is the class's declared method type, with the class's own parameters, and not the
+/// impl's instantiation of it: a dictionary of one class holds functions of one shape, so a
+/// call through it has one shape whatever the impl is. The class may live in another module,
+/// which is why the type is resolved here, where the class's surface is at hand, and stored in
+/// the surface of the module that declares the impl.
+///
+/// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+fn resolve_member_abis(tree: &ItemTree, types: &mut ModuleTypes, deps: &CheckDeps) {
+    let mut abis = Vec::new();
+
+    for (item, _) in tree.entities() {
+        let Some(EntityData::Impl(data)) = tree.entity_data(item.clone()) else {
+            continue;
+        };
+        let Ok(implementation) = ImplLoc::try_from(item.clone()) else {
+            continue;
+        };
+        let entity = EntityLoc {
+            module: tree.module(),
+            item: implementation,
+        };
+        let Some(head) = types.implementation(&entity).and_then(|shape| shape.head()) else {
+            continue;
+        };
+        let Some(class) = class_shape(types, deps, head.class()) else {
+            continue;
+        };
+        let mlkc_hir_def::item_data::ImplBodyData::Members(members) = &data.body else {
+            continue;
+        };
+
+        for member in members {
+            if !matches!(member.data, ImplMember::Function(_)) {
+                continue;
+            }
+
+            let Some(method) = class
+                .methods()
+                .iter()
+                .find(|method| method.member().name == member.name)
+            else {
+                continue;
+            };
+
+            let member_loc = MemberLoc::with_disambiguator(
+                MemberOwner::Impl(entity.clone()),
+                member.name.clone(),
+                member.disambiguator,
+            );
+
+            abis.push((member_loc, method.ty().clone()));
+        }
+    }
+
+    for (member, ty) in abis {
+        types.insert_member_abi(member, ty);
+    }
 }
 
 /// Checks every impl of the module against the class its head names ([ADR-0036]).

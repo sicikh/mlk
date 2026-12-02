@@ -18,12 +18,45 @@ use mlkc_hir_ty::{CheckDeps, ClassApplication, Evidence, Ty};
 pub(crate) enum GoalResult {
     /// One impl matches, and its context is discharged.
     Solved(Evidence),
-    /// No impl matches, and the explicit impls that would have matched the goal.
-    Unsatisfied(Vec<EntityLoc<ImplLoc>>),
+    /// No impl discharges the goal: the explicit impls whose heads match, and the impls whose
+    /// context dropped them.
+    Unsatisfied {
+        explicit: Vec<EntityLoc<ImplLoc>>,
+        dropped: Vec<DroppedCandidate>,
+    },
     /// More than one impl matches, and no layer decides between them.
     Ambiguous(Vec<EntityLoc<ImplLoc>>),
     /// The goal cannot be decided here: it would read itself, and the check defers it.
     Deferred,
+}
+
+/// An impl whose head matches a goal but whose context the search could not discharge
+/// ([ADR-0037]).
+///
+/// A candidate dropped by its context does not make its layer fall through to an outer one:
+/// the nearer layer matched the head and owns the goal, and the failure names the context goal
+/// that dropped the candidate.
+///
+/// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct DroppedCandidate {
+    /// The impl the candidate would have built.
+    pub implementation: EntityLoc<ImplLoc>,
+    /// The context goal that dropped it.
+    pub goal: ClassApplication,
+}
+
+/// What one search layer found for a goal ([ADR-0037]).
+///
+/// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+#[derive(Debug, Default)]
+struct Layer {
+    /// How many impls of the layer matched the goal's head.
+    matched: usize,
+    /// The candidates whose contexts hold, or are still flexible, and the evidence each builds.
+    usable: Vec<(EntityLoc<ImplLoc>, Evidence)>,
+    /// The candidates whose context had no impl.
+    dropped: Vec<DroppedCandidate>,
 }
 
 /// The search for the impls that discharge the goals of one body.
@@ -83,25 +116,33 @@ impl<'a> Solver<'a> {
         visiting.push(goal.clone());
 
         // The layers of [ADR-0037]: the private impls of this module shadow the public ones,
-        // and the public ones are the closed set. An explicit impl is in neither.
+        // and the public ones are the closed set. An explicit impl is in neither. A layer that
+        // matched the head owns the goal, even when every candidate of it was dropped by its
+        // context: the search does not fall through to an outer layer.
         //
         // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
-        let mut candidates = {
+        let mut layer = {
             let private = self.candidates(goal, visiting, true);
 
-            if private.is_empty() {
-                self.candidates(goal, visiting, false)
-            } else {
+            if private.matched > 0 {
                 private
+            } else {
+                self.candidates(goal, visiting, false)
             }
         };
 
         visiting.pop();
 
-        match candidates.len() {
-            0 => GoalResult::Unsatisfied(self.explicit_matches(goal)),
+        if layer.usable.is_empty() {
+            return GoalResult::Unsatisfied {
+                explicit: self.explicit_matches(goal),
+                dropped: layer.dropped,
+            };
+        }
+
+        match layer.usable.len() {
             1 => {
-                let (_, evidence) = candidates.pop().unwrap_or_else(|| {
+                let (_, evidence) = layer.usable.pop().unwrap_or_else(|| {
                     unreachable!("a candidate of one is a candidate");
                 });
 
@@ -109,7 +150,8 @@ impl<'a> Solver<'a> {
             },
             _ => {
                 GoalResult::Ambiguous(
-                    candidates
+                    layer
+                        .usable
                         .into_iter()
                         .map(|(implementation, _)| implementation)
                         .collect(),
@@ -129,8 +171,8 @@ impl<'a> Solver<'a> {
         goal: &ClassApplication,
         visiting: &mut Vec<ClassApplication>,
         private: bool,
-    ) -> Vec<(EntityLoc<ImplLoc>, Evidence)> {
-        let mut candidates = Vec::new();
+    ) -> Layer {
+        let mut layer = Layer::default();
 
         for module in self.closed_set(goal.class(), goal.args()) {
             if private && module != self.module {
@@ -158,7 +200,9 @@ impl<'a> Solver<'a> {
                     continue;
                 };
 
-                let mut usable = true;
+                layer.matched += 1;
+
+                let mut dropped = None;
                 let mut evidence = Vec::new();
 
                 for context in shape.constraints() {
@@ -167,16 +211,30 @@ impl<'a> Solver<'a> {
                     match self.solve_goal(&context, visiting) {
                         GoalResult::Solved(found) => evidence.push(found),
                         GoalResult::Deferred => evidence.push(Evidence::Error),
-                        GoalResult::Unsatisfied(_) | GoalResult::Ambiguous(_) => {
-                            usable = false;
+                        GoalResult::Unsatisfied { .. } => {
+                            dropped = Some(context);
                             break;
+                        },
+                        GoalResult::Ambiguous(_) => {
+                            // An ambiguous context keeps the candidate, so the ambiguity stays
+                            // loud instead of letting another candidate win silently ([ADR-0037]).
+                            //
+                            // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+                            evidence.push(Evidence::Error);
                         },
                     }
                 }
 
-                if !usable {
+                if let Some(goal) = dropped {
+                    layer.dropped.push(DroppedCandidate {
+                        implementation: entity.clone(),
+                        goal,
+                    });
+
                     continue;
                 }
+
+                let mut usable = true;
 
                 // An alias declares the dictionary of its target at the alias's parameters:
                 // what the dictionary is is fixed where the alias is declared, and the use only
@@ -203,7 +261,9 @@ impl<'a> Solver<'a> {
                         continue;
                     };
 
-                    candidates.push((entity.clone(), alias.evidence(parameters, &args, &evidence)));
+                    layer
+                        .usable
+                        .push((entity.clone(), alias.evidence(parameters, &args, &evidence)));
 
                     continue;
                 }
@@ -244,9 +304,11 @@ impl<'a> Solver<'a> {
 
                         match solver.solve_goal(&goal, visiting) {
                             GoalResult::Solved(found) => superclasses.push(found),
-                            GoalResult::Deferred
-                            | GoalResult::Unsatisfied(_)
-                            | GoalResult::Ambiguous(_) => {
+                            GoalResult::Deferred | GoalResult::Ambiguous(_) => {
+                                superclasses.push(Evidence::Error);
+                            },
+                            GoalResult::Unsatisfied { .. } => {
+                                dropped = Some(goal);
                                 usable = false;
                                 break;
                             },
@@ -254,18 +316,27 @@ impl<'a> Solver<'a> {
                     }
                 }
 
-                if usable {
-                    candidates.push((entity.clone(), Evidence::Impl {
-                        implementation: entity.clone(),
-                        goal: goal.clone(),
-                        context: evidence,
-                        superclasses,
-                    }));
+                if !usable {
+                    if let Some(goal) = dropped {
+                        layer.dropped.push(DroppedCandidate {
+                            implementation: entity.clone(),
+                            goal,
+                        });
+                    }
+
+                    continue;
                 }
+
+                layer.usable.push((entity.clone(), Evidence::Impl {
+                    implementation: entity.clone(),
+                    goal: goal.clone(),
+                    context: evidence,
+                    superclasses,
+                }));
             }
         }
 
-        candidates
+        layer
     }
 
     /// The explicit impls of the closed set whose heads match the goal ([ADR-0037]).
@@ -696,7 +767,10 @@ mod tests {
 
         assert_eq!(
             solver.solve(&ClassApplication::new(class, vec![Ty::adt(int)])),
-            GoalResult::Unsatisfied(Vec::new()),
+            GoalResult::Unsatisfied {
+                explicit: Vec::new(),
+                dropped: Vec::new(),
+            },
         );
     }
 
@@ -769,6 +843,116 @@ mod tests {
     }
 
     #[test]
+    fn a_layer_that_matched_does_not_fall_through_to_an_outer_one() {
+        let (int, _) = basics();
+        let mut builder = builder("main");
+        builder.declare(
+            Some(Name::new("Eq")),
+            EntityData::Class(ClassData {
+                attributes: Attributes::default(),
+                visibility: Visibility::Public,
+                ..ClassData::default()
+            }),
+            ItemSyntaxLoc::root().child(0),
+        );
+        builder.declare(
+            Some(Name::new("Ord")),
+            EntityData::Class(ClassData {
+                attributes: Attributes::default(),
+                visibility: Visibility::Public,
+                ..ClassData::default()
+            }),
+            ItemSyntaxLoc::root().child(1),
+        );
+        builder.declare(
+            Some(Name::new("eq-private")),
+            EntityData::Impl(ImplData {
+                attributes: Attributes::default(),
+                ..ImplData::default()
+            }),
+            ItemSyntaxLoc::root().child(2),
+        );
+        builder.declare(
+            Some(Name::new("eq-public")),
+            EntityData::Impl(ImplData {
+                attributes: Attributes::default(),
+                visibility: Visibility::Public,
+                ..ImplData::default()
+            }),
+            ItemSyntaxLoc::root().child(3),
+        );
+
+        let tree = builder.finish();
+        let class = |name: &str| {
+            let (item, _) = tree
+                .entities()
+                .find(|(item, _)| item.name() == Some(&Name::new(name)))
+                .expect("the class");
+
+            EntityLoc {
+                module: tree.module(),
+                item: mlkc_hir_def::ClassLoc::try_from(item).expect("a class"),
+            }
+        };
+        let eq = class("Eq");
+        let ord = class("Ord");
+        let implementation = |name: &str| {
+            let (item, _) = tree
+                .entities()
+                .find(|(item, _)| item.name() == Some(&Name::new(name)))
+                .expect("the impl");
+
+            EntityLoc {
+                module: tree.module(),
+                item: mlkc_hir_def::ImplLoc::try_from(item).expect("an impl"),
+            }
+        };
+        let private = implementation("eq-private");
+        let public = implementation("eq-public");
+        let int_ty = Ty::adt(int.clone());
+
+        let mut types = ModuleTypes::new();
+        types.insert_impl(
+            private.clone(),
+            ImplType::new(
+                private,
+                Vec::new(),
+                Vec::new(),
+                false,
+                vec![ClassApplication::new(ord, vec![int_ty.clone()])],
+                Some(ClassApplication::new(eq.clone(), vec![int_ty.clone()])),
+                Vec::new(),
+                false,
+            ),
+        );
+        types.insert_impl(
+            public.clone(),
+            ImplType::new(
+                public,
+                Vec::new(),
+                Vec::new(),
+                false,
+                Vec::new(),
+                Some(ClassApplication::new(eq.clone(), vec![int_ty.clone()])),
+                Vec::new(),
+                true,
+            ),
+        );
+
+        let builtins = Builtins::new(int.clone(), int.clone(), int.clone(), int.clone());
+        let deps = CheckDeps::new(builtins).with_types(module(), std::sync::Arc::new(types));
+        let solver = Solver::new(&deps, module(), &[]);
+        let result = solver.solve(&ClassApplication::new(eq, vec![int_ty]));
+
+        let GoalResult::Unsatisfied { dropped, .. } = result else {
+            panic!("the private layer matched and must own the goal: {result:?}");
+        };
+
+        assert_eq!(dropped.len(), 1);
+        assert_eq!(dropped[0].goal.class(), &class("Ord"));
+    }
+
+    #[test]
     fn a_failed_goal_names_the_explicit_impls_that_match() {
         let (int, _) = basics();
         let mut builder = builder("main");
@@ -833,7 +1017,10 @@ mod tests {
 
         assert_eq!(
             solver.solve(&ClassApplication::new(class, vec![Ty::adt(int)])),
-            GoalResult::Unsatisfied(vec![implementation]),
+            GoalResult::Unsatisfied {
+                explicit: vec![implementation],
+                dropped: Vec::new(),
+            },
         );
     }
 }

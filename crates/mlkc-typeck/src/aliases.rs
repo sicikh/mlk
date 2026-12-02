@@ -520,11 +520,15 @@ impl EntryResolver<'_> {
 
         match solver.solve(goal) {
             GoalResult::Solved(evidence) => evidence,
-            GoalResult::Unsatisfied(explicit) => {
+            GoalResult::Unsatisfied { explicit, dropped } => {
                 diagnostics.push(TypeDiag::new(
                     TypeError::UnsatisfiedConstraint {
                         goal: goal.clone(),
                         explicit: explicit.into_iter().map(|entity| entity.item).collect(),
+                        dropped: dropped
+                            .into_iter()
+                            .map(|candidate| (candidate.implementation.item, candidate.goal))
+                            .collect(),
                     },
                     self.place.clone(),
                 ));
@@ -607,11 +611,15 @@ impl EntryResolver<'_> {
 
             match solver.solve(&goal) {
                 GoalResult::Solved(evidence) => superclasses.push(evidence),
-                GoalResult::Unsatisfied(explicit) => {
+                GoalResult::Unsatisfied { explicit, dropped } => {
                     diagnostics.push(TypeDiag::new(
                         TypeError::UnsatisfiedConstraint {
                             goal,
                             explicit: explicit.into_iter().map(|entity| entity.item).collect(),
+                            dropped: dropped
+                                .into_iter()
+                                .map(|candidate| (candidate.implementation.item, candidate.goal))
+                                .collect(),
                         },
                         self.place.clone(),
                     ));

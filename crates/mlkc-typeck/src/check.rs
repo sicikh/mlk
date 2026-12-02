@@ -491,11 +491,12 @@ impl Checker<'_> {
                         *slot = found;
                     }
                 },
-                crate::goal::GoalResult::Unsatisfied(explicit) => {
+                crate::goal::GoalResult::Unsatisfied { explicit, dropped } => {
                     self.report(
                         TypeError::UnsatisfiedConstraint {
                             goal: rigid,
                             explicit: explicit.into_iter().map(|entity| entity.item).collect(),
+                            dropped: dropped_candidates(dropped),
                         },
                         goal.expr,
                     );
@@ -1500,11 +1501,12 @@ impl Checker<'_> {
         for (goal, result) in results {
             match result {
                 crate::goal::GoalResult::Solved(_) | crate::goal::GoalResult::Deferred => {},
-                crate::goal::GoalResult::Unsatisfied(explicit) => {
+                crate::goal::GoalResult::Unsatisfied { explicit, dropped } => {
                     self.report(
                         TypeError::UnsatisfiedConstraint {
                             goal,
                             explicit: explicit.into_iter().map(|entity| entity.item).collect(),
+                            dropped: dropped_candidates(dropped),
                         },
                         expr,
                     );
@@ -2212,7 +2214,7 @@ impl Checker<'_> {
                                 crate::goal::GoalResult::Solved(evidence) => {
                                     superclasses.push(evidence);
                                 },
-                                crate::goal::GoalResult::Unsatisfied(explicit) => {
+                                crate::goal::GoalResult::Unsatisfied { explicit, dropped } => {
                                     self.report(
                                         TypeError::UnsatisfiedConstraint {
                                             goal: goal.clone(),
@@ -2220,6 +2222,7 @@ impl Checker<'_> {
                                                 .into_iter()
                                                 .map(|entity| entity.item)
                                                 .collect(),
+                                            dropped: dropped_candidates(dropped),
                                         },
                                         expr,
                                     );
@@ -2346,11 +2349,12 @@ impl Checker<'_> {
 
         match solver.solve(goal) {
             crate::goal::GoalResult::Solved(evidence) => Some(evidence),
-            crate::goal::GoalResult::Unsatisfied(explicit) => {
+            crate::goal::GoalResult::Unsatisfied { explicit, dropped } => {
                 self.report(
                     TypeError::UnsatisfiedConstraint {
                         goal: goal.clone(),
                         explicit: explicit.into_iter().map(|entity| entity.item).collect(),
+                        dropped: dropped_candidates(dropped),
                     },
                     expr,
                 );
@@ -3403,6 +3407,18 @@ impl Checker<'_> {
 /// methods, with the head's arguments substituted, after them ([ADR-0036]).
 ///
 /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+/// The impls a search dropped by their context, as a diagnostic names them ([ADR-0037]).
+///
+/// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+fn dropped_candidates(
+    dropped: Vec<crate::goal::DroppedCandidate>,
+) -> Vec<(ImplLoc, ClassApplication)> {
+    dropped
+        .into_iter()
+        .map(|candidate| (candidate.implementation.item, candidate.goal))
+        .collect()
+}
+
 fn class_members(
     deps: &CheckDeps,
     owner: &BodyEntityLoc,

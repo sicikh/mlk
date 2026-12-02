@@ -91,6 +91,11 @@ pub enum TypeError {
         goal: ClassApplication,
         /// The explicit impls that would have matched the goal, which search never offers.
         explicit: Vec<mlkc_hir_def::ImplLoc>,
+        /// The impls whose heads matched but whose context failed, each with the goal that
+        /// dropped it ([ADR-0037]).
+        ///
+        /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+        dropped: Vec<(mlkc_hir_def::ImplLoc, ClassApplication)>,
     },
     /// More than one impl matches a goal, and no layer decides between them.
     AmbiguousConstraint {
@@ -656,8 +661,18 @@ impl TypeError {
                      and the class declares `{expected}`"
                 )
             },
-            Self::UnsatisfiedConstraint { goal, explicit } => {
-                if explicit.is_empty() {
+            Self::UnsatisfiedConstraint {
+                goal,
+                explicit,
+                dropped,
+            } => {
+                if !dropped.is_empty() {
+                    format!(
+                        "no usable impl of `{goal}` is in scope: {} impls matched but their \
+                         context failed",
+                        dropped.len(),
+                    )
+                } else if explicit.is_empty() {
                     format!("no impl of `{goal}` is in scope")
                 } else {
                     format!(
@@ -1085,18 +1100,29 @@ impl TypeError {
                         .to_owned(),
                 ]
             },
-            Self::UnsatisfiedConstraint { explicit, .. } => {
-                explicit
+            Self::UnsatisfiedConstraint {
+                explicit, dropped, ..
+            } => {
+                let mut notes: Vec<String> = dropped
                     .iter()
-                    .filter_map(|implementation| {
-                        implementation.name().map(|name| {
-                            format!(
-                                "`{name:?}` is explicit, and a call passes it as an entry: \
-                             `{{{name:?}}}`"
-                            )
-                        })
+                    .map(|(implementation, goal)| {
+                        format!(
+                            "`{implementation:?}` matches, but its context needs `{goal}`, \
+                             which has no impl"
+                        )
                     })
-                    .collect()
+                    .collect();
+
+                notes.extend(explicit.iter().filter_map(|implementation| {
+                    implementation.name().map(|name| {
+                        format!(
+                            "`{name:?}` is explicit, and a call passes it as an entry: \
+                             `{{{name:?}}}`"
+                        )
+                    })
+                }));
+
+                notes
             },
             Self::RequiredNotAMember { .. } => {
                 vec![

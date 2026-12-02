@@ -24,6 +24,12 @@ use crate::LoweredBody;
 /// The name of the member a derived `Eq` provides.
 const EQ: &str = "eq";
 
+/// The name of the member a derived `Ord` provides.
+const COMPARE: &str = "compare";
+
+/// The data type an `Ord` comparison gives back.
+const ORDERING: &str = "Ordering";
+
 /// One data declaration and the class a clause derives for it.
 pub(crate) struct Derived<'a> {
     /// The name the data type is declared under.
@@ -53,19 +59,27 @@ impl Derived<'_> {
     /// clause is read ([`Derived::is_supported`]).
     pub(crate) fn member(&self) -> Option<ImplMemberData> {
         match self.class_name()?.as_str() {
-            "Eq" => Some(self.eq_member()),
+            "Eq" => Some(self.member_of(EQ, "Bool")),
+            "Ord" => Some(self.member_of(COMPARE, ORDERING)),
             _ => None,
         }
     }
 
     /// Whether the first version derives the class the clause names.
     pub(crate) fn is_supported(&self) -> bool {
-        matches!(self.class_name().as_ref().map(Name::as_str), Some("Eq"))
+        matches!(
+            self.class_name().as_ref().map(Name::as_str),
+            Some("Eq" | "Ord")
+        )
     }
 
     /// The name of the member the generated body is, if the class is one the compiler derives.
     pub(crate) fn member_name(&self) -> Option<Name> {
-        self.is_supported().then(|| Name::new(EQ))
+        match self.class_name()?.as_str() {
+            "Eq" => Some(Name::new(EQ)),
+            "Ord" => Some(Name::new(COMPARE)),
+            _ => None,
+        }
     }
 
     /// The constraints the generated bodies need, in the order the check numbers them.
@@ -143,7 +157,11 @@ impl Derived<'_> {
         builder.push_param(x);
         builder.push_param(y);
 
-        let root = self.eq_of(&mut builder, x, y);
+        let root = match self.class_name()?.as_str() {
+            "Eq" => self.eq_of(&mut builder, x, y),
+            "Ord" => self.compare_of(&mut builder, x, y),
+            _ => return None,
+        };
 
         builder.set_root(root);
 
@@ -154,14 +172,14 @@ impl Derived<'_> {
         })
     }
 
-    /// The signature of the generated `eq`, or `None` for a class the first version does not
-    /// derive.
-    fn eq_member(&self) -> ImplMemberData {
+    /// The signature of the generated member: the data type compared with itself, and the
+    /// result the class declares.
+    fn member_of(&self, member: &str, result: &str) -> ImplMemberData {
         let head = self.head();
-        let boolean = TypeRef::Path(PathData::ident(Name::new("Bool"), PathAnchor::Unresolved));
+        let result = TypeRef::Path(PathData::ident(Name::new(result), PathAnchor::Unresolved));
 
         ImplMemberData {
-            name: Name::new(EQ),
+            name: Name::new(member),
             disambiguator: 0,
             data: ImplMember::Function(FunctionData {
                 attributes: mlkc_hir_def::Attributes::default(),
@@ -173,7 +191,7 @@ impl Derived<'_> {
                         },
                         ParamData { ty: Some(head) },
                     ],
-                    ret: Some(boolean),
+                    ret: Some(result),
                 },
                 has_body: true,
                 type_parameters: Vec::new(),
@@ -361,6 +379,51 @@ impl Derived<'_> {
         })
     }
 
+    /// The expression that orders two values of the data type: a match of both, constructor by
+    /// constructor, and the lexicographic comparison of the fields of the constructor they
+    /// share ([ADR-0039]).
+    ///
+    /// [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
+    fn compare_of(&self, builder: &mut BodyBuilder, x: PatId, y: PatId) -> ExprId {
+        let x_expr = self.binding_expr(builder, "x", x);
+        let mut arms = Vec::with_capacity(self.data.constructors.len());
+
+        for (outer, constructor) in self.data.constructors.iter().enumerate() {
+            let (pat, x_fields) = self.constructor_pattern(builder, constructor, outer, "x");
+            let y_expr = self.binding_expr(builder, "y", y);
+            let mut inner_arms = Vec::with_capacity(self.data.constructors.len());
+
+            for (inner, other) in self.data.constructors.iter().enumerate() {
+                let (inner_pat, y_fields) = self.constructor_pattern(builder, other, inner, "y");
+                let body = if outer == inner {
+                    self.lexicographic(builder, &x_fields, &y_fields, constructor)
+                } else if outer < inner {
+                    self.ordering_expr(builder, "Less")
+                } else {
+                    self.ordering_expr(builder, "Greater")
+                };
+
+                inner_arms.push(MatchArm {
+                    pat: inner_pat,
+                    body,
+                });
+            }
+
+            arms.push(MatchArm {
+                pat,
+                body: builder.alloc_expr(Expr::Match {
+                    scrutinee: y_expr,
+                    arms: inner_arms,
+                }),
+            });
+        }
+
+        builder.alloc_expr(Expr::Match {
+            scrutinee: x_expr,
+            arms,
+        })
+    }
+
     /// The comparison of the full fields of two values of one constructor, joined by `&&`.
     fn compare_fields(
         &self,
@@ -372,12 +435,8 @@ impl Derived<'_> {
         let mut comparison: Option<ExprId> = None;
 
         for (index, (left, right)) in x_fields.iter().zip(y_fields).enumerate() {
-            let ty = if index < self.data.fields.len() {
-                &self.data.fields[index].ty
-            } else {
-                &constructor.fields[index - self.data.fields.len()].ty
-            };
-            let call = self.eq_call(builder, ty, *left, *right);
+            let ty = self.field_type(index, constructor);
+            let call = self.member_call(builder, ty, EQ, *left, *right);
 
             comparison = Some(match comparison {
                 Some(previous) => {
@@ -394,11 +453,44 @@ impl Derived<'_> {
         comparison.unwrap_or_else(|| builder.alloc_expr(Expr::Literal(Literal::Bool(true))))
     }
 
-    /// A call of the `eq` member that compares a field of `ty`.
-    fn eq_call(
+    /// The lexicographic comparison of the full fields of one constructor.
+    ///
+    /// The last field's comparison gives back its own result when it is not `Equal`; every
+    /// earlier field asks the same and falls through to the fields after it.
+    fn lexicographic(
+        &self,
+        builder: &mut BodyBuilder,
+        x_fields: &[ExprId],
+        y_fields: &[ExprId],
+        constructor: &ConstructorData,
+    ) -> ExprId {
+        let mut result = self.ordering_expr(builder, "Equal");
+
+        for (index, (left, right)) in x_fields.iter().zip(y_fields).enumerate().rev() {
+            let ty = self.field_type(index, constructor);
+            let call = self.member_call(builder, ty, COMPARE, *left, *right);
+
+            result = self.match_ordering(builder, call, result);
+        }
+
+        result
+    }
+
+    /// The type of the `index`th full field of one constructor.
+    fn field_type<'a>(&'a self, index: usize, constructor: &'a ConstructorData) -> &'a TypeRef {
+        if index < self.data.fields.len() {
+            &self.data.fields[index].ty
+        } else {
+            &constructor.fields[index - self.data.fields.len()].ty
+        }
+    }
+
+    /// A call of `member` that compares a field of `ty`.
+    fn member_call(
         &self,
         builder: &mut BodyBuilder,
         ty: &TypeRef,
+        member: &str,
         left: ExprId,
         right: ExprId,
     ) -> ExprId {
@@ -408,7 +500,7 @@ impl Derived<'_> {
                     root: PathRoot::Named(binder),
                     root_args: Vec::new(),
                     segments: vec![PathSegmentData {
-                        name: Name::new(EQ),
+                        name: Name::new(member),
                         args: Vec::new(),
                     }],
                     anchor: PathAnchor::Unresolved,
@@ -419,7 +511,7 @@ impl Derived<'_> {
             // A recursive field is the data type itself: the member reads itself through the
             // dictionary the impl built, which is the dictionary the body is called with.
             None => {
-                let path = PathData::ident(Name::new(EQ), PathAnchor::Unresolved);
+                let path = PathData::ident(Name::new(member), PathAnchor::Unresolved);
 
                 builder.intern_path(path)
             },
@@ -431,6 +523,58 @@ impl Derived<'_> {
             callee,
             args: vec![left, right],
         })
+    }
+
+    /// One constructor of `Ordering`, written where a value belongs.
+    fn ordering_expr(&self, builder: &mut BodyBuilder, constructor: &str) -> ExprId {
+        let path = PathData {
+            root: PathRoot::Named(Name::new(ORDERING)),
+            root_args: Vec::new(),
+            segments: vec![PathSegmentData {
+                name: Name::new(constructor),
+                args: Vec::new(),
+            }],
+            anchor: PathAnchor::Unresolved,
+        };
+        let path = builder.intern_path(path);
+
+        builder.alloc_expr(Expr::Path(path))
+    }
+
+    /// The result of one field's comparison: `Less` and `Greater` stand, and `Equal` is the
+    /// comparison of the fields after it.
+    fn match_ordering(
+        &self,
+        builder: &mut BodyBuilder,
+        scrutinee: ExprId,
+        equal: ExprId,
+    ) -> ExprId {
+        let mut arms = Vec::with_capacity(3);
+
+        for (constructor, body) in [("Less", None), ("Greater", None), ("Equal", Some(equal))] {
+            let body = body.unwrap_or_else(|| self.ordering_expr(builder, constructor));
+            let pat = self.ordering_pattern(builder, constructor);
+
+            arms.push(MatchArm { pat, body });
+        }
+
+        builder.alloc_expr(Expr::Match { scrutinee, arms })
+    }
+
+    /// The pattern of one constructor of `Ordering`.
+    fn ordering_pattern(&self, builder: &mut BodyBuilder, constructor: &str) -> PatId {
+        let path = PathData {
+            root: PathRoot::Named(Name::new(ORDERING)),
+            root_args: Vec::new(),
+            segments: vec![PathSegmentData {
+                name: Name::new(constructor),
+                args: Vec::new(),
+            }],
+            anchor: PathAnchor::Unresolved,
+        };
+        let path = builder.intern_path(path);
+
+        builder.alloc_pat(Pat::Path(path))
     }
 
     /// A pattern of one constructor that binds every full field, and the expressions that read

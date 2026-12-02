@@ -9,14 +9,14 @@ expression: snapshot
 Eq::neq:
 ```
 lir (entry b0) ret (ref i31)
-  params: v0: (ref #2), v1: eqref, v2: eqref, v3: eqref
-  locals: 4: (ref #2)
+  params: v0: (ref #6), v1: eqref, v2: eqref, v3: eqref
+  locals: 4: (ref #6)
   b0:
-    v4 = ref.cast (ref #9) v1
-    v5 = array.get #9.0 v4
-    v6(local 4) = ref.cast (ref #2) v5
-    v7 = struct.get #2.0 v6
-    v8 = call-ref #1 v7(v6, v1, v2, v3)
+    v4 = ref.cast (ref #19) v1
+    v5 = array.get #19.0 v4
+    v6(local 4) = ref.cast (ref #6) v5
+    v7 = struct.get #6.0 v6
+    v8 = call-ref #5 v7(v6, v1, v2, v3)
     v9 = i32.const 0
     v10 = i31.get_s v8
     v11 = i32.eq v10, v9
@@ -37,13 +37,13 @@ same:
 ```
 lir (entry b0) ret (ref i31)
   params: v0: eqref, v1: eqref, v2: eqref
-  locals: 3: (ref #2)
+  locals: 3: (ref #6)
   b0:
-    v3 = ref.cast (ref #9) v0
-    v4 = array.get #9.0 v3
-    v5(local 3) = ref.cast (ref #2) v4
-    v6 = struct.get #2.0 v5
-    v7 = call-ref #1 v6(v5, v0, v1, v2)
+    v3 = ref.cast (ref #19) v0
+    v4 = array.get #19.0 v3
+    v5(local 3) = ref.cast (ref #6) v4
+    v6 = struct.get #6.0 v5
+    v7 = call-ref #5 v6(v5, v0, v1, v2)
     return v7
 ```
 
@@ -54,16 +54,224 @@ Structure:
   return v7
 ```
 
+`fun compare`
+
+compare:
+```
+lir (entry b0) ret eqref
+  params: v0: eqref, v1: eqref, v2: eqref
+  locals: 3: (ref #8)
+  b0:
+    v3 = ref.cast (ref #20) v0
+    v4 = array.get #20.1 v3
+    v5(local 3) = ref.cast (ref #8) v4
+    v6 = struct.get #8.0 v5
+    v7 = call-ref #7 v6(v5, v0, v1, v2)
+    return v7
+```
+
+Structure:
+
+```
+  leaf b0
+  return v7
+```
+
+`fun is-less`
+
+is-less:
+```
+lir (entry b0) ret (ref i31)
+  params: v0: eqref
+  locals: 1: (ref i31)
+  b0:
+    v2 = ref.cast (ref #15) v0
+    v3 = struct.get #15.0 v2
+    v4 = i31.get_s v3
+    v5 = i32.const 0
+    v6 = i32.eq v4, v5
+    branch v6 -> b2, b3
+  b1(v1(local 1): (ref i31)):
+    return v1
+  b2:
+    v9 = i32.const 1
+    v10 = ref.i31 v9
+    goto b1(v10)
+  b3:
+    v7 = i32.const 0
+    v8 = ref.i31 v7
+    goto b1(v8)
+```
+
+Structure:
+
+```
+  block b1:
+    leaf b0
+    if v6:
+      leaf b2
+      params b1(v10)
+      br 1 -> b1
+    else:
+      leaf b3
+      params b1(v8)
+      br 1 -> b1
+  leaf b1
+  return v1
+```
+
+`fun main`
+
+main:
+```
+lir (entry b0) ret (ref i31)
+  locals: 0: (ref i31), 1: (ref i31), 2: (ref i31), 3: (ref i31), 4: (ref i31), 5: (ref i31)
+  b0:
+    v0 = i32.const 0
+    v1 = ref.i31 v0
+    v2 = struct.new #10(v1)
+    v3 = i32.const 0
+    v4 = ref.i31 v3
+    v5 = struct.new #10(v4)
+    v6 = ref.func $6
+    v7 = struct.new #6(v6)
+    v8 = ref.func $1
+    v9 = struct.new #6(v8)
+    v10 = array.new #19(v7, v9)
+    v11 = call $2(v10, v2, v5)
+    v12(local 0) = call $0(v11)
+    v13 = i32.const 0
+    v14 = ref.i31 v13
+    v15 = struct.new #10(v14)
+    v16 = i32.const 1
+    v17 = ref.i31 v16
+    v18 = struct.new #11(v17)
+    v19 = ref.func $6
+    v20 = struct.new #6(v19)
+    v21 = ref.func $1
+    v22 = struct.new #6(v21)
+    v23 = array.new #19(v20, v22)
+    v24 = call $2(v23, v15, v18)
+    v25(local 1) = call $0(v24)
+    v26 = i32.const 0
+    v27 = ref.i31 v26
+    v28 = struct.new #13(v27)
+    v29 = i32.const 1
+    v30 = ref.i31 v29
+    v31 = struct.new #14(v30, v28)
+    v32 = i32.const 0
+    v33 = ref.i31 v32
+    v34 = struct.new #13(v33)
+    v35 = i32.const 1
+    v36 = ref.i31 v35
+    v37 = struct.new #14(v36, v34)
+    v38 = ref.func $8
+    v39 = struct.new #6(v38)
+    v40 = ref.func $1
+    v41 = struct.new #6(v40)
+    v42 = array.new #19(v39, v41)
+    v43 = call $2(v42, v31, v37)
+    v44(local 2) = call $0(v43)
+    v45 = i32.const 0
+    v46 = ref.i31 v45
+    v47 = struct.new #10(v46)
+    v48 = i32.const 1
+    v49 = ref.i31 v48
+    v50 = struct.new #11(v49)
+    v51 = ref.func $6
+    v52 = struct.new #6(v51)
+    v53 = ref.func $1
+    v54 = struct.new #6(v53)
+    v55 = array.new #19(v52, v54)
+    v56 = ref.func $7
+    v57 = struct.new #8(v56)
+    v58 = array.new #20(v55, v57)
+    v59 = call $3(v58, v47, v50)
+    v60 = call $4(v59)
+    v61(local 3) = call $0(v60)
+    v62 = i32.const 1
+    v63 = ref.i31 v62
+    v64 = struct.new #11(v63)
+    v65 = i32.const 0
+    v66 = ref.i31 v65
+    v67 = struct.new #10(v66)
+    v68 = ref.func $6
+    v69 = struct.new #6(v68)
+    v70 = ref.func $1
+    v71 = struct.new #6(v70)
+    v72 = array.new #19(v69, v71)
+    v73 = ref.func $7
+    v74 = struct.new #8(v73)
+    v75 = array.new #20(v72, v74)
+    v76 = call $3(v75, v64, v67)
+    v77 = call $4(v76)
+    v78(local 4) = call $0(v77)
+    v79 = i32.const 0
+    v80 = ref.i31 v79
+    v81 = struct.new #13(v80)
+    v82 = i32.const 0
+    v83 = ref.i31 v82
+    v84 = struct.new #13(v83)
+    v85 = i32.const 1
+    v86 = ref.i31 v85
+    v87 = struct.new #14(v86, v84)
+    v88 = ref.func $8
+    v89 = struct.new #6(v88)
+    v90 = ref.func $1
+    v91 = struct.new #6(v90)
+    v92 = array.new #19(v89, v91)
+    v93 = ref.func $9
+    v94 = struct.new #8(v93)
+    v95 = array.new #20(v92, v94)
+    v96 = call $3(v95, v81, v87)
+    v97 = call $4(v96)
+    v98(local 5) = call $0(v97)
+    v99 = i32.const 0
+    v100 = ref.i31 v99
+    v101 = struct.new #13(v100)
+    v102 = i32.const 1
+    v103 = ref.i31 v102
+    v104 = struct.new #14(v103, v101)
+    v105 = i32.const 0
+    v106 = ref.i31 v105
+    v107 = struct.new #13(v106)
+    v108 = i32.const 1
+    v109 = ref.i31 v108
+    v110 = struct.new #14(v109, v107)
+    v111 = i32.const 1
+    v112 = ref.i31 v111
+    v113 = struct.new #14(v112, v110)
+    v114 = ref.func $8
+    v115 = struct.new #6(v114)
+    v116 = ref.func $1
+    v117 = struct.new #6(v116)
+    v118 = array.new #19(v115, v117)
+    v119 = ref.func $9
+    v120 = struct.new #8(v119)
+    v121 = array.new #20(v118, v120)
+    v122 = call $3(v121, v104, v113)
+    v123 = call $4(v122)
+    v124 = call $0(v123)
+    return v124
+```
+
+Structure:
+
+```
+  leaf b0
+  return v124
+```
+
 `member impl level-eq::eq`
 
 level-eq::eq:
 ```
 lir (entry b0) ret (ref i31)
-  params: v0: (ref #2), v1: eqref, v2: eqref, v3: eqref
+  params: v0: (ref #6), v1: eqref, v2: eqref, v3: eqref
   locals: 4: (ref i31), 5: (ref i31), 6: (ref i31)
   b0:
-    v7 = ref.cast (ref #3) v2
-    v8 = struct.get #3.0 v7
+    v7 = ref.cast (ref #9) v2
+    v8 = struct.get #9.0 v7
     v9 = i31.get_s v8
     v10 = i32.const 0
     v11 = i32.eq v9, v10
@@ -73,15 +281,15 @@ lir (entry b0) ret (ref i31)
   b2:
     unreachable
   b3:
-    v31 = ref.cast (ref #3) v3
-    v32 = struct.get #3.0 v31
+    v31 = ref.cast (ref #9) v3
+    v32 = struct.get #9.0 v31
     v33 = i31.get_s v32
     v34 = i32.const 0
     v35 = i32.eq v33, v34
     branch v35 -> b7, b8
   b4:
-    v12 = ref.cast (ref #3) v2
-    v13 = struct.get #3.0 v12
+    v12 = ref.cast (ref #9) v2
+    v13 = struct.get #9.0 v12
     v14 = i31.get_s v13
     v15 = i32.const 1
     v16 = i32.eq v14, v15
@@ -95,8 +303,8 @@ lir (entry b0) ret (ref i31)
     v44 = ref.i31 v43
     goto b5(v44)
   b8:
-    v36 = ref.cast (ref #3) v3
-    v37 = struct.get #3.0 v36
+    v36 = ref.cast (ref #9) v3
+    v37 = struct.get #9.0 v36
     v38 = i31.get_s v37
     v39 = i32.const 1
     v40 = i32.eq v38, v39
@@ -106,8 +314,8 @@ lir (entry b0) ret (ref i31)
     v42 = ref.i31 v41
     goto b5(v42)
   b10:
-    v17 = ref.cast (ref #3) v3
-    v18 = struct.get #3.0 v17
+    v17 = ref.cast (ref #9) v3
+    v18 = struct.get #9.0 v17
     v19 = i31.get_s v18
     v20 = i32.const 0
     v21 = i32.eq v19, v20
@@ -121,8 +329,8 @@ lir (entry b0) ret (ref i31)
     v30 = ref.i31 v29
     goto b11(v30)
   b14:
-    v22 = ref.cast (ref #3) v3
-    v23 = struct.get #3.0 v22
+    v22 = ref.cast (ref #9) v3
+    v23 = struct.get #9.0 v22
     v24 = i31.get_s v23
     v25 = i32.const 1
     v26 = i32.eq v24, v25
@@ -185,45 +393,139 @@ Structure:
   return v4
 ```
 
-`member impl box-eq::eq`
+`member impl level-ord::compare`
 
-box-eq::eq:
+level-ord::compare:
 ```
-lir (entry b0) ret (ref i31)
-  params: v0: (ref #2), v1: eqref, v2: eqref, v3: eqref
-  locals: 4: eqref, 5: (ref #2), 6: (ref i31)
+lir (entry b0) ret eqref
+  params: v0: (ref #8), v1: eqref, v2: eqref, v3: eqref
+  locals: 4: eqref, 5: eqref, 6: eqref
   b0:
-    goto b3
-  b1:
-    return v10
+    v7 = ref.cast (ref #9) v2
+    v8 = struct.get #9.0 v7
+    v9 = i31.get_s v8
+    v10 = i32.const 0
+    v11 = i32.eq v9, v10
+    branch v11 -> b3, b4
+  b1(v4(local 4): eqref):
+    return v4
   b2:
     unreachable
   b3:
-    goto b6
+    v33 = ref.cast (ref #9) v3
+    v34 = struct.get #9.0 v33
+    v35 = i31.get_s v34
+    v36 = i32.const 0
+    v37 = i32.eq v35, v36
+    branch v37 -> b7, b8
   b4:
-    goto b1
-  b5:
-    unreachable
+    v12 = ref.cast (ref #9) v2
+    v13 = struct.get #9.0 v12
+    v14 = i31.get_s v13
+    v15 = i32.const 1
+    v16 = i32.eq v14, v15
+    branch v16 -> b10, b2
+  b5(v5(local 5): eqref):
+    goto b1(v5)
   b6:
-    v4 = ref.cast (ref #9) v1
-    v5(local 4) = array.get #9.2 v4
-    v6 = ref.cast (ref #9) v5
-    v7 = array.get #9.0 v6
-    v8(local 5) = ref.cast (ref #2) v7
-    v9 = struct.get #2.0 v8
-    v10(local 6) = call-ref #1 v9(v8, v5, v2, v3)
-    goto b4
+    unreachable
+  b7:
+    v46 = i32.const 1
+    v47 = ref.i31 v46
+    v48 = struct.new #17(v47)
+    goto b5(v48)
+  b8:
+    v38 = ref.cast (ref #9) v3
+    v39 = struct.get #9.0 v38
+    v40 = i31.get_s v39
+    v41 = i32.const 1
+    v42 = i32.eq v40, v41
+    branch v42 -> b9, b6
+  b9:
+    v43 = i32.const 0
+    v44 = ref.i31 v43
+    v45 = struct.new #16(v44)
+    goto b5(v45)
+  b10:
+    v17 = ref.cast (ref #9) v3
+    v18 = struct.get #9.0 v17
+    v19 = i31.get_s v18
+    v20 = i32.const 0
+    v21 = i32.eq v19, v20
+    branch v21 -> b13, b14
+  b11(v6(local 6): eqref):
+    goto b1(v6)
+  b12:
+    unreachable
+  b13:
+    v30 = i32.const 2
+    v31 = ref.i31 v30
+    v32 = struct.new #18(v31)
+    goto b11(v32)
+  b14:
+    v22 = ref.cast (ref #9) v3
+    v23 = struct.get #9.0 v22
+    v24 = i31.get_s v23
+    v25 = i32.const 1
+    v26 = i32.eq v24, v25
+    branch v26 -> b15, b12
+  b15:
+    v27 = i32.const 1
+    v28 = ref.i31 v27
+    v29 = struct.new #17(v28)
+    goto b11(v29)
 ```
 
 Structure:
 
 ```
-  leaf b0
-  leaf b3
-  leaf b6
-  leaf b4
+  block b1:
+    leaf b0
+    if v11:
+      block b5:
+        leaf b3
+        if v37:
+          leaf b7
+          params b5(v48)
+          br 1 -> b5
+        else:
+          leaf b8
+          if v42:
+            leaf b9
+            params b5(v45)
+            br 2 -> b5
+          else:
+            leaf b6
+            unreachable
+      leaf b5
+      params b1(v5)
+      br 1 -> b1
+    else:
+      leaf b4
+      if v16:
+        block b11:
+          leaf b10
+          if v21:
+            leaf b13
+            params b11(v32)
+            br 1 -> b11
+          else:
+            leaf b14
+            if v26:
+              leaf b15
+              params b11(v29)
+              br 2 -> b11
+            else:
+              leaf b12
+              unreachable
+        leaf b11
+        params b1(v6)
+        br 2 -> b1
+      else:
+        leaf b2
+        unreachable
   leaf b1
-  return v10
+  return v4
 ```
 
 `member impl nat-eq::eq`
@@ -231,11 +533,11 @@ Structure:
 nat-eq::eq:
 ```
 lir (entry b0) ret (ref i31)
-  params: v0: (ref #2), v1: eqref, v2: eqref, v3: eqref
-  locals: 4: (ref i31), 5: (ref i31), 6: (ref i31), 7: eqref, 8: eqref, 9: (ref #2), 10: eqref
+  params: v0: (ref #6), v1: eqref, v2: eqref, v3: eqref
+  locals: 4: (ref i31), 5: (ref i31), 6: (ref i31), 7: eqref, 8: eqref, 9: (ref #6), 10: eqref
   b0:
-    v7 = ref.cast (ref #6) v2
-    v8 = struct.get #6.0 v7
+    v7 = ref.cast (ref #12) v2
+    v8 = struct.get #12.0 v7
     v9 = i31.get_s v8
     v10 = i32.const 0
     v11 = i32.eq v9, v10
@@ -245,15 +547,15 @@ lir (entry b0) ret (ref i31)
   b2:
     unreachable
   b3:
-    v38 = ref.cast (ref #6) v3
-    v39 = struct.get #6.0 v38
+    v38 = ref.cast (ref #12) v3
+    v39 = struct.get #12.0 v38
     v40 = i31.get_s v39
     v41 = i32.const 0
     v42 = i32.eq v40, v41
     branch v42 -> b7, b8
   b4:
-    v12 = ref.cast (ref #6) v2
-    v13 = struct.get #6.0 v12
+    v12 = ref.cast (ref #12) v2
+    v13 = struct.get #12.0 v12
     v14 = i31.get_s v13
     v15 = i32.const 1
     v16 = i32.eq v14, v15
@@ -267,8 +569,8 @@ lir (entry b0) ret (ref i31)
     v53 = ref.i31 v52
     goto b5(v53)
   b8:
-    v43 = ref.cast (ref #6) v3
-    v44 = struct.get #6.0 v43
+    v43 = ref.cast (ref #12) v3
+    v44 = struct.get #12.0 v43
     v45 = i31.get_s v44
     v46 = i32.const 1
     v47 = i32.eq v45, v46
@@ -278,19 +580,19 @@ lir (entry b0) ret (ref i31)
     v51 = ref.i31 v50
     goto b5(v51)
   b10:
-    v48 = ref.cast (ref #8) v3
-    v49(local 10) = struct.get #8.1 v48
+    v48 = ref.cast (ref #14) v3
+    v49(local 10) = struct.get #14.1 v48
     goto b9
   b11:
-    v19 = ref.cast (ref #6) v3
-    v20 = struct.get #6.0 v19
+    v19 = ref.cast (ref #12) v3
+    v20 = struct.get #12.0 v19
     v21 = i31.get_s v20
     v22 = i32.const 0
     v23 = i32.eq v21, v22
     branch v23 -> b15, b16
   b12:
-    v17 = ref.cast (ref #8) v2
-    v18(local 7) = struct.get #8.1 v17
+    v17 = ref.cast (ref #14) v2
+    v18(local 7) = struct.get #14.1 v17
     goto b11
   b13(v6(local 6): (ref i31)):
     goto b1(v6)
@@ -301,22 +603,22 @@ lir (entry b0) ret (ref i31)
     v37 = ref.i31 v36
     goto b13(v37)
   b16:
-    v24 = ref.cast (ref #6) v3
-    v25 = struct.get #6.0 v24
+    v24 = ref.cast (ref #12) v3
+    v25 = struct.get #12.0 v24
     v26 = i31.get_s v25
     v27 = i32.const 1
     v28 = i32.eq v26, v27
     branch v28 -> b18, b14
   b17:
-    v31 = ref.cast (ref #9) v1
-    v32 = array.get #9.0 v31
-    v33(local 9) = ref.cast (ref #2) v32
-    v34 = struct.get #2.0 v33
-    v35 = call-ref #1 v34(v33, v1, v18, v30)
+    v31 = ref.cast (ref #19) v1
+    v32 = array.get #19.0 v31
+    v33(local 9) = ref.cast (ref #6) v32
+    v34 = struct.get #6.0 v33
+    v35 = call-ref #5 v34(v33, v1, v18, v30)
     goto b13(v35)
   b18:
-    v29 = ref.cast (ref #8) v3
-    v30(local 8) = struct.get #8.1 v29
+    v29 = ref.cast (ref #14) v3
+    v30(local 8) = struct.get #14.1 v29
     goto b17
 ```
 
@@ -361,6 +663,217 @@ Structure:
               leaf b18
               leaf b17
               params b13(v35)
+              br 2 -> b13
+            else:
+              leaf b14
+              unreachable
+        leaf b13
+        params b1(v6)
+        br 2 -> b1
+      else:
+        leaf b2
+        unreachable
+  leaf b1
+  return v4
+```
+
+`member impl nat-ord::compare`
+
+nat-ord::compare:
+```
+lir (entry b0) ret eqref
+  params: v0: (ref #8), v1: eqref, v2: eqref, v3: eqref
+  locals: 4: eqref, 5: eqref, 6: eqref, 7: eqref, 8: eqref, 9: eqref, 10: (ref #8), 11: eqref, 12: eqref
+  b0:
+    v8 = ref.cast (ref #12) v2
+    v9 = struct.get #12.0 v8
+    v10 = i31.get_s v9
+    v11 = i32.const 0
+    v12 = i32.eq v10, v11
+    branch v12 -> b3, b4
+  b1(v4(local 4): eqref):
+    return v4
+  b2:
+    unreachable
+  b3:
+    v64 = ref.cast (ref #12) v3
+    v65 = struct.get #12.0 v64
+    v66 = i31.get_s v65
+    v67 = i32.const 0
+    v68 = i32.eq v66, v67
+    branch v68 -> b7, b8
+  b4:
+    v13 = ref.cast (ref #12) v2
+    v14 = struct.get #12.0 v13
+    v15 = i31.get_s v14
+    v16 = i32.const 1
+    v17 = i32.eq v15, v16
+    branch v17 -> b12, b2
+  b5(v5(local 5): eqref):
+    goto b1(v5)
+  b6:
+    unreachable
+  b7:
+    v79 = i32.const 1
+    v80 = ref.i31 v79
+    v81 = struct.new #17(v80)
+    goto b5(v81)
+  b8:
+    v69 = ref.cast (ref #12) v3
+    v70 = struct.get #12.0 v69
+    v71 = i31.get_s v70
+    v72 = i32.const 1
+    v73 = i32.eq v71, v72
+    branch v73 -> b10, b6
+  b9:
+    v76 = i32.const 0
+    v77 = ref.i31 v76
+    v78 = struct.new #16(v77)
+    goto b5(v78)
+  b10:
+    v74 = ref.cast (ref #14) v3
+    v75(local 12) = struct.get #14.1 v74
+    goto b9
+  b11:
+    v20 = ref.cast (ref #12) v3
+    v21 = struct.get #12.0 v20
+    v22 = i31.get_s v21
+    v23 = i32.const 0
+    v24 = i32.eq v22, v23
+    branch v24 -> b15, b16
+  b12:
+    v18 = ref.cast (ref #14) v2
+    v19(local 8) = struct.get #14.1 v18
+    goto b11
+  b13(v6(local 6): eqref):
+    goto b1(v6)
+  b14:
+    unreachable
+  b15:
+    v61 = i32.const 2
+    v62 = ref.i31 v61
+    v63 = struct.new #18(v62)
+    goto b13(v63)
+  b16:
+    v25 = ref.cast (ref #12) v3
+    v26 = struct.get #12.0 v25
+    v27 = i31.get_s v26
+    v28 = i32.const 1
+    v29 = i32.eq v27, v28
+    branch v29 -> b18, b14
+  b17:
+    v32 = ref.cast (ref #20) v1
+    v33 = array.get #20.1 v32
+    v34(local 10) = ref.cast (ref #8) v33
+    v35 = struct.get #8.0 v34
+    v36(local 11) = call-ref #7 v35(v34, v1, v19, v31)
+    v37 = ref.cast (ref #15) v36
+    v38 = struct.get #15.0 v37
+    v39 = i31.get_s v38
+    v40 = i32.const 0
+    v41 = i32.eq v39, v40
+    branch v41 -> b21, b22
+  b18:
+    v30 = ref.cast (ref #14) v3
+    v31(local 9) = struct.get #14.1 v30
+    goto b17
+  b19(v7(local 7): eqref):
+    goto b13(v7)
+  b20:
+    unreachable
+  b21:
+    v58 = i32.const 0
+    v59 = ref.i31 v58
+    v60 = struct.new #16(v59)
+    goto b19(v60)
+  b22:
+    v42 = ref.cast (ref #15) v36
+    v43 = struct.get #15.0 v42
+    v44 = i31.get_s v43
+    v45 = i32.const 2
+    v46 = i32.eq v44, v45
+    branch v46 -> b23, b24
+  b23:
+    v55 = i32.const 2
+    v56 = ref.i31 v55
+    v57 = struct.new #18(v56)
+    goto b19(v57)
+  b24:
+    v47 = ref.cast (ref #15) v36
+    v48 = struct.get #15.0 v47
+    v49 = i31.get_s v48
+    v50 = i32.const 1
+    v51 = i32.eq v49, v50
+    branch v51 -> b25, b20
+  b25:
+    v52 = i32.const 1
+    v53 = ref.i31 v52
+    v54 = struct.new #17(v53)
+    goto b19(v54)
+```
+
+Structure:
+
+```
+  block b1:
+    leaf b0
+    if v12:
+      block b5:
+        leaf b3
+        if v68:
+          leaf b7
+          params b5(v81)
+          br 1 -> b5
+        else:
+          leaf b8
+          if v73:
+            leaf b10
+            leaf b9
+            params b5(v78)
+            br 2 -> b5
+          else:
+            leaf b6
+            unreachable
+      leaf b5
+      params b1(v5)
+      br 1 -> b1
+    else:
+      leaf b4
+      if v17:
+        leaf b12
+        block b13:
+          leaf b11
+          if v24:
+            leaf b15
+            params b13(v63)
+            br 1 -> b13
+          else:
+            leaf b16
+            if v29:
+              leaf b18
+              block b19:
+                leaf b17
+                if v41:
+                  leaf b21
+                  params b19(v60)
+                  br 1 -> b19
+                else:
+                  leaf b22
+                  if v46:
+                    leaf b23
+                    params b19(v57)
+                    br 2 -> b19
+                  else:
+                    leaf b24
+                    if v51:
+                      leaf b25
+                      params b19(v54)
+                      br 3 -> b19
+                    else:
+                      leaf b20
+                      unreachable
+              leaf b19
+              params b13(v7)
               br 2 -> b13
             else:
               leaf b14

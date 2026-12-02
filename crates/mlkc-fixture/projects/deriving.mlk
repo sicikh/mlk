@@ -1,9 +1,10 @@
-// What a `deriving` clause generates: a structural `Eq` for a nullary data type, for a data
-// type with a parameter (its context binds the element's dictionary), and for a recursive data
-// type (a field reads the member through the dictionary the body is called with)
-// ([ADR-0039]).
+// What a `deriving` clause generates: a structural `Eq` and `Ord` for data types with no
+// parameter and for a recursive one. A derived `Ord` needs `Eq` as its superclass, and the
+// dictionary it builds embeds the derived `Eq` ([ADR-0039]).
 
 //- /main.mlk
+
+pub data Ordering = Less | Equal | Greater
 
 pub class Eq[a] =
     required eq
@@ -11,13 +12,34 @@ pub class Eq[a] =
     fun neq(x: a, y: a): Bool = eq(x, y) == false
 end
 
-pub data Level = Low | High
-    deriving level-eq : Eq
+pub class Ord[a] : Eq[a] =
+    fun compare(x: a, y: a): Ordering
+end
 
-pub data Box[a] = Box(inner: a)
-    deriving box-eq : Eq
+pub data Level = Low | High
+    deriving level-eq : Eq,
+             level-ord : Ord
 
 pub data Nat = Zero | Succ(previous: Nat)
-    deriving nat-eq : Eq
+    deriving nat-eq : Eq,
+             nat-ord : Ord
 
 pub fun same[a]{eq-a : Eq[a]}(x: a, y: a): Bool = eq-a::eq(x, y)
+
+pub fun compare[a]{ord-a : Ord[a]}(x: a, y: a): Ordering = ord-a::compare(x, y)
+
+pub fun is-less(ordering: Ordering): Bool =
+    match ordering with
+    | Ordering::Less => true
+    | _ => false
+    end
+
+#[entry]
+pub fun main(): Unit =
+    let one = print-bool(same(Level::Low, Level::Low)) in
+    let two = print-bool(same(Level::Low, Level::High)) in
+    let three = print-bool(same(Nat::Succ(Nat::Zero), Nat::Succ(Nat::Zero))) in
+    let four = print-bool(is-less(compare(Level::Low, Level::High))) in
+    let five = print-bool(is-less(compare(Level::High, Level::Low))) in
+    let six = print-bool(is-less(compare(Nat::Zero, Nat::Succ(Nat::Zero)))) in
+    print-bool(is-less(compare(Nat::Succ(Nat::Zero), Nat::Succ(Nat::Succ(Nat::Zero)))))

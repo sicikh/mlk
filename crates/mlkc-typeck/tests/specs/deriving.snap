@@ -9,18 +9,25 @@ expression: snapshot
 ```
 MODULE TYPES
   fun same: ('0, '0) -> Bool
+  fun compare: ('0, '0) -> Ordering
+  fun is-less: (Ordering) -> Bool
+  fun main: () -> Unit
+  data Ordering = Less | Equal | Greater
   data Level = Low | High
-  data Box = Box(inner: '0)
   data Nat = Zero | Succ(previous: Nat)
   class Eq
     parameter: Type
     member eq: ('0, '0) -> Bool
     member neq: ('0, '0) -> Bool [default]
     required: eq
+  class Ord
+    parameter: Type
+    superclass: Eq['0]
+    member compare: ('0, '0) -> Ordering
   impl level-eq: Eq[Level]
-  impl box-eq: Eq[Box['0]]
-    context: Eq['0]
+  impl level-ord: Ord[Level]
   impl nat-eq: Eq[Nat]
+  impl nat-ord: Ord[Nat]
 ```
 
 ### Checked Bodies
@@ -51,6 +58,111 @@ CHECKED BODY
   pat #1: '0
 ```
 
+`fun compare`
+
+```
+CHECKED BODY
+  expr #0: ('0, '0) -> Ordering
+  expr #1: '0
+  expr #2: '0
+  expr #3: Ordering
+  pat #0: '0
+  pat #1: '0
+```
+
+`fun is-less`
+
+```
+CHECKED BODY
+  expr #0: Ordering
+  expr #1: Bool
+  expr #2: Bool
+  expr #3: Bool
+  pat #0: Ordering
+  pat #1: Ordering
+  pat #2: Ordering
+```
+
+`fun main`
+
+```
+CHECKED BODY
+  expr #0: (Bool) -> Unit
+  expr #1: (Level, Level) -> Bool
+  expr #2: Level
+  expr #3: Level
+  expr #4: Bool
+  expr #5: Unit
+  expr #6: (Bool) -> Unit
+  expr #7: (Level, Level) -> Bool
+  expr #8: Level
+  expr #9: Level
+  expr #10: Bool
+  expr #11: Unit
+  expr #12: (Bool) -> Unit
+  expr #13: (Nat, Nat) -> Bool
+  expr #14: (Nat) -> Nat
+  expr #15: Nat
+  expr #16: Nat
+  expr #17: (Nat) -> Nat
+  expr #18: Nat
+  expr #19: Nat
+  expr #20: Bool
+  expr #21: Unit
+  expr #22: (Bool) -> Unit
+  expr #23: (Ordering) -> Bool
+  expr #24: (Level, Level) -> Ordering
+  expr #25: Level
+  expr #26: Level
+  expr #27: Ordering
+  expr #28: Bool
+  expr #29: Unit
+  expr #30: (Bool) -> Unit
+  expr #31: (Ordering) -> Bool
+  expr #32: (Level, Level) -> Ordering
+  expr #33: Level
+  expr #34: Level
+  expr #35: Ordering
+  expr #36: Bool
+  expr #37: Unit
+  expr #38: (Bool) -> Unit
+  expr #39: (Ordering) -> Bool
+  expr #40: (Nat, Nat) -> Ordering
+  expr #41: Nat
+  expr #42: (Nat) -> Nat
+  expr #43: Nat
+  expr #44: Nat
+  expr #45: Ordering
+  expr #46: Bool
+  expr #47: Unit
+  expr #48: (Bool) -> Unit
+  expr #49: (Ordering) -> Bool
+  expr #50: (Nat, Nat) -> Ordering
+  expr #51: (Nat) -> Nat
+  expr #52: Nat
+  expr #53: Nat
+  expr #54: (Nat) -> Nat
+  expr #55: (Nat) -> Nat
+  expr #56: Nat
+  expr #57: Nat
+  expr #58: Nat
+  expr #59: Ordering
+  expr #60: Bool
+  expr #61: Unit
+  expr #62: Unit
+  expr #63: Unit
+  expr #64: Unit
+  expr #65: Unit
+  expr #66: Unit
+  expr #67: Unit
+  pat #0: Unit
+  pat #1: Unit
+  pat #2: Unit
+  pat #3: Unit
+  pat #4: Unit
+  pat #5: Unit
+```
+
 `member impl level-eq::eq`
 
 ```
@@ -75,24 +187,28 @@ CHECKED BODY
   pat #7: Level
 ```
 
-`member impl box-eq::eq`
+`member impl level-ord::compare`
 
 ```
 CHECKED BODY
-  expr #0: Box['0]
-  expr #1: '0
-  expr #2: Box['0]
-  expr #3: '0
-  expr #4: ('0, '0) -> Bool
-  expr #5: Bool
-  expr #6: Bool
-  expr #7: Bool
-  pat #0: Box['0]
-  pat #1: Box['0]
-  pat #2: '0
-  pat #3: Box['0]
-  pat #4: '0
-  pat #5: Box['0]
+  expr #0: Level
+  expr #1: Level
+  expr #2: Ordering
+  expr #3: Ordering
+  expr #4: Ordering
+  expr #5: Level
+  expr #6: Ordering
+  expr #7: Ordering
+  expr #8: Ordering
+  expr #9: Ordering
+  pat #0: Level
+  pat #1: Level
+  pat #2: Level
+  pat #3: Level
+  pat #4: Level
+  pat #5: Level
+  pat #6: Level
+  pat #7: Level
 ```
 
 `member impl nat-eq::eq`
@@ -123,4 +239,41 @@ CHECKED BODY
   pat #8: Nat
   pat #9: Nat
   pat #10: Nat
+```
+
+`member impl nat-ord::compare`
+
+```
+CHECKED BODY
+  expr #0: Nat
+  expr #1: Nat
+  expr #2: Ordering
+  expr #4: Ordering
+  expr #5: Ordering
+  expr #6: Nat
+  expr #7: Nat
+  expr #8: Ordering
+  expr #9: Nat
+  expr #10: Ordering
+  expr #11: (Nat, Nat) -> Ordering
+  expr #12: Ordering
+  expr #13: Ordering
+  expr #14: Ordering
+  expr #15: Ordering
+  expr #16: Ordering
+  expr #17: Ordering
+  pat #0: Nat
+  pat #1: Nat
+  pat #2: Nat
+  pat #3: Nat
+  pat #4: Nat
+  pat #5: Nat
+  pat #6: Nat
+  pat #7: Nat
+  pat #8: Nat
+  pat #9: Nat
+  pat #10: Nat
+  pat #11: Ordering
+  pat #12: Ordering
+  pat #13: Ordering
 ```

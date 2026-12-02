@@ -64,6 +64,239 @@ fun same (entry b0)
     return v3
 ```
 
+`fun compare`
+
+CFG form:
+
+```
+fun compare (entry b0)
+  params: v0: dict Ord['0], v1: '0, v2: '0
+  b0:
+    l0 = use v0
+    l1(x) = use v1
+    l2(y) = use v2
+    l4 = use l1
+    l5 = use l2
+    l3 = call Ord#1.l0(l0, l4, l5)
+    return l3
+```
+
+SSA form:
+
+```
+fun compare (entry b0)
+  params: v0: dict Ord['0], v1: '0, v2: '0
+  b0:
+    v3 = call Ord#1.v0(v0, v1, v2)
+    return v3
+```
+
+`fun is-less`
+
+CFG form:
+
+```
+fun is-less (entry b0)
+  params: v0: Ordering
+  b0:
+    l0(ordering) = use v0
+    l2 = use l0
+    l3 = is-constructor Ordering::#0 (l2)
+    branch l3 -> b2, b3
+  b1:
+    return l1
+  b2:
+    l4 = const true
+    l1 = use l4
+    goto b1
+  b3:
+    l5 = const false
+    l1 = use l5
+    goto b1
+```
+
+SSA form:
+
+```
+fun is-less (entry b0)
+  params: v0: Ordering
+  b0:
+    v1 = is-constructor Ordering::#0 (v0)
+    branch v1 -> b2, b3
+  b1(v4):
+    return v4
+  b2:
+    v3 = const true
+    goto b1(v3)
+  b3:
+    v2 = const false
+    goto b1(v2)
+```
+
+`fun main`
+
+CFG form:
+
+```
+fun main (entry b0)
+  b0:
+    l3 = data Level::#0 ()
+    l4 = data Level::#0 ()
+    l5 = fun eq as a value
+    l6 = fun neq as a value
+    l7 = dictionary Eq (l5, l6)
+    l2 = call fun same(l7, l3, l4)
+    l1 = call fun print-bool(l2)
+    l8(one) = use l1
+    l12 = data Level::#0 ()
+    l13 = data Level::#1 ()
+    l14 = fun eq as a value
+    l15 = fun neq as a value
+    l16 = dictionary Eq (l14, l15)
+    l11 = call fun same(l16, l12, l13)
+    l10 = call fun print-bool(l11)
+    l17(two) = use l10
+    l22 = data Nat::#0 ()
+    l21 = data Nat::#1 (l22)
+    l24 = data Nat::#0 ()
+    l23 = data Nat::#1 (l24)
+    l25 = fun eq as a value
+    l26 = fun neq as a value
+    l27 = dictionary Eq (l25, l26)
+    l20 = call fun same(l27, l21, l23)
+    l19 = call fun print-bool(l20)
+    l28(three) = use l19
+    l33 = data Level::#0 ()
+    l34 = data Level::#1 ()
+    l35 = fun eq as a value
+    l36 = fun neq as a value
+    l37 = dictionary Eq (l35, l36)
+    l38 = fun compare as a value
+    l39 = dictionary Ord (l37, l38)
+    l32 = call fun compare(l39, l33, l34)
+    l31 = call fun is-less(l32)
+    l30 = call fun print-bool(l31)
+    l40(four) = use l30
+    l45 = data Level::#1 ()
+    l46 = data Level::#0 ()
+    l47 = fun eq as a value
+    l48 = fun neq as a value
+    l49 = dictionary Eq (l47, l48)
+    l50 = fun compare as a value
+    l51 = dictionary Ord (l49, l50)
+    l44 = call fun compare(l51, l45, l46)
+    l43 = call fun is-less(l44)
+    l42 = call fun print-bool(l43)
+    l52(five) = use l42
+    l57 = data Nat::#0 ()
+    l59 = data Nat::#0 ()
+    l58 = data Nat::#1 (l59)
+    l60 = fun eq as a value
+    l61 = fun neq as a value
+    l62 = dictionary Eq (l60, l61)
+    l63 = fun compare as a value
+    l64 = dictionary Ord (l62, l63)
+    l56 = call fun compare(l64, l57, l58)
+    l55 = call fun is-less(l56)
+    l54 = call fun print-bool(l55)
+    l65(six) = use l54
+    l70 = data Nat::#0 ()
+    l69 = data Nat::#1 (l70)
+    l73 = data Nat::#0 ()
+    l72 = data Nat::#1 (l73)
+    l71 = data Nat::#1 (l72)
+    l74 = fun eq as a value
+    l75 = fun neq as a value
+    l76 = dictionary Eq (l74, l75)
+    l77 = fun compare as a value
+    l78 = dictionary Ord (l76, l77)
+    l68 = call fun compare(l78, l69, l71)
+    l67 = call fun is-less(l68)
+    l66 = call fun print-bool(l67)
+    l53 = use l66
+    l41 = use l53
+    l29 = use l41
+    l18 = use l29
+    l9 = use l18
+    l0 = use l9
+    return l0
+```
+
+SSA form:
+
+```
+fun main (entry b0)
+  b0:
+    v0 = data Level::#0 ()
+    v1 = data Level::#0 ()
+    v2 = fun eq as a value
+    v3 = fun neq as a value
+    v4 = dictionary Eq (v2, v3)
+    v5 = call fun same(v4, v0, v1)
+    v6 = call fun print-bool(v5)
+    v7 = data Level::#0 ()
+    v8 = data Level::#1 ()
+    v9 = fun eq as a value
+    v10 = fun neq as a value
+    v11 = dictionary Eq (v9, v10)
+    v12 = call fun same(v11, v7, v8)
+    v13 = call fun print-bool(v12)
+    v14 = data Nat::#0 ()
+    v15 = data Nat::#1 (v14)
+    v16 = data Nat::#0 ()
+    v17 = data Nat::#1 (v16)
+    v18 = fun eq as a value
+    v19 = fun neq as a value
+    v20 = dictionary Eq (v18, v19)
+    v21 = call fun same(v20, v15, v17)
+    v22 = call fun print-bool(v21)
+    v23 = data Level::#0 ()
+    v24 = data Level::#1 ()
+    v25 = fun eq as a value
+    v26 = fun neq as a value
+    v27 = dictionary Eq (v25, v26)
+    v28 = fun compare as a value
+    v29 = dictionary Ord (v27, v28)
+    v30 = call fun compare(v29, v23, v24)
+    v31 = call fun is-less(v30)
+    v32 = call fun print-bool(v31)
+    v33 = data Level::#1 ()
+    v34 = data Level::#0 ()
+    v35 = fun eq as a value
+    v36 = fun neq as a value
+    v37 = dictionary Eq (v35, v36)
+    v38 = fun compare as a value
+    v39 = dictionary Ord (v37, v38)
+    v40 = call fun compare(v39, v33, v34)
+    v41 = call fun is-less(v40)
+    v42 = call fun print-bool(v41)
+    v43 = data Nat::#0 ()
+    v44 = data Nat::#0 ()
+    v45 = data Nat::#1 (v44)
+    v46 = fun eq as a value
+    v47 = fun neq as a value
+    v48 = dictionary Eq (v46, v47)
+    v49 = fun compare as a value
+    v50 = dictionary Ord (v48, v49)
+    v51 = call fun compare(v50, v43, v45)
+    v52 = call fun is-less(v51)
+    v53 = call fun print-bool(v52)
+    v54 = data Nat::#0 ()
+    v55 = data Nat::#1 (v54)
+    v56 = data Nat::#0 ()
+    v57 = data Nat::#1 (v56)
+    v58 = data Nat::#1 (v57)
+    v59 = fun eq as a value
+    v60 = fun neq as a value
+    v61 = dictionary Eq (v59, v60)
+    v62 = fun compare as a value
+    v63 = dictionary Ord (v61, v62)
+    v64 = call fun compare(v63, v55, v58)
+    v65 = call fun is-less(v64)
+    v66 = call fun print-bool(v65)
+    return v66
+```
+
 `member impl level-eq::eq`
 
 CFG form:
@@ -176,67 +409,116 @@ fun eq (entry b0)
     goto b11(v7)
 ```
 
-`member impl box-eq::eq`
+`member impl level-ord::compare`
 
 CFG form:
 
 ```
-fun eq (entry b0)
-  params: v0: dict Eq[Box['0]], v1: '0, v2: '0
+fun compare (entry b0)
+  params: v0: dict Ord[Level], v1: '0, v2: '0
   b0:
     l0 = use v0
     l1(x) = use v1
     l2(y) = use v2
     l4 = use l1
-    l5 = field Box::0.#0 (l4)
-    l6(x0-0) = use l5
-    goto b3
+    l5 = is-constructor Level::#0 (l4)
+    branch l5 -> b3, b4
   b1:
     return l3
   b2:
     unreachable
   b3:
-    l8 = use l2
-    l9 = field Box::0.#0 (l8)
-    l10(y0-0) = use l9
-    goto b6
+    l7 = use l2
+    l8 = is-constructor Level::#0 (l7)
+    branch l8 -> b7, b8
   b4:
-    l3 = use l7
-    goto b1
+    l12 = is-constructor Level::#1 (l4)
+    branch l12 -> b10, b2
   b5:
-    unreachable
+    l3 = use l6
+    goto b1
   b6:
-    l12 = use l6
-    l13 = use l10
-    l14 = dictionary-field Eq #2 (l0)
-    l11 = call Eq#0.l14(l14, l12, l13)
-    l7 = use l11
-    goto b4
+    unreachable
+  b7:
+    l9 = data Ordering::#1 ()
+    l6 = use l9
+    goto b5
+  b8:
+    l10 = is-constructor Level::#1 (l7)
+    branch l10 -> b9, b6
+  b9:
+    l11 = data Ordering::#0 ()
+    l6 = use l11
+    goto b5
+  b10:
+    l14 = use l2
+    l15 = is-constructor Level::#0 (l14)
+    branch l15 -> b13, b14
+  b11:
+    l3 = use l13
+    goto b1
+  b12:
+    unreachable
+  b13:
+    l16 = data Ordering::#2 ()
+    l13 = use l16
+    goto b11
+  b14:
+    l17 = is-constructor Level::#1 (l14)
+    branch l17 -> b15, b12
+  b15:
+    l18 = data Ordering::#1 ()
+    l13 = use l18
+    goto b11
 ```
 
 SSA form:
 
 ```
-fun eq (entry b0)
-  params: v0: dict Eq[Box['0]], v1: '0, v2: '0
+fun compare (entry b0)
+  params: v0: dict Ord[Level], v1: '0, v2: '0
   b0:
-    v3 = field Box::0.#0 (v1)
-    goto b3
-  b1:
-    return v6
+    v3 = is-constructor Level::#0 (v1)
+    branch v3 -> b3, b4
+  b1(v15):
+    return v15
   b2:
     unreachable
   b3:
-    v4 = field Box::0.#0 (v2)
-    goto b6
+    v10 = is-constructor Level::#0 (v2)
+    branch v10 -> b7, b8
   b4:
-    goto b1
-  b5:
-    unreachable
+    v4 = is-constructor Level::#1 (v1)
+    branch v4 -> b10, b2
+  b5(v14):
+    goto b1(v14)
   b6:
-    v5 = dictionary-field Eq #2 (v0)
-    v6 = call Eq#0.v5(v5, v3, v4)
-    goto b4
+    unreachable
+  b7:
+    v13 = data Ordering::#1 ()
+    goto b5(v13)
+  b8:
+    v11 = is-constructor Level::#1 (v2)
+    branch v11 -> b9, b6
+  b9:
+    v12 = data Ordering::#0 ()
+    goto b5(v12)
+  b10:
+    v5 = is-constructor Level::#0 (v2)
+    branch v5 -> b13, b14
+  b11(v9):
+    goto b1(v9)
+  b12:
+    unreachable
+  b13:
+    v8 = data Ordering::#2 ()
+    goto b11(v8)
+  b14:
+    v6 = is-constructor Level::#1 (v2)
+    branch v6 -> b15, b12
+  b15:
+    v7 = data Ordering::#1 ()
+    goto b11(v7)
 ```
 
 `member impl nat-eq::eq`
@@ -372,4 +654,182 @@ fun eq (entry b0)
   b18:
     v8 = field Nat::1.#0 (v2)
     goto b17
+```
+
+`member impl nat-ord::compare`
+
+CFG form:
+
+```
+fun compare (entry b0)
+  params: v0: dict Ord[Nat], v1: '0, v2: '0
+  b0:
+    l0 = use v0
+    l1(x) = use v1
+    l2(y) = use v2
+    l4 = use l1
+    l5 = is-constructor Nat::#0 (l4)
+    branch l5 -> b3, b4
+  b1:
+    return l3
+  b2:
+    unreachable
+  b3:
+    l7 = use l2
+    l8 = is-constructor Nat::#0 (l7)
+    branch l8 -> b7, b8
+  b4:
+    l14 = is-constructor Nat::#1 (l4)
+    branch l14 -> b12, b2
+  b5:
+    l3 = use l6
+    goto b1
+  b6:
+    unreachable
+  b7:
+    l9 = data Ordering::#1 ()
+    l6 = use l9
+    goto b5
+  b8:
+    l10 = is-constructor Nat::#1 (l7)
+    branch l10 -> b10, b6
+  b9:
+    l13 = data Ordering::#0 ()
+    l6 = use l13
+    goto b5
+  b10:
+    l11 = field Nat::1.#0 (l7)
+    l12(y1-0) = use l11
+    goto b9
+  b11:
+    l18 = use l2
+    l19 = is-constructor Nat::#0 (l18)
+    branch l19 -> b15, b16
+  b12:
+    l15 = field Nat::1.#0 (l4)
+    l16(x1-0) = use l15
+    goto b11
+  b13:
+    l3 = use l17
+    goto b1
+  b14:
+    unreachable
+  b15:
+    l20 = data Ordering::#2 ()
+    l17 = use l20
+    goto b13
+  b16:
+    l21 = is-constructor Nat::#1 (l18)
+    branch l21 -> b18, b14
+  b17:
+    l26 = use l16
+    l27 = use l23
+    l25 = call Ord#1.l0(l0, l26, l27)
+    l28 = is-constructor Ordering::#0 (l25)
+    branch l28 -> b21, b22
+  b18:
+    l22 = field Nat::1.#0 (l18)
+    l23(y1-0) = use l22
+    goto b17
+  b19:
+    l17 = use l24
+    goto b13
+  b20:
+    unreachable
+  b21:
+    l29 = data Ordering::#0 ()
+    l24 = use l29
+    goto b19
+  b22:
+    l30 = is-constructor Ordering::#2 (l25)
+    branch l30 -> b23, b24
+  b23:
+    l31 = data Ordering::#2 ()
+    l24 = use l31
+    goto b19
+  b24:
+    l32 = is-constructor Ordering::#1 (l25)
+    branch l32 -> b25, b20
+  b25:
+    l33 = data Ordering::#1 ()
+    l24 = use l33
+    goto b19
+```
+
+SSA form:
+
+```
+fun compare (entry b0)
+  params: v0: dict Ord[Nat], v1: '0, v2: '0
+  b0:
+    v3 = is-constructor Nat::#0 (v1)
+    branch v3 -> b3, b4
+  b1(v25):
+    return v25
+  b2:
+    unreachable
+  b3:
+    v19 = is-constructor Nat::#0 (v2)
+    branch v19 -> b7, b8
+  b4:
+    v4 = is-constructor Nat::#1 (v1)
+    branch v4 -> b12, b2
+  b5(v24):
+    goto b1(v24)
+  b6:
+    unreachable
+  b7:
+    v23 = data Ordering::#1 ()
+    goto b5(v23)
+  b8:
+    v20 = is-constructor Nat::#1 (v2)
+    branch v20 -> b10, b6
+  b9:
+    v22 = data Ordering::#0 ()
+    goto b5(v22)
+  b10:
+    v21 = field Nat::1.#0 (v2)
+    goto b9
+  b11:
+    v6 = is-constructor Nat::#0 (v2)
+    branch v6 -> b15, b16
+  b12:
+    v5 = field Nat::1.#0 (v1)
+    goto b11
+  b13(v18):
+    goto b1(v18)
+  b14:
+    unreachable
+  b15:
+    v17 = data Ordering::#2 ()
+    goto b13(v17)
+  b16:
+    v7 = is-constructor Nat::#1 (v2)
+    branch v7 -> b18, b14
+  b17:
+    v9 = call Ord#1.v0(v0, v5, v8)
+    v10 = is-constructor Ordering::#0 (v9)
+    branch v10 -> b21, b22
+  b18:
+    v8 = field Nat::1.#0 (v2)
+    goto b17
+  b19(v16):
+    goto b13(v16)
+  b20:
+    unreachable
+  b21:
+    v15 = data Ordering::#0 ()
+    goto b19(v15)
+  b22:
+    v11 = is-constructor Ordering::#2 (v9)
+    branch v11 -> b23, b24
+  b23:
+    v14 = data Ordering::#2 ()
+    goto b19(v14)
+  b24:
+    v12 = is-constructor Ordering::#1 (v9)
+    branch v12 -> b25, b20
+  b25:
+    v13 = data Ordering::#1 ()
+    goto b19(v13)
 ```

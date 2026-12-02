@@ -8,14 +8,20 @@ expression: snapshot
 
 ```
 SCOPE
+  Ordering
+    ty: data Ordering in module #3 (public)
   Level
     ty: data Level in module #3 (public)
-  Box
-    ty: data Box in module #3 (public)
   Nat
     ty: data Nat in module #3 (public)
   same
     value: fun same in module #3 (public)
+  compare
+    value: fun compare in module #3 (public)
+  is-less
+    value: fun is-less in module #3 (public)
+  main
+    value: fun main in module #3 (public)
   Int
     ty: data Int in module #0 (private)
   Unit

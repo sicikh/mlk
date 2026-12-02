@@ -28,6 +28,9 @@ MODULE TYPES
   fun below: ('0, '0) -> Bool
   fun below-red: () -> Bool
   fun same-red: (Color, Color) -> Bool
+  fun equal: ('0, '0) -> Bool
+  fun equal-through: ('0, '0) -> Bool
+  fun equal-through-impl: (Color, Color) -> Bool
   fun describe-local-red: () -> String
   fun describe-local-red-entry: () -> String
   fun below-local-red: () -> Bool
@@ -36,6 +39,12 @@ MODULE TYPES
   fun fmap-over: ('0['1], ('1) -> '2) -> '0['2]
   fun fmap-result: (Result[Int, String]) -> Result[Bool, String]
   fun fmap-result-identity: (Result[Int, String]) -> Result[Int, String]
+  fun fmap-result-written: (Result[Int, String]) -> Result[Bool, String]
+  fun fmap-result-hole: (Result[Int, String]) -> Result[Bool, String]
+  fun fmap-result-holed-prefix: (Result[Int, String]) -> Result[Bool, String]
+  fun fmap-through-member: (Result[Int, String], (Int) -> Bool) -> Result[Bool, String]
+  fun fmap-through-member-impl: (Result[Int, String]) -> Result[Bool, String]
+  fun fmap-through-class: (Result[Int, String]) -> Result[Bool, String]
   data Counter = Counter
   data List = Nil | Cons(head: '0, tail: List['0])
   data Color = Red | Green | Blue
@@ -383,6 +392,42 @@ CHECKED BODY
   pat #1: Color
 ```
 
+`fun equal`
+
+```
+CHECKED BODY
+  expr #0: ('0, '0) -> Bool
+  expr #1: '0
+  expr #2: '0
+  expr #3: Bool
+  pat #0: '0
+  pat #1: '0
+```
+
+`fun equal-through`
+
+```
+CHECKED BODY
+  expr #0: ('0, '0) -> Bool
+  expr #1: '0
+  expr #2: '0
+  expr #3: Bool
+  pat #0: '0
+  pat #1: '0
+```
+
+`fun equal-through-impl`
+
+```
+CHECKED BODY
+  expr #0: (Color, Color) -> Bool
+  expr #1: Color
+  expr #2: Color
+  expr #3: Bool
+  pat #0: Color
+  pat #1: Color
+```
+
 `fun describe-local-red`
 
 ```
@@ -507,6 +552,93 @@ CHECKED BODY
   expr #2: Int
   expr #3: (Int) -> Int
   expr #4: Result[Int, String]
+  pat #0: Result[Int, String]
+  pat #1: Int
+```
+
+`fun fmap-result-written`
+
+```
+CHECKED BODY
+  expr #0: (Result[Int, String], (Int) -> Bool) -> Result[Bool, String]
+  expr #1: Result[Int, String]
+  expr #2: Int
+  expr #3: Int
+  expr #4: Bool
+  expr #5: (Int) -> Bool
+  expr #6: Result[Bool, String]
+  pat #0: Result[Int, String]
+  pat #1: Int
+```
+
+`fun fmap-result-hole`
+
+```
+CHECKED BODY
+  expr #0: (Result[Int, String], (Int) -> Bool) -> Result[Bool, String]
+  expr #1: Result[Int, String]
+  expr #2: Int
+  expr #3: Int
+  expr #4: Bool
+  expr #5: (Int) -> Bool
+  expr #6: Result[Bool, String]
+  pat #0: Result[Int, String]
+  pat #1: Int
+```
+
+`fun fmap-result-holed-prefix`
+
+```
+CHECKED BODY
+  expr #0: (Result[Int, String], (Int) -> Bool) -> Result[Bool, String]
+  expr #1: Result[Int, String]
+  expr #2: Int
+  expr #3: Int
+  expr #4: Bool
+  expr #5: (Int) -> Bool
+  expr #6: Result[Bool, String]
+  pat #0: Result[Int, String]
+  pat #1: Int
+```
+
+`fun fmap-through-member`
+
+```
+CHECKED BODY
+  expr #0: (Result[Int, String], (Int) -> Bool) -> Result[Bool, String]
+  expr #1: Result[Int, String]
+  expr #2: (Int) -> Bool
+  expr #3: Result[Bool, String]
+  pat #0: Result[Int, String]
+  pat #1: (Int) -> Bool
+```
+
+`fun fmap-through-member-impl`
+
+```
+CHECKED BODY
+  expr #0: (Result[Int, String], (Int) -> Bool) -> Result[Bool, String]
+  expr #1: Result[Int, String]
+  expr #2: Int
+  expr #3: Int
+  expr #4: Bool
+  expr #5: (Int) -> Bool
+  expr #6: Result[Bool, String]
+  pat #0: Result[Int, String]
+  pat #1: Int
+```
+
+`fun fmap-through-class`
+
+```
+CHECKED BODY
+  expr #0: (Result[Int, String], (Int) -> Bool) -> Result[Bool, String]
+  expr #1: Result[Int, String]
+  expr #2: Int
+  expr #3: Int
+  expr #4: Bool
+  expr #5: (Int) -> Bool
+  expr #6: Result[Bool, String]
   pat #0: Result[Int, String]
   pat #1: Int
 ```

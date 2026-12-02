@@ -538,6 +538,7 @@ impl EntryResolver<'_> {
             GoalResult::Ambiguous {
                 implementations,
                 locals,
+                binders,
             } => {
                 diagnostics.push(TypeDiag::new(
                     TypeError::AmbiguousConstraint {
@@ -547,6 +548,7 @@ impl EntryResolver<'_> {
                             .map(|entity| entity.item)
                             .collect(),
                         locals,
+                        binders,
                     },
                     self.place.clone(),
                 ));
@@ -633,6 +635,7 @@ impl EntryResolver<'_> {
                 GoalResult::Ambiguous {
                     implementations,
                     locals,
+                    binders,
                 } => {
                     diagnostics.push(TypeDiag::new(
                         TypeError::AmbiguousConstraint {
@@ -642,6 +645,7 @@ impl EntryResolver<'_> {
                                 .map(|entity| entity.item)
                                 .collect(),
                             locals,
+                            binders,
                         },
                         self.place.clone(),
                     ));

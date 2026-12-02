@@ -2,7 +2,7 @@
 
 use mlkc_hir_def::{
     AdtLoc, AliasLoc, BodyEntityLoc, BodyLoc, ClassLoc, EntityLoc, ImplLoc, ItemLoc, ItemLocLike,
-    MemberLoc, MemberOwner, Name,
+    Kind, MemberLoc, MemberOwner, Name,
 };
 use mlkc_stdx::FxIndexMap;
 
@@ -65,6 +65,17 @@ pub struct ModuleTypes {
     constraint_equations: FxIndexMap<EntityLoc, Vec<ConstraintEquation>>,
     /// The associated-type equations of every member that writes some.
     member_constraint_equations: FxIndexMap<MemberLoc, Vec<ConstraintEquation>>,
+    /// The kinds of the type parameters of every entity that declares some, in the order they
+    /// are declared ([ADR-0034]).
+    ///
+    /// A use that writes a type argument for a parameter kind-checks it, and the kinds are
+    /// signature data, read wherever the callee is ([ADR-0037]).
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    entity_parameter_kinds: FxIndexMap<EntityLoc, Vec<Kind>>,
+    /// The kinds of a class or impl member's own type parameters, in the order they are declared.
+    member_parameter_kinds: FxIndexMap<MemberLoc, Vec<Kind>>,
 }
 
 impl ModuleTypes {
@@ -81,6 +92,28 @@ impl ModuleTypes {
     /// The type of an entity, if the surface holds one.
     pub fn get(&self, entity: &EntityLoc) -> Option<&Ty> {
         self.types.get(entity)
+    }
+
+    /// Records the kinds of the type parameters of an entity, in declaration order ([ADR-0034]).
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    pub fn insert_parameter_kinds(&mut self, entity: EntityLoc, kinds: Vec<Kind>) {
+        self.entity_parameter_kinds.insert(entity, kinds);
+    }
+
+    /// The kinds of the type parameters of an entity, in declaration order.
+    pub fn parameter_kinds(&self, entity: &EntityLoc) -> Option<&[Kind]> {
+        self.entity_parameter_kinds.get(entity).map(Vec::as_slice)
+    }
+
+    /// Records the kinds of a member's own type parameters, in declaration order.
+    pub fn insert_member_parameter_kinds(&mut self, member: MemberLoc, kinds: Vec<Kind>) {
+        self.member_parameter_kinds.insert(member, kinds);
+    }
+
+    /// The kinds of a member's own type parameters, in declaration order.
+    pub fn member_parameter_kinds(&self, member: &MemberLoc) -> Option<&[Kind]> {
+        self.member_parameter_kinds.get(member).map(Vec::as_slice)
     }
 
     /// The type of the body an owner declares: a function's signature, or a method's.
@@ -379,6 +412,13 @@ impl ModuleTypes {
                     .collect(),
             );
         }
+
+        mapped
+            .entity_parameter_kinds
+            .clone_from(&self.entity_parameter_kinds);
+        mapped
+            .member_parameter_kinds
+            .clone_from(&self.member_parameter_kinds);
 
         mapped
     }

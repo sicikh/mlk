@@ -105,6 +105,10 @@ pub enum TypeError {
         implementations: Vec<mlkc_hir_def::ImplLoc>,
         /// The impls declared in a `local` that match, by the names they are declared under.
         locals: Vec<Name>,
+        /// How many constraint binders of the enclosing declaration match ([ADR-0037]).
+        ///
+        /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+        binders: usize,
     },
     /// A name written where a type belongs denotes something else.
     NotAType {
@@ -248,6 +252,19 @@ pub enum TypeError {
         /// How many the application supplies.
         found: usize,
     },
+    /// A call writes more type arguments than the callee has type parameters ([ADR-0034]).
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    InstantiationArity {
+        /// How many type parameters the callee declares.
+        expected: usize,
+        /// How many the list writes.
+        found: usize,
+    },
+    /// A `?` closes an instantiation list, and omitting it says the same ([ADR-0034] §3.6).
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    RedundantInference,
     /// A type of one kind is written where a type of another kind belongs ([ADR-0034]).
     ///
     /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
@@ -922,18 +939,26 @@ impl TypeError {
                 goal,
                 implementations,
                 locals,
+                binders,
             } => {
-                let mut names: Vec<String> = implementations
+                let mut sources: Vec<String> = implementations
                     .iter()
-                    .map(|implementation| format!("{implementation:?}"))
+                    .map(|implementation| format!("the impl `{implementation:?}`"))
                     .collect();
 
-                names.extend(locals.iter().map(|name| format!("{name:?} (local)")));
+                sources.extend(
+                    locals
+                        .iter()
+                        .map(|name| format!("the local impl `{name:?}`")),
+                );
+
+                if *binders > 0 {
+                    sources.push(format!("{binders} constraint binders"));
+                }
 
                 format!(
-                    "{} impls of `{goal}` are in scope: {}",
-                    names.len(),
-                    names.join(", "),
+                    "more than one dictionary supplies `{goal}`: {}",
+                    sources.join(", "),
                 )
             },
             Self::NotAType { name } => {
@@ -1026,6 +1051,14 @@ impl TypeError {
                     count(*found, "type argument"),
                 )
             },
+            Self::InstantiationArity { expected, found } => {
+                format!(
+                    "the callee takes {}, and the instantiation writes {}",
+                    count(*expected, "type parameter"),
+                    count(*found, "type argument"),
+                )
+            },
+            Self::RedundantInference => "a trailing `?` says what an omitted tail says".to_owned(),
             Self::KindMismatch { expected, found } => {
                 format!("a type of kind `{found}` is where a type of kind `{expected}` belongs")
             },
@@ -1205,6 +1238,14 @@ impl TypeError {
                     count(*found, "type argument"),
                 )
             },
+            Self::InstantiationArity { expected, found } => {
+                format!(
+                    "expected {}, found {}",
+                    count(*expected, "type parameter"),
+                    count(*found, "type argument"),
+                )
+            },
+            Self::RedundantInference => "this `?` is redundant".to_owned(),
             Self::KindMismatch { expected, found } => {
                 format!("expected kind `{expected}`, found `{found}`")
             },
@@ -1544,7 +1585,7 @@ fn count(count: usize, thing: &str) -> String {
 impl DiagKind for TypeError {
     fn level(&self) -> Level {
         match self {
-            Self::RedundantRequired { .. } => Level::Warning,
+            Self::RedundantRequired { .. } | Self::RedundantInference => Level::Warning,
             _ => Level::Error,
         }
     }
@@ -1590,6 +1631,8 @@ impl DiagKind for TypeError {
             Self::MixedArguments => "21",
             Self::RefutablePattern => "22",
             Self::TypeArity { .. } => "23",
+            Self::InstantiationArity { .. } => "79",
+            Self::RedundantInference => "80",
             Self::KindMismatch { .. } => "24",
             Self::NotATypeConstructor { .. } => "25",
             Self::AliasArity { .. } => "26",

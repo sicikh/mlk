@@ -214,24 +214,39 @@ ITEM TREE
     param: Color -> data Color
     param: Color -> data Color
     ret: Bool -> use Bool
-  fun describe-local-red  @2.37
+  fun equal  @2.37
+    visibility: public
+    param: a -> typevar fun equal[0]
+    param: a -> typevar fun equal[0]
+    ret: Bool -> use Bool
+  fun equal-through  @2.38
+    visibility: public
+    param: a -> typevar fun equal-through[0]
+    param: a -> typevar fun equal-through[0]
+    ret: Bool -> use Bool
+  fun equal-through-impl  @2.39
+    visibility: public
+    param: Color -> data Color
+    param: Color -> data Color
+    ret: Bool -> use Bool
+  fun describe-local-red  @2.40
     visibility: public
     ret: String -> use String
-  fun describe-local-red-entry  @2.38
+  fun describe-local-red-entry  @2.41
     visibility: public
     ret: String -> use String
-  fun below-local-red  @2.39
+  fun below-local-red  @2.42
     visibility: public
     ret: Bool -> use Bool
-  fun read-index  @2.40
+  fun read-index  @2.43
     visibility: public
     param: a -> typevar fun read-index[0]
     ret: String -> use String
-  fun boxed-index  @2.41
+  fun boxed-index  @2.44
     visibility: public
     param: String -> use String
     ret: String -> use String
-  class Functor  @2.42
+  class Functor  @2.45
     visibility: public
     parameter F: Type -> Type
     member fmap:
@@ -240,7 +255,7 @@ ITEM TREE
     param: F[a -> typevar member fmap#0[0]] -> typevar class Functor[0]
     param: (a -> typevar member fmap#0[0]) -> b -> typevar member fmap#0[1]
     ret: F[b -> typevar member fmap#0[1]] -> typevar class Functor[0]
-  data Result  @2.43
+  data Result  @2.46
     visibility: public
     parameter ok: Type
     parameter err: Type
@@ -248,7 +263,7 @@ ITEM TREE
     field #0: ok -> typevar data Result[0]
     constructor: Err
     field #0: err -> typevar data Result[1]
-  impl functor-result-ok  @2.44
+  impl functor-result-ok  @2.47
     visibility: public
     head: Functor[fn[t: Type] => Result[t -> bound #0, String -> use String] -> data Result] -> class Functor
     member fmap:
@@ -257,19 +272,44 @@ ITEM TREE
     param: Result[a -> typevar member fmap#0[0], String -> use String] -> data Result
     param: (a -> typevar member fmap#0[0]) -> b -> typevar member fmap#0[1]
     ret: Result[b -> typevar member fmap#0[1], String -> use String] -> data Result
-  fun fmap-over  @2.45
+  fun fmap-over  @2.48
     visibility: public
     param: F[a -> typevar fun fmap-over[1]] -> typevar fun fmap-over[0]
     param: (a -> typevar fun fmap-over[1]) -> b -> typevar fun fmap-over[2]
     ret: F[b -> typevar fun fmap-over[2]] -> typevar fun fmap-over[0]
-  fun fmap-result  @2.46
+  fun fmap-result  @2.49
     visibility: public
     param: Result[Int -> use Int, String -> use String] -> data Result
     ret: Result[Bool -> use Bool, String -> use String] -> data Result
-  fun fmap-result-identity  @2.47
+  fun fmap-result-identity  @2.50
     visibility: public
     param: Result[Int -> use Int, String -> use String] -> data Result
     ret: Result[Int -> use Int, String -> use String] -> data Result
+  fun fmap-result-written  @2.51
+    visibility: public
+    param: Result[Int -> use Int, String -> use String] -> data Result
+    ret: Result[Bool -> use Bool, String -> use String] -> data Result
+  fun fmap-result-hole  @2.52
+    visibility: public
+    param: Result[Int -> use Int, String -> use String] -> data Result
+    ret: Result[Bool -> use Bool, String -> use String] -> data Result
+  fun fmap-result-holed-prefix  @2.53
+    visibility: public
+    param: Result[Int -> use Int, String -> use String] -> data Result
+    ret: Result[Bool -> use Bool, String -> use String] -> data Result
+  fun fmap-through-member  @2.54
+    visibility: public
+    param: Result[Int -> use Int, String -> use String] -> data Result
+    param: (Int -> use Int) -> Bool -> use Bool
+    ret: Result[Bool -> use Bool, String -> use String] -> data Result
+  fun fmap-through-member-impl  @2.55
+    visibility: public
+    param: Result[Int -> use Int, String -> use String] -> data Result
+    ret: Result[Bool -> use Bool, String -> use String] -> data Result
+  fun fmap-through-class  @2.56
+    visibility: public
+    param: Result[Int -> use Int, String -> use String] -> data Result
+    ret: Result[Bool -> use Bool, String -> use String] -> data Result
   use Int  prelude
     path: std::prelude::Int
     visibility: private
@@ -854,6 +894,75 @@ paths
   path#2  y -> binding pat#1
 ```
 
+`fun equal`
+
+```
+BODY fun equal in module #3
+
+root expr#3
+params
+  pat#0
+  pat#1
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  path path#2
+  expr#3  call expr#0 (expr#1, expr#2)
+pats
+  pat#0  bind x
+  pat#1  bind y
+paths
+  path#0  eq-a::eq -> unresolved
+  path#1  x -> binding pat#0
+  path#2  y -> binding pat#1
+```
+
+`fun equal-through`
+
+```
+BODY fun equal-through in module #3
+
+root expr#3
+params
+  pat#0
+  pat#1
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  path path#2
+  expr#3  call expr#0 (expr#1, expr#2)
+pats
+  pat#0  bind x
+  pat#1  bind y
+paths
+  path#0  equal -> fun equal
+  path#1  x -> binding pat#0
+  path#2  y -> binding pat#1
+```
+
+`fun equal-through-impl`
+
+```
+BODY fun equal-through-impl in module #3
+
+root expr#3
+params
+  pat#0
+  pat#1
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  path path#2
+  expr#3  call expr#0{less-color} (expr#1, expr#2)
+pats
+  pat#0  bind x
+  pat#1  bind y
+paths
+  path#0  equal-through -> fun equal-through
+  path#1  x -> binding pat#0
+  path#2  y -> binding pat#1
+```
+
 `fun describe-local-red`
 
 ```
@@ -1065,6 +1174,154 @@ pats
   pat#1  bind x
 paths
   path#0  fmap-over -> fun fmap-over
+  path#1  value -> binding pat#0
+  path#2  x -> binding pat#1
+```
+
+`fun fmap-result-written`
+
+```
+BODY fun fmap-result-written in module #3
+
+root expr#6
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  path path#2
+  expr#3  literal 0
+  expr#4  binary expr#2 > expr#3
+  expr#5  lambda (pat#1: Int -> use Int) -> expr#4 captures ()
+  expr#6  call expr#0 (expr#1, expr#5)
+pats
+  pat#0  bind value
+  pat#1  bind x
+paths
+  path#0  fmap-over[fn[t: Type] => Result[t -> bound #0, String -> use String] -> data Result] -> fun fmap-over
+  path#1  value -> binding pat#0
+  path#2  x -> binding pat#1
+```
+
+`fun fmap-result-hole`
+
+```
+BODY fun fmap-result-hole in module #3
+
+root expr#6
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  path path#2
+  expr#3  literal 0
+  expr#4  binary expr#2 > expr#3
+  expr#5  lambda (pat#1: Int -> use Int) -> expr#4 captures ()
+  expr#6  call expr#0 (expr#1, expr#5)
+pats
+  pat#0  bind value
+  pat#1  bind x
+paths
+  path#0  fmap-over[fn[t: Type] => Result[t -> bound #0, _] -> data Result] -> fun fmap-over
+  path#1  value -> binding pat#0
+  path#2  x -> binding pat#1
+```
+
+`fun fmap-result-holed-prefix`
+
+```
+BODY fun fmap-result-holed-prefix in module #3
+
+root expr#6
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  path path#2
+  expr#3  literal 0
+  expr#4  binary expr#2 > expr#3
+  expr#5  lambda (pat#1: Int -> use Int) -> expr#4 captures ()
+  expr#6  call expr#0 (expr#1, expr#5)
+pats
+  pat#0  bind value
+  pat#1  bind x
+paths
+  path#0  fmap-over[_, Int -> use Int, Bool -> use Bool] -> fun fmap-over
+  path#1  value -> binding pat#0
+  path#2  x -> binding pat#1
+```
+
+`fun fmap-through-member`
+
+```
+BODY fun fmap-through-member in module #3
+
+root expr#3
+params
+  pat#0
+  pat#1
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  path path#2
+  expr#3  call expr#0 (expr#1, expr#2)
+pats
+  pat#0  bind value
+  pat#1  bind f
+paths
+  path#0  functor::fmap[Int -> use Int, Bool -> use Bool] -> unresolved
+  path#1  value -> binding pat#0
+  path#2  f -> binding pat#1
+```
+
+`fun fmap-through-member-impl`
+
+```
+BODY fun fmap-through-member-impl in module #3
+
+root expr#6
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  path path#2
+  expr#3  literal 0
+  expr#4  binary expr#2 > expr#3
+  expr#5  lambda (pat#1: Int -> use Int) -> expr#4 captures ()
+  expr#6  call expr#0{functor-result-ok} (expr#1, expr#5)
+pats
+  pat#0  bind value
+  pat#1  bind x
+paths
+  path#0  fmap-through-member -> fun fmap-through-member
+  path#1  value -> binding pat#0
+  path#2  x -> binding pat#1
+```
+
+`fun fmap-through-class`
+
+```
+BODY fun fmap-through-class in module #3
+
+root expr#6
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  path path#2
+  expr#3  literal 0
+  expr#4  binary expr#2 > expr#3
+  expr#5  lambda (pat#1: Int -> use Int) -> expr#4 captures ()
+  expr#6  call expr#0{functor-result-ok} (expr#1, expr#5)
+pats
+  pat#0  bind value
+  pat#1  bind x
+paths
+  path#0  Functor::fmap[Int -> use Int, Bool -> use Bool] -> unresolved
   path#1  value -> binding pat#0
   path#2  x -> binding pat#1
 ```

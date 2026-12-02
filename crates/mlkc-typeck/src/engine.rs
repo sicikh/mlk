@@ -10,7 +10,7 @@
 //! [ADR-0017]: ../../docs/adr/0017-resolved-types.md
 //! [okmij]: https://okmij.org/ftp/ML/generalization.html
 
-use mlkc_hir_def::{AdtRef, TypeVarId, TypeVarOwner};
+use mlkc_hir_def::{AdtRef, BoundVar, Kind, TypeVarId, TypeVarOwner};
 use mlkc_hir_ty::Ty;
 
 /// The id of an inference variable.
@@ -41,6 +41,21 @@ pub(crate) enum InferTy {
     /// A parameter of the entity being checked: a variable that never unifies with anything less
     /// general than itself.
     Param(TypeVarId),
+    /// A binder of a type lambda the check carries structurally.
+    ///
+    /// A type lambda is structural only when a `?` stands under it: the check may not carry an
+    /// inference variable inside a [`Ty`], so the lambda it writes is read apart, and its
+    /// binder is the [`BoundVar`] the body names ([ADR-0034] §3.6).
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    Bound(BoundVar),
+    /// A type lambda the check carries structurally, because a `?` stands under it.
+    Lam {
+        /// The kind of the binder.
+        kind: Kind,
+        /// The body, which names the binder as [`BoundVar(0)`](BoundVar).
+        body: Box<InferTy>,
+    },
     /// A parameter applied to type arguments.
     App {
         /// The parameter being applied.
@@ -48,13 +63,14 @@ pub(crate) enum InferTy {
         /// The arguments, in the order they are applied.
         args: Vec<InferTy>,
     },
-    /// A type the check carries but does not decompose: the arrow, a type lambda, or
-    /// a partial application of one ([ADR-0034]).
+    /// A type the check carries but does not decompose: the arrow, or a constructor spine
+    /// ([ADR-0034]).
     ///
     /// A value type of kind `Type` is never one; an argument of a parameter of an arrow kind
     /// is, and so is what a variable of such a kind is solved to. The type is ground: the
     /// constructors of the type language that reach a body are closed over the binders they
-    /// write, and the check only applies and compares them.
+    /// write, and the check only applies and compares them. A type lambda the check has to
+    /// look inside is [`InferTy::Lam`].
     ///
     /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
     Opaque(Box<Ty>),
@@ -86,14 +102,43 @@ impl InferTy {
             //
             // [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
             Self::Opaque(ty) => {
-                let Some(args) = args.iter().map(Self::ground).collect::<Option<Vec<Ty>>>() else {
-                    return Self::App {
-                        fun: Box::new(Self::Opaque(ty)),
-                        args,
-                    };
-                };
+                // A ground application is reduced by the type language itself
+                // ([ADR-0034] §3.2).
+                //
+                // [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+                if let Some(args) = args.iter().map(Self::ground).collect::<Option<Vec<Ty>>>() {
+                    return Self::reduced(Ty::app(*ty, args));
+                }
 
-                Self::reduced(Ty::app(*ty, args))
+                // A type lambda applied to a type the check does not know yet is applied by
+                // its binder: `?` may stand under it, so the check cannot wait for the
+                // application to be ground ([ADR-0034] §3.6).
+                //
+                // [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+                if let Ty::Lam { body, .. } = &*ty
+                    && let Some((first, rest)) = args.split_first()
+                {
+                    let body = Self::of(body).substitute_bound(BoundVar(0), first);
+
+                    return Self::app(body, rest.to_vec());
+                }
+
+                Self::App {
+                    fun: Box::new(Self::Opaque(ty)),
+                    args,
+                }
+            },
+            // A type lambda the check carries is β-reduced by its own binder ([ADR-0034] §3.6).
+            //
+            // [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+            Self::Lam { kind, body } => {
+                let mut args = args.into_iter();
+                let Some(first) = args.next() else {
+                    return Self::Lam { kind, body };
+                };
+                let body = body.substitute_bound(BoundVar(0), &first);
+
+                Self::app(body, args.collect())
             },
             fun => {
                 Self::App {
@@ -104,19 +149,108 @@ impl InferTy {
         }
     }
 
+    /// The type with the binder `binder` replaced by `arg`, in the β reduction of a type lambda
+    /// the check carries ([ADR-0034] §3.6).
+    ///
+    /// The binders outside the replaced one move one index down, and a binder inside a lambda is
+    /// one index deeper on both sides, the way [`Ty::substitute`] treats its arguments.
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    fn substitute_bound(&self, binder: BoundVar, arg: &InferTy) -> InferTy {
+        match self {
+            Self::Bound(var) if *var == binder => arg.clone(),
+            Self::Bound(var) if var.0 > binder.0 => Self::Bound(BoundVar(var.0 - 1)),
+            Self::Lam { kind, body } => {
+                Self::Lam {
+                    kind: kind.clone(),
+                    body: Box::new(
+                        body.substitute_bound(BoundVar(binder.0 + 1), &arg.shifted(1, 0)),
+                    ),
+                }
+            },
+            Self::Adt { adt, args } => {
+                Self::Adt {
+                    adt: adt.clone(),
+                    args: args
+                        .iter()
+                        .map(|field| field.substitute_bound(binder, arg))
+                        .collect(),
+                }
+            },
+            Self::App { fun, args } => {
+                Self::App {
+                    fun: Box::new(fun.substitute_bound(binder, arg)),
+                    args: args
+                        .iter()
+                        .map(|field| field.substitute_bound(binder, arg))
+                        .collect(),
+                }
+            },
+            Self::Fn { params, ret } => {
+                Self::Fn {
+                    params: params
+                        .iter()
+                        .map(|param| param.substitute_bound(binder, arg))
+                        .collect(),
+                    ret: Box::new(ret.substitute_bound(binder, arg)),
+                }
+            },
+            Self::Error | Self::Param(_) | Self::Opaque(_) | Self::Var(_) | Self::Bound(_) => {
+                self.clone()
+            },
+        }
+    }
+
+    /// The type with every binder free in it shifted by `amount`, counting binders above
+    /// `cutoff`.
+    fn shifted(&self, amount: u32, cutoff: u32) -> InferTy {
+        match self {
+            Self::Bound(var) if var.0 >= cutoff => Self::Bound(BoundVar(var.0 + amount)),
+            Self::Lam { kind, body } => {
+                Self::Lam {
+                    kind: kind.clone(),
+                    body: Box::new(body.shifted(amount, cutoff + 1)),
+                }
+            },
+            Self::Adt { adt, args } => {
+                Self::Adt {
+                    adt: adt.clone(),
+                    args: args.iter().map(|arg| arg.shifted(amount, cutoff)).collect(),
+                }
+            },
+            Self::App { fun, args } => {
+                Self::App {
+                    fun: Box::new(fun.shifted(amount, cutoff)),
+                    args: args.iter().map(|arg| arg.shifted(amount, cutoff)).collect(),
+                }
+            },
+            Self::Fn { params, ret } => {
+                Self::Fn {
+                    params: params
+                        .iter()
+                        .map(|param| param.shifted(amount, cutoff))
+                        .collect(),
+                    ret: Box::new(ret.shifted(amount, cutoff)),
+                }
+            },
+            Self::Error | Self::Param(_) | Self::Opaque(_) | Self::Var(_) | Self::Bound(_) => {
+                self.clone()
+            },
+        }
+    }
+
     /// A reduced type as the check sees it.
     ///
     /// A type that is still a constructor or an application of one stays opaque: the check
     /// compares it and applies it, and does not look inside it.
     fn reduced(ty: Ty) -> Self {
         match &ty {
-            Ty::Adt { .. } | Ty::Fn { .. } | Ty::Param(_) | Ty::Error => Self::of(&ty),
-            Ty::Arrow
-            | Ty::Bound(_)
-            | Ty::Lam { .. }
-            | Ty::App { .. }
-            | Ty::Project { .. }
-            | Ty::Dict { .. } => Self::Opaque(Box::new(ty)),
+            Ty::Adt { .. } | Ty::Fn { .. } | Ty::Param(_) | Ty::Error | Ty::Lam { .. } => {
+                Self::of(&ty)
+            },
+            Ty::Arrow | Ty::Bound(_) | Ty::App { .. } | Ty::Project { .. } | Ty::Dict { .. } => {
+                Self::Opaque(Box::new(ty))
+            },
         }
     }
 
@@ -140,6 +274,8 @@ impl InferTy {
                 })
             },
             Self::Param(var) => Some(Ty::Param(var.clone())),
+            Self::Bound(var) => Some(Ty::Bound(*var)),
+            Self::Lam { kind, body } => Some(Ty::lam(kind.clone(), body.ground()?)),
             Self::Opaque(ty) => Some((**ty).clone()),
             Self::App { fun, args } => {
                 Some(Ty::app(
@@ -167,6 +303,7 @@ impl InferTy {
                 }
             },
             Ty::Param(var) => Self::Param(var.clone()),
+            Ty::Bound(var) => Self::Bound(*var),
             // An application of a parameter is what the check reasons about: the parameter is
             // a prefix of the arguments, and unification splits them ([`Engine::unify_application`]).
             // An application of any other constructor is a constructor the check carries whole.
@@ -176,12 +313,19 @@ impl InferTy {
                     args: args.iter().map(Self::of).collect(),
                 }
             },
-            Ty::Arrow
-            | Ty::Bound(_)
-            | Ty::Lam { .. }
-            | Ty::App { .. }
-            | Ty::Project { .. }
-            | Ty::Dict { .. } => Self::Opaque(Box::new(ty.clone())),
+            // A type lambda is structural only when a `?` stands under it: a lambda whose body
+            // is ground stays a constructor the check carries whole ([ADR-0034]).
+            //
+            // [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+            Ty::Lam { kind, body, .. } if holds_hole(body) => {
+                Self::Lam {
+                    kind: kind.clone(),
+                    body: Box::new(Self::of(body)),
+                }
+            },
+            Ty::Arrow | Ty::Lam { .. } | Ty::App { .. } | Ty::Project { .. } | Ty::Dict { .. } => {
+                Self::Opaque(Box::new(ty.clone()))
+            },
         }
     }
 
@@ -299,7 +443,8 @@ impl Engine {
                 params.iter().any(|param| self.mentions_var(param, var))
                     || self.mentions_var(&ret, var)
             },
-            InferTy::Error | InferTy::Param(_) | InferTy::Opaque(_) => false,
+            InferTy::Lam { body, .. } => self.mentions_var(&body, var),
+            InferTy::Error | InferTy::Param(_) | InferTy::Bound(_) | InferTy::Opaque(_) => false,
         }
     }
 
@@ -335,7 +480,18 @@ impl Engine {
             (InferTy::Var(var), ty) => self.bind(var, &ty),
             (ty, InferTy::Var(var)) => self.bind(var, &ty),
             (InferTy::Param(left), InferTy::Param(right)) if left == right => Ok(()),
+            (InferTy::Bound(left), InferTy::Bound(right)) if left == right => Ok(()),
             (InferTy::Opaque(left), InferTy::Opaque(right)) if left == right => Ok(()),
+            (
+                InferTy::Lam {
+                    kind: left_kind,
+                    body: left_body,
+                },
+                InferTy::Lam {
+                    kind: right_kind,
+                    body: right_body,
+                },
+            ) if left_kind == right_kind => self.unify(&left_body, &right_body),
             (
                 InferTy::App {
                     fun: left,
@@ -550,7 +706,7 @@ impl Engine {
     /// contain to `level`.
     fn occurs(&mut self, var: VarId, ty: &InferTy, level: u32) -> Result<(), UnifyError> {
         match ty {
-            InferTy::Error | InferTy::Param(_) | InferTy::Opaque(_) => Ok(()),
+            InferTy::Error | InferTy::Param(_) | InferTy::Bound(_) | InferTy::Opaque(_) => Ok(()),
             InferTy::Var(other) if *other == var => Err(UnifyError::Recursive),
             InferTy::Var(other) => {
                 if let Some(binding) = self.vars[other.0 as usize].binding.clone() {
@@ -587,6 +743,7 @@ impl Engine {
 
                 self.occurs(var, ret, level)
             },
+            InferTy::Lam { body, .. } => self.occurs(var, body, level),
         }
     }
 
@@ -643,6 +800,12 @@ impl Engine {
                         .map(|param| self.quantify(param, params))
                         .collect(),
                     ret: Box::new(self.quantify(&ret, params)),
+                }
+            },
+            InferTy::Lam { kind, body } => {
+                InferTy::Lam {
+                    kind,
+                    body: Box::new(self.quantify(&body, params)),
                 }
             },
             ty => ty,
@@ -704,6 +867,12 @@ impl Engine {
                         .map(|param| self.substitute(param, params, fresh))
                         .collect(),
                     ret: Box::new(self.substitute(&ret, params, fresh)),
+                }
+            },
+            InferTy::Lam { kind, body } => {
+                InferTy::Lam {
+                    kind,
+                    body: Box::new(self.substitute(&body, params, fresh)),
                 }
             },
             ty => ty,
@@ -778,6 +947,7 @@ impl Engine {
                 }
                 self.params_of(&ret, owner, params);
             },
+            InferTy::Lam { body, .. } => self.params_of(&body, owner, params),
             _ => {},
         }
     }
@@ -786,7 +956,7 @@ impl Engine {
     pub(crate) fn has_var(&self, ty: &InferTy) -> bool {
         match self.repr(ty) {
             InferTy::Var(_) => true,
-            InferTy::Error | InferTy::Param(_) | InferTy::Opaque(_) => false,
+            InferTy::Error | InferTy::Param(_) | InferTy::Bound(_) | InferTy::Opaque(_) => false,
             InferTy::Adt { args, .. } => args.iter().any(|arg| self.has_var(arg)),
             InferTy::App { fun, args } => {
                 self.has_var(&fun) || args.iter().any(|arg| self.has_var(arg))
@@ -794,6 +964,44 @@ impl Engine {
             InferTy::Fn { params, ret } => {
                 params.iter().any(|param| self.has_var(param)) || self.has_var(&ret)
             },
+            InferTy::Lam { body, .. } => self.has_var(&body),
+        }
+    }
+
+    /// The type with every hole a `?` left read as a fresh variable ([ADR-0034] §3.6).
+    ///
+    /// A hole is the error type a written `?` resolved to; a mistake of the resolution is one
+    /// too, and the variable it becomes only keeps an error from cascading.
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    pub(crate) fn fill_holes(&mut self, ty: &InferTy) -> InferTy {
+        match ty {
+            InferTy::Error => self.fresh_var(),
+            InferTy::Adt { adt, args } => {
+                InferTy::Adt {
+                    adt: adt.clone(),
+                    args: args.iter().map(|arg| self.fill_holes(arg)).collect(),
+                }
+            },
+            InferTy::App { fun, args } => {
+                InferTy::App {
+                    fun: Box::new(self.fill_holes(fun)),
+                    args: args.iter().map(|arg| self.fill_holes(arg)).collect(),
+                }
+            },
+            InferTy::Fn { params, ret } => {
+                InferTy::Fn {
+                    params: params.iter().map(|param| self.fill_holes(param)).collect(),
+                    ret: Box::new(self.fill_holes(ret)),
+                }
+            },
+            InferTy::Lam { kind, body } => {
+                InferTy::Lam {
+                    kind: kind.clone(),
+                    body: Box::new(self.fill_holes(body)),
+                }
+            },
+            other => other.clone(),
         }
     }
 
@@ -821,6 +1029,8 @@ impl Engine {
                 }
             },
             InferTy::Param(var) => Ty::Param(var),
+            InferTy::Bound(var) => Ty::Bound(var),
+            InferTy::Lam { kind, body } => Ty::lam(kind, self.zonk(&body)),
             InferTy::Opaque(ty) => *ty,
         }
     }
@@ -837,6 +1047,25 @@ impl Engine {
         }
 
         ty
+    }
+}
+
+/// Whether a type written in a body holds a hole a `?` left ([ADR-0034] §3.6).
+///
+/// A type lambda that holds one is read apart, because the check may not carry an inference
+/// variable inside a [`Ty`] ([`InferTy::Lam`]).
+///
+/// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+fn holds_hole(ty: &Ty) -> bool {
+    match ty {
+        Ty::Error => true,
+        Ty::Adt { args, .. }
+        | Ty::App { args, .. }
+        | Ty::Project { args, .. }
+        | Ty::Dict { args, .. } => args.iter().any(holds_hole),
+        Ty::Fn { params, ret } => params.iter().any(holds_hole) || holds_hole(ret),
+        Ty::Lam { body, .. } => holds_hole(body),
+        Ty::Param(_) | Ty::Bound(_) | Ty::Arrow => false,
     }
 }
 
@@ -939,6 +1168,31 @@ mod tests {
             engine.zonk(&applied),
             Ty::function(vec![Ty::adt(int.clone())], Ty::adt(int)),
         );
+    }
+
+    #[test]
+    fn a_type_lambda_with_a_hole_is_applied_apart() {
+        let (owner, int) = entities();
+        let mut engine = Engine::new(TypeVarOwner::Entity(owner));
+        let int_ty = Ty::adt(int.clone());
+        // `fn[t] => (t) -> ?`: the hole makes the lambda something the check may not carry
+        // whole, so it applies it by its binder and the hole becomes a variable ([ADR-0034]).
+        //
+        // [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+        let lambda = Ty::Lam {
+            binder: mlkc_hir_def::BoundVar(0),
+            kind: mlkc_hir_def::Kind::Type,
+            body: Box::new(Ty::Fn {
+                params: vec![Ty::Bound(mlkc_hir_def::BoundVar(0))],
+                ret: Box::new(Ty::Error),
+            }),
+        };
+        let carried = engine.fill_holes(&InferTy::of(&lambda));
+        let applied = InferTy::app(carried, vec![InferTy::of(&int_ty)]);
+        let expected = Ty::function(vec![int_ty.clone()], int_ty.clone());
+
+        assert_eq!(engine.unify(&applied, &InferTy::of(&expected)), Ok(()));
+        assert_eq!(engine.zonk(&applied), expected);
     }
 
     #[test]

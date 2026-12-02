@@ -854,6 +854,98 @@ fun same-red (entry b0)
     return v8
 ```
 
+`fun equal`
+
+CFG form:
+
+```
+fun equal (entry b0)
+  params: v0: dict Eq['0], v1: '0, v2: '0
+  b0:
+    l0 = use v0
+    l1(x) = use v1
+    l2(y) = use v2
+    l4 = use l1
+    l5 = use l2
+    l3 = call Eq#0.l0(l0, l4, l5)
+    return l3
+```
+
+SSA form:
+
+```
+fun equal (entry b0)
+  params: v0: dict Eq['0], v1: '0, v2: '0
+  b0:
+    v3 = call Eq#0.v0(v0, v1, v2)
+    return v3
+```
+
+`fun equal-through`
+
+CFG form:
+
+```
+fun equal-through (entry b0)
+  params: v0: dict Less['0], v1: '0, v2: '0
+  b0:
+    l0 = use v0
+    l1(x) = use v1
+    l2(y) = use v2
+    l4 = use l1
+    l5 = use l2
+    l6 = dictionary-field Less #0 (l0)
+    l3 = call fun equal(l6, l4, l5)
+    return l3
+```
+
+SSA form:
+
+```
+fun equal-through (entry b0)
+  params: v0: dict Less['0], v1: '0, v2: '0
+  b0:
+    v3 = dictionary-field Less #0 (v0)
+    v4 = call fun equal(v3, v1, v2)
+    return v4
+```
+
+`fun equal-through-impl`
+
+CFG form:
+
+```
+fun equal-through-impl (entry b0)
+  params: v0: Color, v1: Color
+  b0:
+    l0(x) = use v0
+    l1(y) = use v1
+    l3 = use l0
+    l4 = use l1
+    l5 = fun eq as a value
+    l6 = fun neq as a value
+    l7 = dictionary Eq (l5, l6)
+    l8 = fun less as a value
+    l9 = dictionary Less (l7, l8)
+    l2 = call fun equal-through(l9, l3, l4)
+    return l2
+```
+
+SSA form:
+
+```
+fun equal-through-impl (entry b0)
+  params: v0: Color, v1: Color
+  b0:
+    v2 = fun eq as a value
+    v3 = fun neq as a value
+    v4 = dictionary Eq (v2, v3)
+    v5 = fun less as a value
+    v6 = dictionary Less (v4, v5)
+    v7 = call fun equal-through(v6, v0, v1)
+    return v7
+```
+
 `fun describe-local-red`
 
 CFG form:
@@ -1235,6 +1327,253 @@ lambda #0: (Int) -> Int captures () (entry b0)
   params: v0: Int
   b0:
     return v0
+```
+
+`fun fmap-result-written`
+
+CFG form:
+
+```
+fun fmap-result-written (entry b0)
+  params: v0: Result[Int, String]
+  b0:
+    l0(value) = use v0
+    l2 = use l0
+    l3 = closure lambda#0 ()
+    l4 = fun fmap as a value
+    l5 = dictionary Functor (l4)
+    l1 = call fun fmap-over(l5, l2, l3)
+    return l1
+lambda #0: (Int) -> Bool captures () (entry b0)
+  params: v0: Int
+  b0:
+    l0(x) = use v0
+    l2 = use l0
+    l3 = const 0
+    l1 = prim int-gt(l2, l3)
+    return l1
+```
+
+SSA form:
+
+```
+fun fmap-result-written (entry b0)
+  params: v0: Result[Int, String]
+  b0:
+    v1 = closure lambda#0 ()
+    v2 = fun fmap as a value
+    v3 = dictionary Functor (v2)
+    v4 = call fun fmap-over(v3, v0, v1)
+    return v4
+lambda #0: (Int) -> Bool captures () (entry b0)
+  params: v0: Int
+  b0:
+    v1 = const 0
+    v2 = prim int-gt(v0, v1)
+    return v2
+```
+
+`fun fmap-result-hole`
+
+CFG form:
+
+```
+fun fmap-result-hole (entry b0)
+  params: v0: Result[Int, String]
+  b0:
+    l0(value) = use v0
+    l2 = use l0
+    l3 = closure lambda#0 ()
+    l4 = fun fmap as a value
+    l5 = dictionary Functor (l4)
+    l1 = call fun fmap-over(l5, l2, l3)
+    return l1
+lambda #0: (Int) -> Bool captures () (entry b0)
+  params: v0: Int
+  b0:
+    l0(x) = use v0
+    l2 = use l0
+    l3 = const 0
+    l1 = prim int-gt(l2, l3)
+    return l1
+```
+
+SSA form:
+
+```
+fun fmap-result-hole (entry b0)
+  params: v0: Result[Int, String]
+  b0:
+    v1 = closure lambda#0 ()
+    v2 = fun fmap as a value
+    v3 = dictionary Functor (v2)
+    v4 = call fun fmap-over(v3, v0, v1)
+    return v4
+lambda #0: (Int) -> Bool captures () (entry b0)
+  params: v0: Int
+  b0:
+    v1 = const 0
+    v2 = prim int-gt(v0, v1)
+    return v2
+```
+
+`fun fmap-result-holed-prefix`
+
+CFG form:
+
+```
+fun fmap-result-holed-prefix (entry b0)
+  params: v0: Result[Int, String]
+  b0:
+    l0(value) = use v0
+    l2 = use l0
+    l3 = closure lambda#0 ()
+    l4 = fun fmap as a value
+    l5 = dictionary Functor (l4)
+    l1 = call fun fmap-over(l5, l2, l3)
+    return l1
+lambda #0: (Int) -> Bool captures () (entry b0)
+  params: v0: Int
+  b0:
+    l0(x) = use v0
+    l2 = use l0
+    l3 = const 0
+    l1 = prim int-gt(l2, l3)
+    return l1
+```
+
+SSA form:
+
+```
+fun fmap-result-holed-prefix (entry b0)
+  params: v0: Result[Int, String]
+  b0:
+    v1 = closure lambda#0 ()
+    v2 = fun fmap as a value
+    v3 = dictionary Functor (v2)
+    v4 = call fun fmap-over(v3, v0, v1)
+    return v4
+lambda #0: (Int) -> Bool captures () (entry b0)
+  params: v0: Int
+  b0:
+    v1 = const 0
+    v2 = prim int-gt(v0, v1)
+    return v2
+```
+
+`fun fmap-through-member`
+
+CFG form:
+
+```
+fun fmap-through-member (entry b0)
+  params: v0: dict Functor[fn[#0 : Type] => Result[#0, String]], v1: Result[Int, String], v2: (Int) -> Bool
+  b0:
+    l0 = use v0
+    l1(value) = use v1
+    l2(f) = use v2
+    l4 = use l1
+    l5 = use l2
+    l3 = call Functor#0.l0(l0, l4, l5)
+    return l3
+```
+
+SSA form:
+
+```
+fun fmap-through-member (entry b0)
+  params: v0: dict Functor[fn[#0 : Type] => Result[#0, String]], v1: Result[Int, String], v2: (Int) -> Bool
+  b0:
+    v3 = call Functor#0.v0(v0, v1, v2)
+    return v3
+```
+
+`fun fmap-through-member-impl`
+
+CFG form:
+
+```
+fun fmap-through-member-impl (entry b0)
+  params: v0: Result[Int, String]
+  b0:
+    l0(value) = use v0
+    l2 = use l0
+    l3 = closure lambda#0 ()
+    l4 = fun fmap as a value
+    l5 = dictionary Functor (l4)
+    l1 = call fun fmap-through-member(l5, l2, l3)
+    return l1
+lambda #0: (Int) -> Bool captures () (entry b0)
+  params: v0: Int
+  b0:
+    l0(x) = use v0
+    l2 = use l0
+    l3 = const 0
+    l1 = prim int-gt(l2, l3)
+    return l1
+```
+
+SSA form:
+
+```
+fun fmap-through-member-impl (entry b0)
+  params: v0: Result[Int, String]
+  b0:
+    v1 = closure lambda#0 ()
+    v2 = fun fmap as a value
+    v3 = dictionary Functor (v2)
+    v4 = call fun fmap-through-member(v3, v0, v1)
+    return v4
+lambda #0: (Int) -> Bool captures () (entry b0)
+  params: v0: Int
+  b0:
+    v1 = const 0
+    v2 = prim int-gt(v0, v1)
+    return v2
+```
+
+`fun fmap-through-class`
+
+CFG form:
+
+```
+fun fmap-through-class (entry b0)
+  params: v0: Result[Int, String]
+  b0:
+    l0(value) = use v0
+    l2 = use l0
+    l3 = closure lambda#0 ()
+    l4 = fun fmap as a value
+    l5 = dictionary Functor (l4)
+    l1 = call Functor#0.l5(l5, l2, l3)
+    return l1
+lambda #0: (Int) -> Bool captures () (entry b0)
+  params: v0: Int
+  b0:
+    l0(x) = use v0
+    l2 = use l0
+    l3 = const 0
+    l1 = prim int-gt(l2, l3)
+    return l1
+```
+
+SSA form:
+
+```
+fun fmap-through-class (entry b0)
+  params: v0: Result[Int, String]
+  b0:
+    v1 = closure lambda#0 ()
+    v2 = fun fmap as a value
+    v3 = dictionary Functor (v2)
+    v4 = call Functor#0.v3(v3, v0, v1)
+    return v4
+lambda #0: (Int) -> Bool captures () (entry b0)
+  params: v0: Int
+  b0:
+    v1 = const 0
+    v2 = prim int-gt(v0, v1)
+    return v2
 ```
 
 `member impl level-eq::eq`

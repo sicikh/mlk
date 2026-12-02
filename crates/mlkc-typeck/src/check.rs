@@ -19,9 +19,10 @@
 use mlkc_hir_def::{
     AdtRef, AssocLoc, BinaryOp, Body, BodyEntityLoc, BodyLoc, ClassLoc, ConstructorLoc,
     DictionaryEntryData, EntityLoc, Expr, ExprId, IfArm, ImplLoc, ItemKind, ItemLoc, ItemLocLike,
-    ItemTree, LambdaParam, Literal, LocalAdtId, LocalDefId, LocalFunctionId, LocalImplId,
-    LocalMemberId, MatchArm, Name, Namespace, Pat, PatArg, PatId, PathAnchor, PathData, PathId,
-    PatternMember, Resolution, SelectorLoc, TypeRef, TypeVarId, TypeVarOwner, UnaryOp, ValueMember,
+    ItemTree, Kind, LambdaParam, Literal, LocalAdtId, LocalDefId, LocalFunctionId, LocalImplId,
+    LocalMemberId, MatchArm, MemberLoc, MemberOwner, Name, Namespace, Pat, PatArg, PatId,
+    PathAnchor, PathData, PathId, PatternMember, Resolution, SelectorLoc, TypeRef, TypeVarId,
+    TypeVarOwner, UnaryOp, ValueMember,
 };
 use mlkc_hir_ty::{
     CheckDeps, CheckedBody, ClassApplication, ConstraintEquation, DataTypes, DictionaryMethod,
@@ -734,6 +735,7 @@ impl Checker<'_> {
                 crate::goal::GoalResult::Ambiguous {
                     implementations,
                     locals,
+                    binders,
                 } => {
                     self.report(
                         TypeError::AmbiguousConstraint {
@@ -743,6 +745,7 @@ impl Checker<'_> {
                                 .map(|entity| entity.item)
                                 .collect(),
                             locals,
+                            binders,
                         },
                         goal.expr,
                     );
@@ -1281,6 +1284,9 @@ impl Checker<'_> {
 
         match path.anchor.clone() {
             PathAnchor::Binding(pat) => {
+                // A binding is a value, and a value has no type parameters to instantiate.
+                self.reject_arguments(&path.root_args, expr);
+
                 match self.bindings.get(&pat) {
                     Some(scheme) => {
                         let scheme = scheme.clone();
@@ -1318,7 +1324,6 @@ impl Checker<'_> {
                 if matches!(path.anchor, PathAnchor::Unresolved)
                     && path.root_args.is_empty()
                     && path.segments.len() == 1
-                    && path.segments[0].args.is_empty()
                     && let Some(name) = path.root.name()
                     && let Some(binder) = self.binder_names.iter().position(|binder| binder == name)
                     && let Some((member, ty, superclass)) =
@@ -1339,14 +1344,12 @@ impl Checker<'_> {
                     });
 
                     // The class parameters are the binder's already; the method's own parameters
-                    // are what the use instantiates ([ADR-0034], [ADR-0036]).
+                    // are what the use instantiates, with the type arguments it writes ([ADR-0034],
+                    // [ADR-0036]).
                     //
                     // [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
                     // [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
-                    return self.engine.instantiate_owned(
-                        &InferTy::of(&ty),
-                        &mlkc_hir_def::TypeVarOwner::Member(own),
-                    );
+                    return self.instantiate_member(&own, &ty, &path.segments[0].args, expr);
                 }
 
                 // A member of the enclosing class is named directly in a body of the class:
@@ -1356,7 +1359,6 @@ impl Checker<'_> {
                 // [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
                 if matches!(path.anchor, PathAnchor::Unresolved)
                     && path.segments.is_empty()
-                    && path.root_args.is_empty()
                     && let Some(name) = path.root.name()
                     && let Some((member, ty)) = self.class_members.get(name).cloned()
                 {
@@ -1366,9 +1368,10 @@ impl Checker<'_> {
                         return InferTy::Error;
                     }
 
-                    self.value_members.insert(expr, ValueMember::Member(member));
+                    self.value_members
+                        .insert(expr, ValueMember::Member(member.clone()));
 
-                    return InferTy::of(&ty);
+                    return self.instantiate_member(&member, &ty, &path.root_args, expr);
                 }
 
                 // A method of a class called through the class: `Show::show{show-int}(x)`
@@ -1378,7 +1381,6 @@ impl Checker<'_> {
                 if matches!(path.anchor, PathAnchor::Unresolved | PathAnchor::Use(_))
                     && path.root_args.is_empty()
                     && path.segments.len() == 1
-                    && path.segments[0].args.is_empty()
                     && let Some(ty) = self.class_call(expr, &path, position)
                 {
                     return ty;
@@ -1399,27 +1401,48 @@ impl Checker<'_> {
 
                             InferTy::Error
                         } else {
-                            self.entity_value(expr, &entity)
+                            self.entity_value(expr, &entity, written_arguments(&path))
                         }
                     },
                     Some(ValueMember::Constructor(loc)) => {
-                        self.constructor_at(expr, loc, position, path.name())
+                        self.constructor_at(
+                            expr,
+                            loc,
+                            position,
+                            path.name(),
+                            written_arguments(&path),
+                        )
                     },
                     Some(ValueMember::Selector(loc)) => {
-                        self.selector_at(expr, loc, position, path.name())
+                        self.selector_at(expr, loc, position, path.name(), written_arguments(&path))
                     },
                     // A member of the enclosing class and a member of a binder's class are
                     // recorded where the name is read; the resolver never answers with one.
                     Some(ValueMember::Member(member)) => {
-                        self.class_members
-                            .get(&member.name)
-                            .map_or(InferTy::Error, |(_, ty)| InferTy::of(ty))
+                        self.class_members.get(&member.name).cloned().map_or(
+                            InferTy::Error,
+                            |(declared, ty)| {
+                                self.instantiate_member(
+                                    &declared,
+                                    &ty,
+                                    written_arguments(&path),
+                                    expr,
+                                )
+                            },
+                        )
                     },
                     Some(ValueMember::Binder { member, .. }) => {
                         self.binder_member_names()
                             .get(&member.name)
                             .cloned()
-                            .map_or(InferTy::Error, |ty| InferTy::of(&ty))
+                            .map_or(InferTy::Error, |ty| {
+                                self.instantiate_member(
+                                    &member,
+                                    &ty,
+                                    written_arguments(&path),
+                                    expr,
+                                )
+                            })
                     },
                     None => InferTy::Error,
                 }
@@ -1436,7 +1459,17 @@ impl Checker<'_> {
     }
 
     /// The type of a constructor: its full fields, then the data type.
-    fn constructor_value(&mut self, loc: &ConstructorLoc) -> InferTy {
+    ///
+    /// The data's parameters are the ones the use instantiates; the written type arguments fill
+    /// the first of them ([ADR-0034] §3.6).
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    fn constructor_value(
+        &mut self,
+        loc: &ConstructorLoc,
+        written: &[TypeRef],
+        expr: ExprId,
+    ) -> InferTy {
         let Some(shape) = self.data(&loc.data) else {
             return InferTy::Error;
         };
@@ -1444,13 +1477,12 @@ impl Checker<'_> {
             return InferTy::Error;
         };
         let ty = shape.constructor_type(constructor);
-        let ty = InferTy::of(&ty);
 
-        self.engine.instantiate_owned(&ty, &loc.data.var_owner())
+        self.instantiate_data(&loc.data, &shape, &ty, written, expr)
     }
 
     /// The type of a selector: the data type, then the field of the total label.
-    fn selector_value(&mut self, loc: &SelectorLoc) -> InferTy {
+    fn selector_value(&mut self, loc: &SelectorLoc, written: &[TypeRef], expr: ExprId) -> InferTy {
         let Some(shape) = self.data(&loc.data) else {
             return InferTy::Error;
         };
@@ -1461,9 +1493,36 @@ impl Checker<'_> {
             adt: loc.data.clone(),
             args: shape.parameters().to_vec(),
         };
-        let ty = InferTy::of(&Ty::function(vec![data], field));
+        let ty = Ty::function(vec![data], field);
 
-        self.engine.instantiate_owned(&ty, &loc.data.var_owner())
+        self.instantiate_data(&loc.data, &shape, &ty, written, expr)
+    }
+
+    /// A data type's constructor or selector at the parameters a use instantiates ([ADR-0035]).
+    ///
+    /// [ADR-0035]: ../../docs/adr/0035-data-declarations-and-patterns.md
+    fn instantiate_data(
+        &mut self,
+        data: &AdtRef,
+        shape: &DataTypes,
+        ty: &Ty,
+        written: &[TypeRef],
+        expr: ExprId,
+    ) -> InferTy {
+        let kinds = shape.parameter_kinds();
+        let owner = data.var_owner();
+        let params: Vec<TypeVarId> = (0..kinds.len())
+            .map(|index| {
+                TypeVarId {
+                    owner: owner.clone(),
+                    index: index as u32,
+                }
+            })
+            .collect();
+        let fresh = self.instantiate_written(kinds, written, expr);
+
+        self.engine
+            .substitute_params(&InferTy::of(ty), &params, &fresh)
     }
 
     /// The type of a name a `local` block declares, where the name is read as a value.
@@ -1490,6 +1549,9 @@ impl Checker<'_> {
                 InferTy::Error
             },
             LocalDefId::Function(_) | LocalDefId::Const(_) => {
+                // A function or a constant declared inside a body declares no type parameters.
+                self.reject_arguments(written_arguments(path), expr);
+
                 if position == Position::Value {
                     self.report(TypeError::NotAValue { name: path.name() }, expr);
 
@@ -1523,7 +1585,7 @@ impl Checker<'_> {
 
         let selected = match path.segments.as_slice() {
             [] => path.root.name().cloned(),
-            [segment] if segment.args.is_empty() => Some(segment.name.clone()),
+            [segment] => Some(segment.name.clone()),
             _ => None,
         };
 
@@ -1533,10 +1595,12 @@ impl Checker<'_> {
             return InferTy::Error;
         };
 
+        let written = written_arguments(path);
+
         if shape.constructor_named(&name).is_some() {
             let loc = ConstructorLoc::new(AdtRef::Local(id), name.clone());
 
-            return self.constructor_at(expr, loc, position, name);
+            return self.constructor_at(expr, loc, position, name, written);
         }
 
         if !path.segments.is_empty() && shape.total_label(&name).is_some() {
@@ -1545,7 +1609,7 @@ impl Checker<'_> {
                 label: name.clone(),
             };
 
-            return self.selector_at(expr, loc, position, name);
+            return self.selector_at(expr, loc, position, name, written);
         }
 
         self.report(TypeError::NotAValue { name }, expr);
@@ -1566,13 +1630,14 @@ impl Checker<'_> {
         loc: ConstructorLoc,
         position: Position,
         name: Name,
+        written: &[TypeRef],
     ) -> InferTy {
         self.value_members
             .insert(expr, ValueMember::Constructor(loc.clone()));
 
         if position == Position::Value {
             if self.constructor_arity(&loc) == Some(0) {
-                let constructor_ty = self.constructor_value(&loc);
+                let constructor_ty = self.constructor_value(&loc, written, expr);
 
                 match self.engine.repr(&constructor_ty) {
                     InferTy::Fn { ret, .. } => *ret,
@@ -1584,7 +1649,7 @@ impl Checker<'_> {
                 InferTy::Error
             }
         } else {
-            self.constructor_value(&loc)
+            self.constructor_value(&loc, written, expr)
         }
     }
 
@@ -1599,6 +1664,7 @@ impl Checker<'_> {
         loc: SelectorLoc,
         position: Position,
         name: Name,
+        written: &[TypeRef],
     ) -> InferTy {
         self.value_members
             .insert(expr, ValueMember::Selector(loc.clone()));
@@ -1608,13 +1674,15 @@ impl Checker<'_> {
 
             InferTy::Error
         } else {
-            self.selector_value(&loc)
+            self.selector_value(&loc, written, expr)
         }
     }
 
     /// The type of the entity a path denotes, with the parameters of the entity replaced by
-    /// fresh variables.
-    fn entity_value(&mut self, expr: ExprId, entity: &EntityLoc) -> InferTy {
+    /// fresh variables or by the type arguments the use writes ([ADR-0034] §3.6).
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    fn entity_value(&mut self, expr: ExprId, entity: &EntityLoc, written: &[TypeRef]) -> InferTy {
         let ty = self
             .deps
             .types(entity.module())
@@ -1628,19 +1696,31 @@ impl Checker<'_> {
             return InferTy::Error;
         };
 
-        let constraints = self
+        let kinds: Vec<Kind> = self
             .deps
             .types(entity.module())
-            .and_then(|types| types.constraints(entity))
+            .and_then(|types| types.parameter_kinds(entity))
             .map(<[_]>::to_vec)
             .unwrap_or_default();
-        let ty = InferTy::of(&ty);
-        let (ty, params, fresh) = self.engine.instantiate_owned_with(
-            &ty,
-            &mlkc_hir_def::TypeVarOwner::Entity(entity.clone()),
-            &constraints,
-        );
+        let owner = mlkc_hir_def::TypeVarOwner::Entity(entity.clone());
+        let params: Vec<TypeVarId> = (0..kinds.len())
+            .map(|index| {
+                TypeVarId {
+                    owner: owner.clone(),
+                    index: index as u32,
+                }
+            })
+            .collect();
+        let fresh = self.instantiate_written(&kinds, written, expr);
+        let ty = self
+            .engine
+            .substitute_params(&InferTy::of(&ty), &params, &fresh);
 
+        // The parameters a constraint of the callee holds are the ones the signature holds:
+        // the declaration writes every parameter it may use, so the list of them is complete
+        // ([ADR-0037]).
+        //
+        // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
         self.instantiations.insert(expr, Instantiation {
             entity: entity.clone(),
             params,
@@ -1648,6 +1728,194 @@ impl Checker<'_> {
         });
 
         ty
+    }
+
+    /// The kinds of the parameters the body's owner declares: its outer ones, and a member's own.
+    ///
+    /// A type written in a body may name them, and kind checking needs the kinds in declaration
+    /// order ([ADR-0034]).
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    fn owner_kinds(&self) -> (Vec<Kind>, Vec<Kind>) {
+        let Some(types) = self.deps.types(self.owner.module()) else {
+            return (Vec::new(), Vec::new());
+        };
+
+        match &self.owner.item {
+            BodyLoc::Function(loc) => {
+                let entity = EntityLoc {
+                    module: self.owner.module(),
+                    item: ItemLoc::Function(loc.clone()),
+                };
+
+                (
+                    types
+                        .parameter_kinds(&entity)
+                        .map(<[_]>::to_vec)
+                        .unwrap_or_default(),
+                    Vec::new(),
+                )
+            },
+            BodyLoc::Const(_) => (Vec::new(), Vec::new()),
+            BodyLoc::Member(member) => {
+                let outer = match &member.owner {
+                    MemberOwner::Class(class) => {
+                        types
+                            .class(class)
+                            .map(|shape| shape.parameter_kinds().to_vec())
+                    },
+                    MemberOwner::Impl(implementation) => {
+                        types
+                            .implementation(implementation)
+                            .map(|shape| shape.parameter_kinds().to_vec())
+                    },
+                }
+                .unwrap_or_default();
+                let own = types
+                    .member_parameter_kinds(member)
+                    .map(<[_]>::to_vec)
+                    .unwrap_or_default();
+
+                (outer, own)
+            },
+        }
+    }
+
+    /// The kinds of a member's own type parameters, in declaration order.
+    fn member_kinds(&self, member: &MemberLoc) -> Vec<Kind> {
+        let module = match &member.owner {
+            MemberOwner::Class(class) => class.module,
+            MemberOwner::Impl(implementation) => implementation.module,
+        };
+
+        self.deps
+            .types(module)
+            .and_then(|types| types.member_parameter_kinds(member))
+            .map(<[_]>::to_vec)
+            .unwrap_or_default()
+    }
+
+    /// The variables a use instantiates a parameter list with ([ADR-0034] §3.6).
+    ///
+    /// The written type arguments fill the first positions. A whole `?` is a variable of the
+    /// kind of the position; an argument written out is kind-checked against it, and the holes
+    /// a `?` leaves inside it become variables ([`Engine::fill_holes`]). A list longer than the
+    /// parameter list is an error.
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    fn instantiate_written(
+        &mut self,
+        kinds: &[Kind],
+        written: &[TypeRef],
+        expr: ExprId,
+    ) -> Vec<InferTy> {
+        if written.len() > kinds.len() {
+            self.report(
+                TypeError::InstantiationArity {
+                    expected: kinds.len(),
+                    found: written.len(),
+                },
+                expr,
+            );
+        }
+
+        // A `?` at the end of the list is the one the tail would be left open to anyway
+        // ([ADR-0034] §3.6).
+        //
+        // [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+        if written.len() <= kinds.len() && matches!(written.last(), Some(TypeRef::Infer)) {
+            self.report(TypeError::RedundantInference, expr);
+        }
+
+        let (outer, member) = self.owner_kinds();
+        let mut fresh = Vec::with_capacity(kinds.len());
+
+        for (index, kind) in kinds.iter().enumerate() {
+            let Some(written) = written.get(index) else {
+                fresh.push(self.engine.fresh_var());
+
+                continue;
+            };
+
+            // A `?` in the slot is a variable of the kind the position declares.
+            if matches!(written, TypeRef::Infer) {
+                fresh.push(self.engine.fresh_var());
+
+                continue;
+            }
+
+            let (ty, found, errors) = self.resolver.argument_of_body(written, &outer, &member);
+
+            for error in errors {
+                self.report(error, expr);
+            }
+
+            if &found != kind {
+                self.report(
+                    TypeError::KindMismatch {
+                        expected: kind.clone(),
+                        found,
+                    },
+                    expr,
+                );
+
+                // The written type is not what the position takes; the variable keeps the call
+                // checking instead of turning every use of the parameter into a second error.
+                fresh.push(self.engine.fresh_var());
+
+                continue;
+            }
+
+            let ty = self.normalize_given(ty);
+            let ty = self.engine.fill_holes(&InferTy::of(&ty));
+
+            fresh.push(ty);
+        }
+
+        fresh
+    }
+
+    /// The type of a member's use, its own parameters instantiated by the written type
+    /// arguments ([ADR-0034] §3.6).
+    ///
+    /// The class parameters are the dictionary's already; a member's own parameters are what a
+    /// use instantiates.
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    fn instantiate_member(
+        &mut self,
+        member: &MemberLoc,
+        ty: &Ty,
+        written: &[TypeRef],
+        expr: ExprId,
+    ) -> InferTy {
+        let kinds = self.member_kinds(member);
+        let owner = mlkc_hir_def::TypeVarOwner::Member(member.clone());
+        let params: Vec<TypeVarId> = (0..kinds.len())
+            .map(|index| {
+                TypeVarId {
+                    owner: owner.clone(),
+                    index: index as u32,
+                }
+            })
+            .collect();
+        let fresh = self.instantiate_written(&kinds, written, expr);
+
+        self.engine
+            .substitute_params(&InferTy::of(ty), &params, &fresh)
+    }
+
+    /// Reports the type arguments of a name that has no type parameters to instantiate.
+    fn reject_arguments(&mut self, written: &[TypeRef], expr: ExprId) {
+        if !written.is_empty() {
+            self.report(
+                TypeError::InstantiationArity {
+                    expected: 0,
+                    found: written.len(),
+                },
+                expr,
+            );
+        }
     }
 
     /// The type of a call: the callee's parameters check the arguments, and its result is the
@@ -1873,6 +2141,7 @@ impl Checker<'_> {
                 crate::goal::GoalResult::Ambiguous {
                     implementations,
                     locals,
+                    binders,
                 } => {
                     self.report(
                         TypeError::AmbiguousConstraint {
@@ -1882,6 +2151,7 @@ impl Checker<'_> {
                                 .map(|entity| entity.item)
                                 .collect(),
                             locals,
+                            binders,
                         },
                         expr,
                     );
@@ -2867,20 +3137,53 @@ impl Checker<'_> {
         }
 
         if type_args.len() > params.len() {
-            return None;
+            self.report(
+                TypeError::InstantiationArity {
+                    expected: params.len(),
+                    found: type_args.len(),
+                },
+                expr,
+            );
         }
 
+        if type_args.len() <= params.len() && matches!(type_args.last(), Some(TypeRef::Infer)) {
+            self.report(TypeError::RedundantInference, expr);
+        }
+
+        let kinds = shape.parameter_kinds();
+        let (outer, member) = self.owner_kinds();
         let fresh: Vec<InferTy> = params.iter().map(|_| self.engine.fresh_var()).collect();
         let mut fixed = Vec::with_capacity(type_args.len());
 
-        for arg in type_args {
-            let (ty, errors) = self.resolver.type_of_body(arg);
+        for (index, arg) in type_args.iter().enumerate().take(params.len()) {
+            // A `?` in the list is a variable of the kind the position declares ([ADR-0034]).
+            //
+            // [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+            if matches!(arg, TypeRef::Infer) {
+                fixed.push(self.engine.fresh_var());
+
+                continue;
+            }
+
+            let (ty, found, errors) = self.resolver.argument_of_body(arg, &outer, &member);
 
             for error in errors {
                 self.report(error, expr);
             }
 
-            fixed.push(InferTy::of(&self.normalize_given(ty)));
+            let expected = kinds.get(index).cloned().unwrap_or(Kind::Type);
+
+            if found != expected {
+                self.report(TypeError::KindMismatch { expected, found }, expr);
+                fixed.push(self.engine.fresh_var());
+
+                continue;
+            }
+
+            fixed.push(
+                self.engine
+                    .fill_holes(&InferTy::of(&self.normalize_given(ty))),
+            );
         }
 
         let head_args: Vec<InferTy> = head
@@ -3118,6 +3421,7 @@ impl Checker<'_> {
                                 crate::goal::GoalResult::Ambiguous {
                                     implementations,
                                     locals,
+                                    binders,
                                 } => {
                                     self.report(
                                         TypeError::AmbiguousConstraint {
@@ -3127,6 +3431,7 @@ impl Checker<'_> {
                                                 .map(|entity| entity.item)
                                                 .collect(),
                                             locals,
+                                            binders,
                                         },
                                         expr,
                                     );
@@ -3255,6 +3560,7 @@ impl Checker<'_> {
             crate::goal::GoalResult::Ambiguous {
                 implementations,
                 locals,
+                binders,
             } => {
                 self.report(
                     TypeError::AmbiguousConstraint {
@@ -3264,6 +3570,7 @@ impl Checker<'_> {
                             .map(|entity| entity.item)
                             .collect(),
                         locals,
+                        binders,
                     },
                     expr,
                 );
@@ -3472,14 +3779,36 @@ impl Checker<'_> {
             .and_then(|types| types.member_constraint_equations(&member))
             .map(<[_]>::to_vec)
             .unwrap_or_default();
-        let (ty, params, fresh) = self.engine.instantiate_owned_with(
+        let (ty, mut params, mut fresh) = self.engine.instantiate_owned_with(
             &InferTy::of(&declared),
             &mlkc_hir_def::TypeVarOwner::Entity(EntityLoc::from(class.clone())),
             &constraints,
         );
+        let class_fresh = fresh.clone();
+
+        // The method's own parameters are what the call's `[]` list instantiates; the class
+        // parameters are the dictionary's ([ADR-0034] §3.6, [ADR-0037] §10.1).
+        //
+        // [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+        // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+        let own_kinds = self.member_kinds(&member);
+        let own_owner = mlkc_hir_def::TypeVarOwner::Member(member.clone());
+        let own_params: Vec<TypeVarId> = (0..own_kinds.len())
+            .map(|index| {
+                TypeVarId {
+                    owner: own_owner.clone(),
+                    index: index as u32,
+                }
+            })
+            .collect();
+        let own_fresh = self.instantiate_written(&own_kinds, &path.segments[0].args, expr);
+        let ty = self.engine.substitute_params(&ty, &own_params, &own_fresh);
+        params.extend(own_params);
+        fresh.extend(own_fresh);
+
         let goals = std::iter::once(Some(FlexibleGoal {
             class: class.clone(),
-            args: fresh.clone(),
+            args: class_fresh.clone(),
         }))
         .chain(
             constraints
@@ -3493,7 +3822,7 @@ impl Checker<'_> {
                 class,
                 member,
                 superclass,
-                args: fresh.clone(),
+                args: class_fresh,
                 dictionary: 0,
                 goals,
                 names,
@@ -3662,9 +3991,12 @@ impl Checker<'_> {
                     && (adt.is(self.deps.builtins().int())
                         || adt.is(self.deps.builtins().boolean()))
             },
-            InferTy::Fn { .. } | InferTy::Param(_) | InferTy::App { .. } | InferTy::Opaque(_) => {
-                false
-            },
+            InferTy::Fn { .. }
+            | InferTy::Param(_)
+            | InferTy::Bound(_)
+            | InferTy::Lam { .. }
+            | InferTy::App { .. }
+            | InferTy::Opaque(_) => false,
         };
 
         if !supported {
@@ -4373,6 +4705,7 @@ impl Checker<'_> {
                 crate::goal::GoalResult::Ambiguous {
                     implementations,
                     locals,
+                    binders,
                 } => {
                     self.report(
                         TypeError::AmbiguousConstraint {
@@ -4382,6 +4715,7 @@ impl Checker<'_> {
                                 .map(|entity| entity.item)
                                 .collect(),
                             locals,
+                            binders,
                         },
                         place,
                     );
@@ -5082,6 +5416,17 @@ fn combinations(count: usize, choose: usize) -> Vec<Vec<usize>> {
     }
 }
 
+/// The type arguments a path writes where a callee is read: the arguments of its last name
+/// ([ADR-0034] §3.6).
+///
+/// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+fn written_arguments(path: &PathData) -> &[TypeRef] {
+    match path.segments.last() {
+        Some(segment) => &segment.args,
+        None => &path.root_args,
+    }
+}
+
 /// The first data type `ty` names that one of `locals` declares, at any depth.
 ///
 /// The types of a closure's parameters and result are walked: a closure whose type names a local
@@ -5636,6 +5981,121 @@ mod tests {
         assert_eq!(
             checked.expr_type(body.root()),
             Some(&Ty::adt(adt(&a_tree, "Bool"))),
+        );
+    }
+
+    #[test]
+    fn a_call_instantiates_the_type_parameters_its_list_writes() {
+        let (_, a, _) = ids();
+        let source = format!(
+            "{BUILTINS}\n\
+             pub fun id[a](x: a): a = x\n\n\
+             pub fun main(): Int = id[Int](1)\n"
+        );
+        let (a_tree, a_bodies) = module(a, &source);
+        let a_resolution = resolution(&a_tree, &[]);
+        let base = deps(a, &a_tree, builtins(&a_tree));
+        let (a_types, diagnostics) = resolve_module_types(&a_tree, &a_resolution, &base);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let a_deps = base.with_types(a, Arc::new(a_types));
+
+        let (owner, body) = a_bodies
+            .iter()
+            .find(|(owner, _)| owner.item.name() == Some(&Name::new("main")))
+            .expect("the body of `main`");
+        let (checked, diagnostics) =
+            check_body(owner.clone(), &a_tree, body, &a_resolution, &a_deps);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(
+            checked.expr_type(body.root()),
+            Some(&Ty::adt(adt(&a_tree, "Int"))),
+        );
+    }
+
+    #[test]
+    fn a_hole_in_a_call_instantiation_is_inferred() {
+        let (_, a, _) = ids();
+        let source = format!(
+            "{BUILTINS}\n\
+             pub fun triple[a, b, c](x: a, y: b, z: c): a = x\n\n\
+             pub fun main(): Int = triple[?, Int, Bool](1, 2, true)\n"
+        );
+        let (a_tree, a_bodies) = module(a, &source);
+        let a_resolution = resolution(&a_tree, &[]);
+        let base = deps(a, &a_tree, builtins(&a_tree));
+        let (a_types, diagnostics) = resolve_module_types(&a_tree, &a_resolution, &base);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let a_deps = base.with_types(a, Arc::new(a_types));
+
+        let (owner, body) = a_bodies
+            .iter()
+            .find(|(owner, _)| owner.item.name() == Some(&Name::new("main")))
+            .expect("the body of `main`");
+        let (checked, diagnostics) =
+            check_body(owner.clone(), &a_tree, body, &a_resolution, &a_deps);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        assert_eq!(
+            checked.expr_type(body.root()),
+            Some(&Ty::adt(adt(&a_tree, "Int"))),
+        );
+    }
+
+    #[test]
+    fn a_trailing_hole_in_an_instantiation_warns() {
+        let (_, a, _) = ids();
+        let source = format!(
+            "{BUILTINS}\n\
+             pub fun pair[a, b](x: a, y: b): a = x\n\n\
+             pub fun main(): Int = pair[Int, ?](1, true)\n"
+        );
+        let (a_tree, a_bodies) = module(a, &source);
+        let a_resolution = resolution(&a_tree, &[]);
+        let base = deps(a, &a_tree, builtins(&a_tree));
+        let (a_types, diagnostics) = resolve_module_types(&a_tree, &a_resolution, &base);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let a_deps = base.with_types(a, Arc::new(a_types));
+
+        let (owner, body) = a_bodies
+            .iter()
+            .find(|(owner, _)| owner.item.name() == Some(&Name::new("main")))
+            .expect("the body of `main`");
+        let (_, diagnostics) = check_body(owner.clone(), &a_tree, body, &a_resolution, &a_deps);
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| matches!(diagnostic.error(), TypeError::RedundantInference)),
+            "{diagnostics:?}",
+        );
+    }
+
+    #[test]
+    fn a_call_writes_more_type_arguments_than_the_callee_has() {
+        let (_, a, _) = ids();
+        let source = format!(
+            "{BUILTINS}\n\
+             pub fun id[a](x: a): a = x\n\n\
+             pub fun main(): Int = id[Int, Bool](1)\n"
+        );
+        let (a_tree, a_bodies) = module(a, &source);
+        let a_resolution = resolution(&a_tree, &[]);
+        let base = deps(a, &a_tree, builtins(&a_tree));
+        let (a_types, diagnostics) = resolve_module_types(&a_tree, &a_resolution, &base);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+        let a_deps = base.with_types(a, Arc::new(a_types));
+
+        let (owner, body) = a_bodies
+            .iter()
+            .find(|(owner, _)| owner.item.name() == Some(&Name::new("main")))
+            .expect("the body of `main`");
+        let (_, diagnostics) = check_body(owner.clone(), &a_tree, body, &a_resolution, &a_deps);
+        assert!(
+            diagnostics.iter().any(|diagnostic| {
+                matches!(diagnostic.error(), TypeError::InstantiationArity {
+                    expected: 1,
+                    found: 2,
+                })
+            }),
+            "{diagnostics:?}",
         );
     }
 

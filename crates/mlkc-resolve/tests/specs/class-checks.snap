@@ -39,6 +39,40 @@ SCOPE
     value: fun print-string in module #2 (private)
 ```
 
+## `project::instantiation`
+
+### Resolution
+
+```
+SCOPE
+  Functor
+  Result
+    ty: data Result in module #6 (private)
+  fmap-over
+    value: fun fmap-over in module #6 (private)
+  fmap-surplus
+    value: fun fmap-surplus in module #9 (public)
+  fmap-wrong-kind
+    value: fun fmap-wrong-kind in module #9 (public)
+  Int
+    ty: data Int in module #0 (private)
+  Unit
+    ty: data Unit in module #0 (private)
+  String
+    ty: data String in module #0 (private)
+  Bool
+    ty: data Bool in module #0 (private)
+  Show
+  show-int
+  show-string
+  print-int
+    value: fun print-int in module #2 (private)
+  print-bool
+    value: fun print-bool in module #2 (private)
+  print-string
+    value: fun print-string in module #2 (private)
+```
+
 ## `project::main`
 
 ### Resolution
@@ -138,6 +172,35 @@ SCOPE
     value: fun first-over in module #7 (public)
   first-result
     value: fun first-result in module #7 (public)
+  Int
+    ty: data Int in module #0 (private)
+  Unit
+    ty: data Unit in module #0 (private)
+  String
+    ty: data String in module #0 (private)
+  Bool
+    ty: data Bool in module #0 (private)
+  Show
+  show-int
+  show-string
+  print-int
+    value: fun print-int in module #2 (private)
+  print-bool
+    value: fun print-bool in module #2 (private)
+  print-string
+    value: fun print-string in module #2 (private)
+```
+
+## `project::superclasses`
+
+### Resolution
+
+```
+SCOPE
+  same
+    value: fun same in module #8 (public)
+  both
+    value: fun both in module #8 (public)
   Int
     ty: data Int in module #0 (private)
   Unit

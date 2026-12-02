@@ -57,6 +57,12 @@ SCOPE
     value: fun below-red in module #3 (public)
   same-red
     value: fun same-red in module #3 (public)
+  equal
+    value: fun equal in module #3 (public)
+  equal-through
+    value: fun equal-through in module #3 (public)
+  equal-through-impl
+    value: fun equal-through-impl in module #3 (public)
   describe-local-red
     value: fun describe-local-red in module #3 (public)
   describe-local-red-entry
@@ -75,6 +81,18 @@ SCOPE
     value: fun fmap-result in module #3 (public)
   fmap-result-identity
     value: fun fmap-result-identity in module #3 (public)
+  fmap-result-written
+    value: fun fmap-result-written in module #3 (public)
+  fmap-result-hole
+    value: fun fmap-result-hole in module #3 (public)
+  fmap-result-holed-prefix
+    value: fun fmap-result-holed-prefix in module #3 (public)
+  fmap-through-member
+    value: fun fmap-through-member in module #3 (public)
+  fmap-through-member-impl
+    value: fun fmap-through-member-impl in module #3 (public)
+  fmap-through-class
+    value: fun fmap-through-class in module #3 (public)
   Int
     ty: data Int in module #0 (private)
   Unit

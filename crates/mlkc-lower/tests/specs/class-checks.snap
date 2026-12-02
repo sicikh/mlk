@@ -296,6 +296,115 @@ paths
   path#2  x -> binding pat#1
 ```
 
+## `project::instantiation`
+
+### Item Tree
+
+```
+MODULE #9 project::instantiation
+
+ITEM TREE
+  use Functor  @2.0.2
+    path: project::functors::Functor
+    visibility: private
+  use Result  @2.1.2
+    path: project::functors::Result
+    visibility: private
+  use fmap-over  @2.2.2
+    path: project::functors::fmap-over
+    visibility: private
+  fun fmap-surplus  @2.3
+    visibility: public
+    param: Result[Int -> use Int, String -> use String] -> use Result
+    ret: Result[Bool -> use Bool, String -> use String] -> use Result
+  fun fmap-wrong-kind  @2.4
+    visibility: public
+    param: Result[Int -> use Int, String -> use String] -> use Result
+    ret: Result[Bool -> use Bool, String -> use String] -> use Result
+  use Int  prelude
+    path: std::prelude::Int
+    visibility: private
+  use Unit  prelude
+    path: std::prelude::Unit
+    visibility: private
+  use String  prelude
+    path: std::prelude::String
+    visibility: private
+  use Bool  prelude
+    path: std::prelude::Bool
+    visibility: private
+  use Show  prelude
+    path: std::prelude::Show
+    visibility: private
+  use show-int  prelude
+    path: std::prelude::show-int
+    visibility: private
+  use show-string  prelude
+    path: std::prelude::show-string
+    visibility: private
+  use print-int  prelude
+    path: std::prelude::print-int
+    visibility: private
+  use print-bool  prelude
+    path: std::prelude::print-bool
+    visibility: private
+  use print-string  prelude
+    path: std::prelude::print-string
+    visibility: private
+```
+
+### Bodies
+
+`fun fmap-surplus`
+
+```
+BODY fun fmap-surplus in module #9
+
+root expr#6
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  path path#2
+  expr#3  literal 0
+  expr#4  binary expr#2 > expr#3
+  expr#5  lambda (pat#1: Int -> use Int) -> expr#4 captures ()
+  expr#6  call expr#0 (expr#1, expr#5)
+pats
+  pat#0  bind value
+  pat#1  bind x
+paths
+  path#0  fmap-over[fn[t: Type] => Result[t -> bound #0, String -> use String] -> use Result, Int -> use Int, Bool -> use Bool, Int -> use Int] -> use fmap-over
+  path#1  value -> binding pat#0
+  path#2  x -> binding pat#1
+```
+
+`fun fmap-wrong-kind`
+
+```
+BODY fun fmap-wrong-kind in module #9
+
+root expr#6
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  path path#2
+  expr#3  literal 0
+  expr#4  binary expr#2 > expr#3
+  expr#5  lambda (pat#1: Int -> use Int) -> expr#4 captures ()
+  expr#6  call expr#0 (expr#1, expr#5)
+pats
+  pat#0  bind value
+  pat#1  bind x
+paths
+  path#0  fmap-over[Int -> use Int] -> use fmap-over
+  path#1  value -> binding pat#0
+  path#2  x -> binding pat#1
+```
+
 ## `project::main`
 
 ### Item Tree
@@ -727,4 +836,117 @@ pats
 paths
   path#0  first-over -> fun first-over
   path#1  value -> binding pat#0
+```
+
+## `project::superclasses`
+
+### Item Tree
+
+```
+MODULE #8 project::superclasses
+
+ITEM TREE
+  class Eq2  @2.0
+    visibility: public
+    parameter a: Type
+    member eq:
+    param: a -> typevar class Eq2[0]
+    param: a -> typevar class Eq2[0]
+    ret: Bool -> use Bool
+  class Less2  @2.1
+    visibility: public
+    parameter a: Type
+    superclass: Eq2[a -> typevar class Less2[0]] -> class Eq2
+    member less:
+    param: a -> typevar class Less2[0]
+    param: a -> typevar class Less2[0]
+    ret: Bool -> use Bool
+  fun same  @2.2
+    visibility: public
+    param: a -> typevar fun same[0]
+    param: a -> typevar fun same[0]
+    ret: Bool -> use Bool
+  fun both  @2.3
+    visibility: public
+    param: a -> typevar fun both[0]
+    param: a -> typevar fun both[0]
+    ret: Bool -> use Bool
+  use Int  prelude
+    path: std::prelude::Int
+    visibility: private
+  use Unit  prelude
+    path: std::prelude::Unit
+    visibility: private
+  use String  prelude
+    path: std::prelude::String
+    visibility: private
+  use Bool  prelude
+    path: std::prelude::Bool
+    visibility: private
+  use Show  prelude
+    path: std::prelude::Show
+    visibility: private
+  use show-int  prelude
+    path: std::prelude::show-int
+    visibility: private
+  use show-string  prelude
+    path: std::prelude::show-string
+    visibility: private
+  use print-int  prelude
+    path: std::prelude::print-int
+    visibility: private
+  use print-bool  prelude
+    path: std::prelude::print-bool
+    visibility: private
+  use print-string  prelude
+    path: std::prelude::print-string
+    visibility: private
+```
+
+### Bodies
+
+`fun same`
+
+```
+BODY fun same in module #8
+
+root expr#3
+params
+  pat#0
+  pat#1
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  path path#2
+  expr#3  call expr#0 (expr#1, expr#2)
+pats
+  pat#0  bind x
+  pat#1  bind y
+paths
+  path#0  eq-a::eq -> unresolved
+  path#1  x -> binding pat#0
+  path#2  y -> binding pat#1
+```
+
+`fun both`
+
+```
+BODY fun both in module #8
+
+root expr#3
+params
+  pat#0
+  pat#1
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  path path#2
+  expr#3  call expr#0 (expr#1, expr#2)
+pats
+  pat#0  bind x
+  pat#1  bind y
+paths
+  path#0  same -> fun same
+  path#1  x -> binding pat#0
+  path#2  y -> binding pat#1
 ```

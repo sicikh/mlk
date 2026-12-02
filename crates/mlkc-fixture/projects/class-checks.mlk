@@ -166,3 +166,40 @@ pub fun first-over[F : Type -> Type, a]{container : Container[F]}(
 pub fun first-result(value: Result[Int, String]): Bool =
     let _ = first-over(value) in
     true
+
+//- /superclasses.mlk
+
+// Two binders of one block supply the same superclass: a goal that search leaves open has no
+// way to choose between their projections ([ADR-0037]).
+//
+// [adr-0037]: ../../../../docs/adr/0037-goal-resolution-and-dictionaries.md
+pub class Eq2[a] =
+    fun eq(x: a, y: a): Bool
+end
+
+pub class Less2[a] : Eq2[a] =
+    fun less(x: a, y: a): Bool
+end
+
+pub fun same[a]{eq-a : Eq2[a]}(x: a, y: a): Bool = eq-a::eq(x, y)
+
+pub fun both[a]{less-a : Less2[a], less-b : Less2[a]}(x: a, y: a): Bool =
+    same(x, y)
+
+//- /instantiation.mlk
+
+use project::functors::Functor
+use project::functors::Result
+use project::functors::fmap-over
+
+// A call writes four type arguments for a callee of three type parameters: the list writes
+// more than the parameter list holds ([ADR-0034] §3.6).
+//
+// [adr-0034]: ../../../../docs/adr/0034-canonical-type-language.md
+pub fun fmap-surplus(value: Result[Int, String]): Result[Bool, String] =
+    fmap-over[fn[t] => Result[t, String], Int, Bool, Int](value, fn(x: Int) => x > 0)
+
+// `Int` is a type, and the first parameter of `fmap-over` is a type constructor: the written
+// argument has the wrong kind ([ADR-0034] §3.6).
+pub fun fmap-wrong-kind(value: Result[Int, String]): Result[Bool, String] =
+    fmap-over[Int](value, fn(x: Int) => x > 0)

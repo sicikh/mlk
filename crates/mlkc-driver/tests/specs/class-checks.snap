@@ -12,6 +12,13 @@ typechecker[78]: the split of the application `{error}[Bool]` can never make it 
 typechecker[77]: no impl of `Folding[{error}]` serves any split of the inferred type constructor: fn[#0 : Type] => Result[#0, String], Result[Int]  @2038..2146 (no split is served)
   note: a caller names the dictionary, or writes the instantiation, to choose the split
 
+## `project::instantiation`
+
+### Diagnostics
+
+typechecker[79]: the callee takes 3 type parameters, and the instantiation writes 4 type arguments  @394..447 (expected 3 type parameters, found 4 type arguments)
+typechecker[24]: a type of kind `Type` is where a type of kind `Type -> Type` belongs  @702..716 (expected kind `Type -> Type`, found `Type`)
+
 ## `project::main`
 
 ### Diagnostics
@@ -46,3 +53,9 @@ No diagnostics.
 
 typechecker[64]: the goal `Container[{error}]` is still open at the end of the body  @1002..1019 (this constraint is not discharged)
   note: there is no defaulting: a type the call left open must be fixed by the body
+
+## `project::superclasses`
+
+### Diagnostics
+
+typechecker[36]: more than one dictionary supplies `Eq2['0]`: 2 constraint binders  @496..506 (this constraint is ambiguous)

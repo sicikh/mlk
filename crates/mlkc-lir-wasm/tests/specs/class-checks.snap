@@ -32,6 +32,16 @@ Not lowered: the module of the body is not whole.
 
 Not lowered: the module of the body is not whole.
 
+## `project::instantiation`
+
+`fun fmap-surplus`
+
+Not lowered: the module of the body is not whole.
+
+`fun fmap-wrong-kind`
+
+Not lowered: the module of the body is not whole.
+
 ## `project::main`
 
 `member impl show-person::show`
@@ -103,5 +113,15 @@ Not lowered: the module of the body is not whole.
 Not lowered: the module of the body is not whole.
 
 `fun first-result`
+
+Not lowered: the module of the body is not whole.
+
+## `project::superclasses`
+
+`fun same`
+
+Not lowered: the module of the body is not whole.
+
+`fun both`
 
 Not lowered: the module of the body is not whole.

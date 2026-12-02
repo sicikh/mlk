@@ -153,6 +153,16 @@ pub fun below-red(): Bool = below(Color::Red, Color::Green)
 // [adr-0037]: ../../../../docs/adr/0037-goal-resolution-and-dictionaries.md
 pub fun same-red(x: Color, y: Color): Bool = Less::eq{less-color}(x, y)
 
+// A binder offers the goal it names and the superclass projections of it: a call that asks for
+// `Eq[a]` takes the superclass field of the `Less[a]` dictionary the function holds ([ADR-0037]).
+//
+// [adr-0037]: ../../../../docs/adr/0037-goal-resolution-and-dictionaries.md
+pub fun equal[a]{eq-a : Eq[a]}(x: a, y: a): Bool = eq-a::eq(x, y)
+
+pub fun equal-through[a]{less-a : Less[a]}(x: a, y: a): Bool = equal(x, y)
+
+pub fun equal-through-impl(x: Color, y: Color): Bool = equal-through{less-color}(x, y)
+
 // A `local` impl is a layer of its block: it is visible in the expression after `in`, and a
 // goal the call leaves to search is discharged by it. The dictionary is built where the impl
 // is declared, and every use passes that value ([ADR-0036], [ADR-0037]).
@@ -229,3 +239,37 @@ pub fun fmap-result(value: Result[Int, String]): Result[Bool, String] =
 // and the one impl there is decides between them: the `ok` parameter again.
 pub fun fmap-result-identity(value: Result[Int, String]): Result[Int, String] =
     fmap-over(value, fn(x) => x)
+
+// A caller writes the instantiation instead of leaving the constructor to the body: the type
+// argument fixes `F`, and the value fixes `a` ([ADR-0034] §3.6, [ADR-0037] §7.3).
+//
+// [adr-0034]: ../../../../docs/adr/0034-canonical-type-language.md
+// [adr-0037]: ../../../../docs/adr/0037-goal-resolution-and-dictionaries.md
+pub fun fmap-result-written(value: Result[Int, String]): Result[Bool, String] =
+    fmap-over[fn[t] => Result[t, String]](value, fn(x: Int) => x > 0)
+
+// A `?` in the instantiation is a variable of the kind of the position: the equation the call
+// makes solves the part it leaves open ([ADR-0034] §3.6).
+pub fun fmap-result-hole(value: Result[Int, String]): Result[Bool, String] =
+    fmap-over[fn[t] => Result[t, ?]](value, fn(x: Int) => x > 0)
+
+// A `?` may precede a written argument: `F` is left open, `a` and `b` are the ones written,
+// and the equation of the call decides the constructor ([ADR-0034] §3.6).
+pub fun fmap-result-holed-prefix(value: Result[Int, String]): Result[Bool, String] =
+    fmap-over[?, Int, Bool](value, fn(x: Int) => x > 0)
+
+// A member read through a binder takes its own type arguments in the same `[]` list:
+// `d::m[Ts]` is `C::m[Ts]{d}` ([ADR-0034] §3.6, [ADR-0037] §10.1).
+//
+// [adr-0037]: ../../../../docs/adr/0037-goal-resolution-and-dictionaries.md
+pub fun fmap-through-member{functor : Functor[fn[t] => Result[t, String]]}(
+    value: Result[Int, String], f: (Int) -> Bool
+): Result[Bool, String] = functor::fmap[Int, Bool](value, f)
+
+pub fun fmap-through-member-impl(value: Result[Int, String]): Result[Bool, String] =
+    fmap-through-member{functor-result-ok}(value, fn(x: Int) => x > 0)
+
+// A method called through its class writes the same list, and the dictionary first in its
+// `{}` list ([ADR-0037] §10.1).
+pub fun fmap-through-class(value: Result[Int, String]): Result[Bool, String] =
+    Functor::fmap[Int, Bool]{functor-result-ok}(value, fn(x: Int) => x > 0)

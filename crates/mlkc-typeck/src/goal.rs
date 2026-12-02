@@ -33,6 +33,11 @@ pub(crate) enum GoalResult {
         implementations: Vec<EntityLoc<ImplLoc>>,
         /// The local impls that match, by the names they are declared under.
         locals: Vec<mlkc_hir_def::Name>,
+        /// How many constraint binders of the enclosing declaration match, when the goal is
+        /// supplied by the assumptions and more than one of them takes it ([ADR-0037]).
+        ///
+        /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+        binders: usize,
     },
     /// The goal cannot be decided here: it would read itself, and the check defers it.
     Deferred,
@@ -153,6 +158,21 @@ impl<'a> Solver<'a> {
         self.solve_goal(goal, &mut visiting)
     }
 
+    /// Whether two argument lists are the same type in normal form ([ADR-0037] §7.1).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn same_arguments(&self, left: &[Ty], right: &[Ty]) -> bool {
+        let Some(canonical) = self.deps.canonical() else {
+            return left == right;
+        };
+
+        left.len() == right.len()
+            && left
+                .iter()
+                .zip(right)
+                .all(|(left, right)| canonical.normalize(left) == canonical.normalize(right))
+    }
+
     /// The search, with the goals it is under so that a cycle is deferred and not a loop.
     fn solve_goal(
         &self,
@@ -165,13 +185,85 @@ impl<'a> Solver<'a> {
         }
 
         // A constraint of the enclosing function is a dictionary the caller supplies; it is
-        // nearer than any impl, and it is chosen by name. A split is not guided by one.
+        // nearer than any impl, and it is chosen by name. A binder offers the goal it names and
+        // the superclass projections of it, and the names are tried before the projections
+        // ([ADR-0037]). A split is not guided by either.
         //
         // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
-        if !self.closed
-            && let Some(index) = self.assumptions.iter().position(|given| given == goal)
-        {
-            return GoalResult::Solved(Evidence::Assumption(index));
+        if !self.closed {
+            let named: Vec<usize> = self
+                .assumptions
+                .iter()
+                .enumerate()
+                .filter(|(_, given)| *given == goal)
+                .map(|(index, _)| index)
+                .collect();
+
+            match named.as_slice() {
+                [] => {},
+                [index] => return GoalResult::Solved(Evidence::Assumption(*index)),
+                several => {
+                    return GoalResult::Ambiguous {
+                        implementations: Vec::new(),
+                        locals: Vec::new(),
+                        binders: several.len(),
+                    };
+                },
+            }
+
+            let mut projections: Vec<(usize, u32, ClassApplication)> = Vec::new();
+
+            for (index, given) in self.assumptions.iter().enumerate() {
+                let Some(class) = self
+                    .deps
+                    .types(given.class().module)
+                    .and_then(|types| types.class(given.class()))
+                else {
+                    continue;
+                };
+
+                for (field, superclass) in class.superclasses().iter().enumerate() {
+                    if superclass.class() != goal.class() {
+                        continue;
+                    }
+
+                    let args: Vec<Ty> = superclass
+                        .args()
+                        .iter()
+                        .map(|arg| arg.substitute(class.parameters(), given.args()))
+                        .collect();
+
+                    if self.same_arguments(&args, goal.args()) {
+                        projections.push((
+                            index,
+                            field as u32,
+                            ClassApplication::new(goal.class().clone(), args),
+                        ));
+                    }
+                }
+            }
+
+            match projections.as_slice() {
+                [] => {},
+                [(index, field, projected)] => {
+                    let given = &self.assumptions[*index];
+
+                    return GoalResult::Solved(Evidence::Project {
+                        evidence: Box::new(Evidence::Assumption(*index)),
+                        base: given.class().clone(),
+                        class: goal.class().clone(),
+                        args: projected.args().to_vec(),
+                        index: *field,
+                    });
+                },
+                several => {
+                    return GoalResult::Ambiguous {
+                        implementations: Vec::new(),
+                        locals: Vec::new(),
+                        binders: several.len(),
+                    };
+                },
+            }
         }
 
         // The impls declared in the `local` blocks the use is inside are one flat layer, nearer
@@ -204,6 +296,7 @@ impl<'a> Solver<'a> {
                 return GoalResult::Ambiguous {
                     implementations: Vec::new(),
                     locals: several.iter().map(|local| local.name.clone()).collect(),
+                    binders: 0,
                 };
             },
         }
@@ -259,6 +352,7 @@ impl<'a> Solver<'a> {
                         .map(|(implementation, _)| implementation)
                         .collect(),
                     locals: Vec::new(),
+                    binders: 0,
                 }
             },
         }

@@ -133,6 +133,48 @@ CHECKED BODY
   pat #1: {error}
 ```
 
+## `project::instantiation`
+
+### Type Surface
+
+```
+MODULE TYPES
+  fun fmap-surplus: (Result[Int, String]) -> Result[Bool, String]
+  fun fmap-wrong-kind: (Result[Int, String]) -> Result[Bool, String]
+```
+
+### Checked Bodies
+
+`fun fmap-surplus`
+
+```
+CHECKED BODY
+  expr #0: (Result[Int, String], (Int) -> Bool) -> Result[Bool, String]
+  expr #1: Result[Int, String]
+  expr #2: Int
+  expr #3: Int
+  expr #4: Bool
+  expr #5: (Int) -> Bool
+  expr #6: Result[Bool, String]
+  pat #0: Result[Int, String]
+  pat #1: Int
+```
+
+`fun fmap-wrong-kind`
+
+```
+CHECKED BODY
+  expr #0: (Result[Int, String], (Int) -> Bool) -> Result[Bool, String]
+  expr #1: Result[Int, String]
+  expr #2: Int
+  expr #3: Int
+  expr #4: Bool
+  expr #5: (Int) -> Bool
+  expr #6: Result[Bool, String]
+  pat #0: Result[Int, String]
+  pat #1: Int
+```
+
 ## `project::main`
 
 ### Type Surface
@@ -290,4 +332,47 @@ CHECKED BODY
   expr #4: Bool
   pat #0: Result[Int, String]
   pat #1: Unit
+```
+
+## `project::superclasses`
+
+### Type Surface
+
+```
+MODULE TYPES
+  fun same: ('0, '0) -> Bool
+  fun both: ('0, '0) -> Bool
+  class Eq2
+    parameter: Type
+    member eq: ('0, '0) -> Bool
+  class Less2
+    parameter: Type
+    superclass: Eq2['0]
+    member less: ('0, '0) -> Bool
+```
+
+### Checked Bodies
+
+`fun same`
+
+```
+CHECKED BODY
+  expr #0: ('0, '0) -> Bool
+  expr #1: '0
+  expr #2: '0
+  expr #3: Bool
+  pat #0: '0
+  pat #1: '0
+```
+
+`fun both`
+
+```
+CHECKED BODY
+  expr #0: ('0, '0) -> Bool
+  expr #1: '0
+  expr #2: '0
+  expr #3: Bool
+  pat #0: '0
+  pat #1: '0
 ```

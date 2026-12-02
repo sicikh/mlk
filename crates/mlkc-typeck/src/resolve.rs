@@ -152,6 +152,30 @@ impl<'a> PathResolver<'a> {
         resolved
     }
 
+    /// A type a body writes as a type argument of a call, with its kind ([ADR-0034] §3.6).
+    ///
+    /// The type stands where the callee declares a parameter of some kind, not necessarily
+    /// `Type`, so it is resolved without an expectation and its kind is read here; the caller
+    /// compares it with the kind of the position ([ADR-0034]).
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    pub(crate) fn argument_of_body(
+        &mut self,
+        ty: &TypeRef,
+        outer: &[Kind],
+        member: &[Kind],
+    ) -> (Ty, Kind, Vec<TypeError>) {
+        self.infer_allowed = true;
+        let (resolved, mut errors) = self.syntax_of(ty);
+        self.infer_allowed = false;
+
+        let resolved = self.reduce(resolved);
+        let (kind, mut found) = self.kind_of(&resolved, outer, member);
+        errors.append(&mut found);
+
+        (resolved, kind, errors)
+    }
+
     /// The type a written type denotes, with the kinds of the parameters it may name.
     ///
     /// `kinds` is the kind of every parameter of the entity the type is written in, in the order
@@ -309,11 +333,11 @@ impl<'a> PathResolver<'a> {
     /// after a data type is a constructor or a selector of a total label; a name written after
     /// any other entity is a name of a member, which the language does not have.
     pub(crate) fn value_member(&mut self, path: &PathData) -> ResolvedValue {
-        let (args, mut errors) = self.arguments_of(path);
-
-        if !args.is_empty() {
-            errors.push(TypeError::TypeArguments { name: path.name() });
-        }
+        // The type arguments of a value path are the instantiation list of the callee, which the
+        // check reads: what the path denotes does not depend on them ([ADR-0034] §3.6).
+        //
+        // [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+        let mut errors = Vec::new();
 
         let has_members = !path.segments.is_empty();
         let namespace = if has_members {
@@ -1355,6 +1379,18 @@ impl<'a> PathResolver<'a> {
                 self.constructor_kind(&subject, &kinds, result, args, outer, member, bound, errors)
             },
             Ty::App { fun, args } => {
+                // A `?` applied to arguments is a constructor inference leaves open: its kind is
+                // the one the position expects, and its arguments are types ([ADR-0034] §3.6).
+                //
+                // [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+                if fun.is_error() {
+                    for arg in args {
+                        self.expect_kind(arg, &Kind::Type, outer, member, bound, errors);
+                    }
+
+                    return Kind::Type;
+                }
+
                 let mut kind = self.kind_of_bound(fun, outer, member, bound, errors);
 
                 if kind.as_arrow().is_none() {

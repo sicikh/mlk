@@ -165,6 +165,7 @@ pub fn resolve_module_types(
                 };
 
                 types.insert(entity.clone(), Ty::function(params, ret));
+                types.insert_parameter_kinds(entity.clone(), parameter_kinds.clone());
 
                 let place = TypePlace::Entity(item.clone());
                 let (constraints, names, equations) = constraint_applications(
@@ -367,6 +368,10 @@ pub fn resolve_module_types(
                             );
                             diagnostics.extend(found);
                             types.insert_member(member_loc.clone(), ty.clone());
+                            types.insert_member_parameter_kinds(
+                                member_loc.clone(),
+                                own_kinds.clone(),
+                            );
                             // A class method crosses the ABI as the class declares it: every
                             // dictionary of the class holds functions of one shape ([ADR-0040]).
                             //
@@ -519,6 +524,10 @@ pub fn resolve_module_types(
                                 );
                                 diagnostics.extend(found);
                                 types.insert_member(member_loc.clone(), ty);
+                                types.insert_member_parameter_kinds(
+                                    member_loc.clone(),
+                                    own_kinds.clone(),
+                                );
 
                                 let (constraints, names, equations) = constraint_applications(
                                     &mut resolver,

@@ -789,7 +789,7 @@ pub struct EntryData {
 
 impl EntryData {
     /// Resolves the types the entry writes.
-    fn resolve(&mut self, scope: &LocalScope, vars: &[(Name, TypeVarId)]) {
+    pub(crate) fn resolve(&mut self, scope: &LocalScope, vars: &[(Name, TypeVarId)]) {
         for ty in &mut self.type_args {
             ty.resolve_with(scope, vars);
         }
@@ -817,7 +817,7 @@ pub enum DictionaryEntryData {
 
 impl DictionaryEntryData {
     /// Resolves the types the entry writes.
-    fn resolve(&mut self, scope: &LocalScope, vars: &[(Name, TypeVarId)]) {
+    pub(crate) fn resolve(&mut self, scope: &LocalScope, vars: &[(Name, TypeVarId)]) {
         match self {
             Self::Plain(entry) => entry.resolve(scope, vars),
             Self::Named { entry, .. } => entry.resolve(scope, vars),

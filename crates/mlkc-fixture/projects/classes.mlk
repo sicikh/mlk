@@ -45,6 +45,14 @@ pub fun describe[a]{show-a : Show[a]}(x: a): String = show-a::show(x)
 
 pub fun describe-red(): String = describe(Color::Red)
 
+// A call may choose the dictionary its callee takes: an entry names an impl, a named entry
+// fills the binder it names, and a body passes the binder it holds ([ADR-0037]).
+pub fun describe-red-explicit(): String = describe{show-color}(Color::Red)
+
+pub fun describe-red-named(): String = describe{show-a = show-color}(Color::Red)
+
+pub fun describe-through[a]{show-a : Show[a]}(x: a): String = describe{show-a}(x)
+
 pub class Less[a] : Eq[a] =
     fun less(x: a, y: a): Bool
 end

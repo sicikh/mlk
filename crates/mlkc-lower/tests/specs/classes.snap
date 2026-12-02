@@ -74,7 +74,17 @@ ITEM TREE
   fun describe-red  @2.8
     visibility: public
     ret: String -> use String
-  class Less  @2.9
+  fun describe-red-explicit  @2.9
+    visibility: public
+    ret: String -> use String
+  fun describe-red-named  @2.10
+    visibility: public
+    ret: String -> use String
+  fun describe-through  @2.11
+    visibility: public
+    param: a -> typevar fun describe-through[0]
+    ret: String -> use String
+  class Less  @2.12
     visibility: public
     parameter a: Type
     superclass: Eq[a -> typevar class Less[0]] -> class Eq
@@ -82,19 +92,19 @@ ITEM TREE
     param: a -> typevar class Less[0]
     param: a -> typevar class Less[0]
     ret: Bool -> use Bool
-  impl less-color  @2.10
+  impl less-color  @2.13
     visibility: public
     head: Less[Color -> data Color] -> class Less
     member less:
     param: Color -> data Color
     param: Color -> data Color
     ret: Bool -> use Bool
-  fun below  @2.11
+  fun below  @2.14
     visibility: public
     param: a -> typevar fun below[0]
     param: a -> typevar fun below[0]
     ret: Bool -> use Bool
-  fun below-red  @2.12
+  fun below-red  @2.15
     visibility: public
     ret: Bool -> use Bool
   use Int  prelude
@@ -222,6 +232,55 @@ exprs
 paths
   path#0  describe -> fun describe
   path#1  Color::Red -> unresolved
+```
+
+`fun describe-red-explicit`
+
+```
+BODY fun describe-red-explicit in module #3
+
+root expr#2
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  call expr#0{show-color} (expr#1)
+paths
+  path#0  describe -> fun describe
+  path#1  Color::Red -> unresolved
+```
+
+`fun describe-red-named`
+
+```
+BODY fun describe-red-named in module #3
+
+root expr#2
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  call expr#0{show-a = show-color} (expr#1)
+paths
+  path#0  describe -> fun describe
+  path#1  Color::Red -> unresolved
+```
+
+`fun describe-through`
+
+```
+BODY fun describe-through in module #3
+
+root expr#2
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  call expr#0{show-a} (expr#1)
+pats
+  pat#0  bind x
+paths
+  path#0  describe -> fun describe
+  path#1  x -> binding pat#0
 ```
 
 `member impl less-color::less`

@@ -38,7 +38,41 @@ end
 
 pub fun same[a]{eq-a : Eq[a]}(x: a, y: a): Bool = eq-a::eq(x, y)
 
+// A call may write the dictionary its callee takes: the entry names an impl, and the braces
+// of the entry discharge the context of that impl ([ADR-0037]).
+pub fun same-red(): Bool = same{eq-color}(Color::Red, Color::Red)
+
+// A call in a constrained body may pass the binder it holds: the dictionary the caller
+// supplied reaches the callee unchanged ([ADR-0037]).
+pub fun same-twice[a]{eq-a : Eq[a]}(x: a, y: a): Bool = same{eq-a}(x, y)
+
+// A named entry fills the binder it names, and an applied entry writes the list its context
+// is discharged in ([ADR-0037]).
+pub fun same-boxed(): Bool = same{eq-box{eq-color}}(Box(Color::Red), Box(Color::Red))
+pub fun same-named(): Bool = same{eq-a = eq-color}(Color::Red, Color::Red)
+
+// An entry may leave the context open: the goal falls through to the search ([ADR-0037]).
+pub fun same-boxed-open(): Bool = same{eq-box}(Box(Color::Red), Box(Color::Red))
+
+// A class with a superclass: an entry that names the subclass supplies the superclass
+// dictionary by projecting it from the dictionary of the subclass ([ADR-0036], [ADR-0037]).
+pub class Less[a] : Eq[a] =
+    fun less(x: a, y: a): Bool
+end
+
+pub impl less-color : Less[Color] =
+    fun less(x: Color, y: Color): Bool = true
+end
+
+pub fun same-by-less(): Bool = same{less-color}(Color::Red, Color::Red)
+
 #[entry]
 pub fun main(): Unit =
     let one = print-bool(same(Box(Color::Red), Box(Color::Red))) in
-    print-bool(same(Box(Color::Red), Box(Color::Green)))
+    let two = print-bool(same(Box(Color::Red), Box(Color::Green))) in
+    let three = print-bool(same-red()) in
+    let four = print-bool(same-twice(Color::Red, Color::Red)) in
+    let five = print-bool(same-boxed()) in
+    let six = print-bool(same-boxed-open()) in
+    let seven = print-bool(same-named()) in
+    print-bool(same-by-less())

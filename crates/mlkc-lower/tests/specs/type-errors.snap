@@ -61,6 +61,68 @@ ITEM TREE
     visibility: private
     param: String -> use String
     ret: Int -> use Int
+  class Show  @2.14
+    visibility: private
+    parameter a: Type
+    member show:
+    param: a -> typevar class Show[0]
+    ret: String -> use String
+  data IntBox  @2.15
+    visibility: private
+    constructor: IntBox (primary, private)
+  data Other  @2.16
+    visibility: private
+    constructor: Other (primary, private)
+  data Box  @2.17
+    visibility: private
+    parameter a: Type
+    constructor: Boxed (private)
+    field value: a -> typevar data Box[0]
+  impl show-int-box  @2.18
+    visibility: private
+    head: Show[IntBox -> data IntBox] -> class Show
+    member show:
+    param: IntBox -> data IntBox
+    ret: String -> use String
+  impl show-int-box-again  @2.19
+    visibility: private
+    head: Show[IntBox -> data IntBox] -> class Show
+    member show:
+    param: IntBox -> data IntBox
+    ret: String -> use String
+  impl show-other  @2.20
+    visibility: private
+    head: Show[Other -> data Other] -> class Show
+    member show:
+    param: Other -> data Other
+    ret: String -> use String
+  impl show-box  @2.21
+    visibility: private
+    parameter a: Type
+    constraint show-a: class: Show[a -> typevar impl show-box[0]] -> class Show
+    head: Show[Box[a -> typevar impl show-box[0]] -> data Box] -> class Show
+    member show:
+    param: Box[a -> typevar impl show-box[0]] -> data Box
+    ret: String -> use String
+  fun show  @2.22
+    visibility: private
+    param: a -> typevar fun show[0]
+    ret: String -> use String
+  fun unknown-entry  @2.23
+    visibility: private
+    ret: String -> use String
+  fun duplicate-entry  @2.24
+    visibility: private
+    ret: String -> use String
+  fun unused-entry  @2.25
+    visibility: private
+    ret: String -> use String
+  fun mismatched-entry  @2.26
+    visibility: private
+    ret: String -> use String
+  fun ambiguous-entry  @2.27
+    visibility: private
+    ret: String -> use String
   use Int  prelude
     path: std::prelude::Int
     visibility: private
@@ -316,4 +378,163 @@ pats
   pat#2  _
 paths
   path#0  value -> binding pat#0
+```
+
+`member impl show-int-box::show`
+
+```
+BODY member impl show-int-box::show in module #3
+
+root expr#0
+params
+  pat#0
+exprs
+  expr#0  literal "box"
+pats
+  pat#0  bind x
+```
+
+`member impl show-int-box-again::show`
+
+```
+BODY member impl show-int-box-again::show in module #3
+
+root expr#0
+params
+  pat#0
+exprs
+  expr#0  literal "box"
+pats
+  pat#0  bind x
+```
+
+`member impl show-other::show`
+
+```
+BODY member impl show-other::show in module #3
+
+root expr#0
+params
+  pat#0
+exprs
+  expr#0  literal "other"
+pats
+  pat#0  bind x
+```
+
+`member impl show-box::show`
+
+```
+BODY member impl show-box::show in module #3
+
+root expr#3
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  field expr#1 value
+  expr#3  call expr#0 (expr#2)
+pats
+  pat#0  bind x
+paths
+  path#0  show-a::show -> unresolved
+  path#1  x -> binding pat#0
+```
+
+`fun show`
+
+```
+BODY fun show in module #3
+
+root expr#2
+params
+  pat#0
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  call expr#0 (expr#1)
+pats
+  pat#0  bind x
+paths
+  path#0  show-a::show -> unresolved
+  path#1  x -> binding pat#0
+```
+
+`fun unknown-entry`
+
+```
+BODY fun unknown-entry in module #3
+
+root expr#2
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  call expr#0{missing} (expr#1)
+paths
+  path#0  show -> fun show
+  path#1  IntBox -> unresolved
+```
+
+`fun duplicate-entry`
+
+```
+BODY fun duplicate-entry in module #3
+
+root expr#2
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  call expr#0{show-a = show-int-box, show-a = show-other} (expr#1)
+paths
+  path#0  show -> fun show
+  path#1  IntBox -> unresolved
+```
+
+`fun unused-entry`
+
+```
+BODY fun unused-entry in module #3
+
+root expr#2
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  call expr#0{show-int-box, show-other} (expr#1)
+paths
+  path#0  show -> fun show
+  path#1  IntBox -> unresolved
+```
+
+`fun mismatched-entry`
+
+```
+BODY fun mismatched-entry in module #3
+
+root expr#2
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  call expr#0{show-int-box} (expr#1)
+paths
+  path#0  show -> fun show
+  path#1  Other -> unresolved
+```
+
+`fun ambiguous-entry`
+
+```
+BODY fun ambiguous-entry in module #3
+
+root expr#4
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  path path#2
+  expr#3  call expr#1 (expr#2)
+  expr#4  call expr#0{show-box{show-int-box, show-int-box-again}} (expr#3)
+paths
+  path#0  show -> fun show
+  path#1  Boxed -> unresolved
+  path#2  IntBox -> unresolved
 ```

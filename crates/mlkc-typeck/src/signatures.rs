@@ -151,7 +151,7 @@ pub fn resolve_module_types(
                 types.insert(entity.clone(), Ty::function(params, ret));
 
                 let place = TypePlace::Entity(item.clone());
-                let constraints = constraint_applications(
+                let (constraints, names) = constraint_applications(
                     &mut resolver,
                     &data.constraints,
                     &parameter_kinds,
@@ -161,6 +161,7 @@ pub fn resolve_module_types(
                 );
 
                 if !constraints.is_empty() {
+                    types.insert_constraint_names(entity.clone(), names);
                     types.insert_constraints(entity, constraints);
                 }
             },
@@ -448,7 +449,7 @@ pub fn resolve_module_types(
                                 diagnostics.extend(found);
                                 types.insert_member(member_loc.clone(), ty);
 
-                                let constraints = constraint_applications(
+                                let (constraints, names) = constraint_applications(
                                     &mut resolver,
                                     &function.constraints,
                                     &parameter_kinds,
@@ -458,6 +459,7 @@ pub fn resolve_module_types(
                                 );
 
                                 if !constraints.is_empty() {
+                                    types.insert_member_constraint_names(member_loc.clone(), names);
                                     types.insert_member_constraints(member_loc, constraints);
                                 }
                             },
@@ -764,8 +766,9 @@ fn constraint_applications(
     member: &[Kind],
     place: &TypePlace,
     diagnostics: &mut Vec<TypeDiag>,
-) -> Vec<mlkc_hir_ty::ClassApplication> {
+) -> (Vec<mlkc_hir_ty::ClassApplication>, Vec<mlkc_hir_def::Name>) {
     let mut applications = Vec::new();
+    let mut names = Vec::new();
 
     for binder in &constraints.binders {
         let (application, errors) = resolver.class_application(&binder.ty, outer, member);
@@ -773,10 +776,11 @@ fn constraint_applications(
 
         if let Some(application) = application {
             applications.push(application);
+            names.push(binder.name.clone());
         }
     }
 
-    applications
+    (applications, names)
 }
 
 /// The type of a method of a class or of an impl, and what resolving it reported.

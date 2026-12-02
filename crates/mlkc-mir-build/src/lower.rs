@@ -432,7 +432,7 @@ impl Lowerer<'_, '_> {
         }
 
         // A call of a selector is a field read of its argument.
-        if let Expr::Call { callee, args } = &node
+        if let Expr::Call { callee, args, .. } = &node
             && let Some(ValueMember::Selector(loc)) = self.checked.value_member(*callee).cloned()
         {
             self.selector_expr(slot, &loc, args, span);
@@ -585,7 +585,7 @@ impl Lowerer<'_, '_> {
             },
             Expr::Literal(Literal::Bool(value)) => Rvalue::Const(Const::Bool(*value)),
             Expr::Literal(Literal::Str(value)) => Rvalue::Const(Const::Str(value.clone())),
-            Expr::Call { callee, args } => {
+            Expr::Call { callee, args, .. } => {
                 if let Some(ValueMember::Constructor(loc)) =
                     self.checked.value_member(*callee).cloned()
                 {
@@ -2105,6 +2105,33 @@ impl Lowerer<'_, '_> {
                     &superclass_dictionaries,
                     &context_dictionaries,
                 ))
+            },
+            Evidence::Project {
+                evidence,
+                base,
+                class,
+                args,
+                index,
+            } => {
+                let dictionary = self.evidence_operand_in(evidence, assumptions);
+                let span = Span::dummy();
+                let ty = Ty::Dict {
+                    class: class.clone(),
+                    args: args.clone(),
+                };
+                let slot = self.slot(span, None, ty);
+
+                self.assign(
+                    Place::Local(slot),
+                    Rvalue::DictionaryField {
+                        class: base.clone(),
+                        dictionary,
+                        index: *index,
+                    },
+                    span,
+                );
+
+                Operand::Local(slot)
             },
             Evidence::Error => {
                 ice!(

@@ -36,6 +36,24 @@ SCOPE
     value: fun match_arm_of_another_type in module #3 (private)
   string_pattern
     value: fun string_pattern in module #3 (private)
+  IntBox
+    ty: data IntBox in module #3 (private)
+  Other
+    ty: data Other in module #3 (private)
+  Box
+    ty: data Box in module #3 (private)
+  show
+    value: fun show in module #3 (private)
+  unknown-entry
+    value: fun unknown-entry in module #3 (private)
+  duplicate-entry
+    value: fun duplicate-entry in module #3 (private)
+  unused-entry
+    value: fun unused-entry in module #3 (private)
+  mismatched-entry
+    value: fun mismatched-entry in module #3 (private)
+  ambiguous-entry
+    value: fun ambiguous-entry in module #3 (private)
   Int
     ty: data Int in module #0 (private)
   Unit

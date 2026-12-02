@@ -362,7 +362,10 @@ impl BodyLowering<'_> {
         value
     }
 
-    /// Lowers a call: the callee, and the arguments in the order they are written.
+    /// Lowers a call: the callee, the dictionaries it supplies, and the arguments in the order
+    /// they are written ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
     fn call(&mut self, call: &CallExpr) -> ExprId {
         let callee = self.optional(call.function().ok());
         let args = call
@@ -372,8 +375,14 @@ impl BodyLowering<'_> {
             .filter_map(ExprSyntax::cast)
             .map(|arg| self.expr(&arg))
             .collect();
+        let dictionaries =
+            decl::dictionaries(call.dictionaries(), self.file(), &mut self.diagnostics);
 
-        self.builder.alloc_expr(Expr::Call { callee, args })
+        self.builder.alloc_expr(Expr::Call {
+            callee,
+            args,
+            dictionaries,
+        })
     }
 
     /// Lowers a call written with the receiver before the callee: `receiver->function(a)`.
@@ -398,8 +407,14 @@ impl BodyLowering<'_> {
                 .filter_map(ExprSyntax::cast)
                 .map(|arg| self.expr(&arg)),
         );
+        let dictionaries =
+            decl::dictionaries(call.dictionaries(), self.file(), &mut self.diagnostics);
 
-        self.builder.alloc_expr(Expr::Call { callee, args })
+        self.builder.alloc_expr(Expr::Call {
+            callee,
+            args,
+            dictionaries,
+        })
     }
 
     /// Lowers a field read: the value, and the name of the field.

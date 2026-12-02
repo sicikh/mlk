@@ -15,7 +15,7 @@ use rustc_hash::{FxHashMap, FxHashSet};
 use crate::{
     def_map::LocalScope,
     id::{LocalConstId, LocalDefId, LocalFunctionId},
-    item_data::Signature,
+    item_data::{DictionaryEntryData, Signature},
     name::Name,
     path::{PathAnchor, PathData, PathId},
     type_ref::TypeRef,
@@ -36,12 +36,22 @@ pub enum Expr {
     Path(PathId),
     /// A literal.
     Literal(Literal),
-    /// A call: the callee, and the arguments in the order they are written.
+    /// A call: the callee, the dictionaries it supplies, and the arguments in the order they
+    /// are written ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
     Call {
         /// The expression that is called.
         callee: ExprId,
         /// The arguments, in the order they are written.
         args: Vec<ExprId>,
+        /// The dictionaries the call supplies, in the order they are written.
+        ///
+        /// An entry fills the binder of the callee it names, and its own braces are the list
+        /// the goals of its context are discharged in ([ADR-0037]).
+        ///
+        /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+        dictionaries: Vec<DictionaryEntryData>,
     },
     /// A field read: the value the field is on, and the name of the field.
     Field {
@@ -609,12 +619,22 @@ impl BodyBuilder {
                     captures.push(pat);
                 }
             },
-            Expr::Call { callee, args } => {
+            Expr::Call {
+                callee,
+                args,
+                dictionaries,
+            } => {
                 self.free_variables(*callee, bound, captures);
 
                 for arg in args {
                     self.free_variables(*arg, bound, captures);
                 }
+
+                // A dictionary entry names a binder of the declaration, which is a hidden
+                // parameter of the body and not a value a lambda captures ([ADR-0037]).
+                //
+                // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+                let _ = dictionaries;
             },
             Expr::Field { receiver, .. } => self.free_variables(*receiver, bound, captures),
             Expr::Binary { lhs, rhs, .. } => {
@@ -703,16 +723,24 @@ impl BodyBuilder {
             }
         }
 
-        // A parameter of a lambda is where a type is written inside a body, and a type is read
-        // where a type belongs: the names of it are looked for in the type namespace of the
-        // module, which is what `scope` is.
+        // A parameter of a lambda is where a type is written inside a body, and so are the type
+        // arguments of a dictionary entry; a type is read where a type belongs, so the names of
+        // it are looked for in the type namespace of the module, which is what `scope` is.
         for expr in self.exprs.values_mut() {
-            if let Expr::Lambda { params, .. } = expr {
-                for param in params {
-                    if let Some(ty) = &mut param.ty {
-                        ty.resolve(scope);
+            match expr {
+                Expr::Lambda { params, .. } => {
+                    for param in params {
+                        if let Some(ty) = &mut param.ty {
+                            ty.resolve(scope);
+                        }
                     }
-                }
+                },
+                Expr::Call { dictionaries, .. } => {
+                    for dictionary in dictionaries {
+                        dictionary.resolve(scope, &[]);
+                    }
+                },
+                _ => {},
             }
         }
 
@@ -790,6 +818,7 @@ mod tests {
         let call = builder.alloc_expr(Expr::Call {
             callee,
             args: vec![bound],
+            dictionaries: Vec::new(),
         });
         let root = builder.alloc_expr(Expr::Let {
             pat,
@@ -947,6 +976,7 @@ mod tests {
         let call = builder.alloc_expr(Expr::Call {
             callee,
             args: vec![z_expr],
+            dictionaries: Vec::new(),
         });
         let local = builder.alloc_expr(Expr::Local {
             items: vec![LocalDefId::Function(item)],

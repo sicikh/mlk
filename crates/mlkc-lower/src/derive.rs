@@ -522,6 +522,7 @@ impl Derived<'_> {
         builder.alloc_expr(Expr::Call {
             callee,
             args: vec![left, right],
+            dictionaries: Vec::new(),
         })
     }
 

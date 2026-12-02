@@ -1,6 +1,8 @@
 //! The types of one checked body.
 
-use mlkc_hir_def::{EntityLoc, ExprId, ImplLoc, LocalDefId, PatId, PatternMember, ValueMember};
+use mlkc_hir_def::{
+    ClassLoc, EntityLoc, ExprId, ImplLoc, LocalDefId, PatId, PatternMember, ValueMember,
+};
 use rustc_hash::FxHashMap;
 
 use crate::{class_types::ClassApplication, ty::Ty};
@@ -34,6 +36,26 @@ pub enum Evidence {
     /// The dictionary the enclosing declaration receives under a binder: its index in the
     /// declaration's constraints.
     Assumption(usize),
+    /// A superclass dictionary projected from another dictionary ([ADR-0037]).
+    ///
+    /// A binder and an explicit entry offer the goal they name and the superclass projections
+    /// of it, and a projection is a field of the dictionary it is projected from
+    /// ([ADR-0040]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    Project {
+        /// The dictionary the superclass dictionary is a field of.
+        evidence: Box<Evidence>,
+        /// The class of that dictionary, whose array type the field is read from.
+        base: EntityLoc<ClassLoc>,
+        /// The class of the projected dictionary.
+        class: EntityLoc<ClassLoc>,
+        /// The arguments of the class, in the order it declares them.
+        args: Vec<Ty>,
+        /// The place of the superclass dictionary among the fields of the dictionary.
+        index: u32,
+    },
     /// A dictionary the check could not build: a mistake, a goal with no impl, or one it
     /// deferred. It absorbs what it meets.
     Error,

@@ -224,6 +224,7 @@ struct Var {
 /// The engine of one body check.
 ///
 /// The types of the entity being checked are its parameters: [`Engine::owner`] names them.
+#[derive(Debug, Clone)]
 pub(crate) struct Engine {
     /// The variables, by id.
     vars: Vec<Var>,
@@ -690,6 +691,21 @@ impl Engine {
                 self.params_of(&ret, owner, params);
             },
             _ => {},
+        }
+    }
+
+    /// Whether the type still holds a variable the check has not resolved.
+    pub(crate) fn has_var(&self, ty: &InferTy) -> bool {
+        match self.repr(ty) {
+            InferTy::Var(_) => true,
+            InferTy::Error | InferTy::Param(_) | InferTy::Opaque(_) => false,
+            InferTy::Adt { args, .. } => args.iter().any(|arg| self.has_var(arg)),
+            InferTy::App { fun, args } => {
+                self.has_var(&fun) || args.iter().any(|arg| self.has_var(arg))
+            },
+            InferTy::Fn { params, ret } => {
+                params.iter().any(|param| self.has_var(param)) || self.has_var(&ret)
+            },
         }
     }
 

@@ -75,7 +75,7 @@ fn a_name_reads_as_the_expression_that_writes_it() {
     let lowered = body_of(source);
     let body = &lowered.body;
 
-    let Expr::Call { callee, args } = &body[body.root()] else {
+    let Expr::Call { callee, args, .. } = &body[body.root()] else {
         panic!("a call is the root of the body");
     };
 
@@ -113,7 +113,7 @@ fn a_call_written_with_the_arrow_reads_as_the_call_it_means() {
     let lowered = body_of(source);
     let body = &lowered.body;
 
-    let Expr::Call { callee, args } = &body[body.root()] else {
+    let Expr::Call { callee, args, .. } = &body[body.root()] else {
         panic!("a call is the root of the body");
     };
 
@@ -137,7 +137,7 @@ fn a_call_written_with_the_arrow_may_be_named_by_a_path() {
     let lowered = body_of(source);
     let body = &lowered.body;
 
-    let Expr::Call { callee, args } = &body[body.root()] else {
+    let Expr::Call { callee, args, .. } = &body[body.root()] else {
         panic!("a call is the root of the body");
     };
 
@@ -203,7 +203,7 @@ fn a_pipeline_is_the_value_it_binds_and_the_call_it_is() {
     // stands on the left is the piece of the text it reads as.
     assert_eq!(lowered.source_map.pat(*pat), Some(at(source, "input")));
 
-    let Expr::Call { callee, args } = &body[*step] else {
+    let Expr::Call { callee, args, .. } = &body[*step] else {
         panic!("a step is a call");
     };
 
@@ -237,7 +237,7 @@ fn a_step_written_with_the_arrow_passes_its_receiver_first() {
         Some(at(source, "map->insert(\"k\", _)")),
     );
 
-    let Expr::Call { callee, args } = &body[*step] else {
+    let Expr::Call { callee, args, .. } = &body[*step] else {
         panic!("a step is a call");
     };
 

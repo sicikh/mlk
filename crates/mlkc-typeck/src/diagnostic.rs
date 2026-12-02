@@ -271,6 +271,53 @@ pub enum TypeError {
         /// The alias that names itself.
         alias: AliasLoc,
     },
+    /// A dictionary entry names neither a constraint binder in scope nor an impl ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    UnknownDictionaryEntry {
+        /// The name the entry is written under.
+        name: Name,
+    },
+    /// Two entries of one call fill the same binder ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    DuplicateDictionaryEntry {
+        /// The binder the entries fill.
+        binder: Name,
+    },
+    /// An entry supplies no dictionary the call or another entry asks for ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    UnusedDictionaryEntry {
+        /// The name the entry is written under.
+        name: Name,
+    },
+    /// An entry does not supply the dictionary its binder takes ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    DictionaryEntryMismatch {
+        /// The name the entry is written under.
+        name: Name,
+        /// The goal the binder takes.
+        goal: ClassApplication,
+    },
+    /// More than one entry of one list discharges a goal ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    AmbiguousDictionaryEntry {
+        /// The goal the entries discharge.
+        goal: ClassApplication,
+        /// The entries that discharge it, in the order they are written.
+        names: Vec<Name>,
+    },
+    /// The context of an explicit entry needs the entry itself, and an unguarded cycle is
+    /// rejected ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    DictionaryEntryCycle {
+        /// The goal that would read itself.
+        goal: ClassApplication,
+    },
 }
 
 impl TypeError {
@@ -479,6 +526,35 @@ impl TypeError {
             Self::AliasCycle { alias } => {
                 format!("the alias `{alias:?}` is expanded through itself")
             },
+            Self::UnknownDictionaryEntry { name } => {
+                format!(
+                    "`{name:?}` is neither a constraint binder in scope nor an impl, and a \
+                     dictionary entry names one of them"
+                )
+            },
+            Self::DuplicateDictionaryEntry { binder } => {
+                format!("the binder `{binder:?}` is filled by more than one entry")
+            },
+            Self::UnusedDictionaryEntry { name } => {
+                format!("the entry `{name:?}` supplies no dictionary the call asks for")
+            },
+            Self::DictionaryEntryMismatch { name, goal } => {
+                format!("the entry `{name:?}` does not supply a dictionary of `{goal}`")
+            },
+            Self::AmbiguousDictionaryEntry { goal, names } => {
+                format!(
+                    "{} entries of one list supply `{goal}`: {}",
+                    names.len(),
+                    names
+                        .iter()
+                        .map(|name| format!("{name:?}"))
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                )
+            },
+            Self::DictionaryEntryCycle { goal } => {
+                format!("the context of the entry that supplies `{goal}` needs the entry itself")
+            },
         }
     }
 
@@ -575,6 +651,18 @@ impl TypeError {
                 )
             },
             Self::AliasCycle { .. } => "this alias names itself".to_owned(),
+            Self::UnknownDictionaryEntry { .. } => {
+                "nothing of this name supplies a dictionary".to_owned()
+            },
+            Self::DuplicateDictionaryEntry { .. } => "this binder is filled twice".to_owned(),
+            Self::UnusedDictionaryEntry { .. } => "this entry is never used".to_owned(),
+            Self::DictionaryEntryMismatch { .. } => {
+                "this entry does not supply the goal".to_owned()
+            },
+            Self::AmbiguousDictionaryEntry { .. } => {
+                "more than one entry supplies this goal".to_owned()
+            },
+            Self::DictionaryEntryCycle { .. } => "this entry needs itself".to_owned(),
         }
     }
 
@@ -668,6 +756,12 @@ impl DiagKind for TypeError {
             Self::NotATypeConstructor { .. } => "25",
             Self::AliasArity { .. } => "26",
             Self::AliasCycle { .. } => "27",
+            Self::UnknownDictionaryEntry { .. } => "37",
+            Self::DuplicateDictionaryEntry { .. } => "38",
+            Self::UnusedDictionaryEntry { .. } => "39",
+            Self::DictionaryEntryMismatch { .. } => "41",
+            Self::AmbiguousDictionaryEntry { .. } => "42",
+            Self::DictionaryEntryCycle { .. } => "43",
         }
     }
 }

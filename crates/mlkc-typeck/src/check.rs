@@ -17,10 +17,11 @@
 //! [ADR-0017]: ../../docs/adr/0017-resolved-types.md
 
 use mlkc_hir_def::{
-    AdtLoc, BinaryOp, Body, BodyEntityLoc, BodyLoc, ConstructorLoc, EntityLoc, Expr, ExprId, IfArm,
-    ItemKind, ItemLoc, ItemLocLike, ItemTree, LambdaParam, Literal, LocalDefId, LocalFunctionId,
-    MatchArm, Name, Pat, PatArg, PatId, PathAnchor, PathId, PatternMember, Resolution, SelectorLoc,
-    TypeRef, TypeVarId, UnaryOp, ValueMember,
+    AdtLoc, BinaryOp, Body, BodyEntityLoc, BodyLoc, ClassLoc, ConstructorLoc, DictionaryEntryData,
+    EntityLoc, Expr, ExprId, IfArm, ImplLoc, ItemKind, ItemLoc, ItemLocLike, ItemTree, LambdaParam,
+    Literal, LocalDefId, LocalFunctionId, MatchArm, Name, Namespace, Pat, PatArg, PatId,
+    PathAnchor, PathData, PathId, PatternMember, Resolution, SelectorLoc, TypeRef, TypeVarId,
+    UnaryOp, ValueMember,
 };
 use mlkc_hir_ty::{
     CheckDeps, CheckedBody, ClassApplication, DataTypes, Evidence, INT_MAX, INT_MIN, Ty,
@@ -112,6 +113,158 @@ struct Instantiation {
     params: Vec<TypeVarId>,
     /// The variables the parameters were replaced with.
     fresh: Vec<crate::engine::InferTy>,
+}
+
+/// One list of dictionaries written at one place ([ADR-0037]).
+///
+/// A call writes its list, and an entry of it may write a list of its own. The lists of one
+/// call are one arena: an entry is addressed by the list it is written in and its place in it,
+/// and the goals of its context are discharged in its own braces first and in the enclosing
+/// lists after them.
+///
+/// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+#[derive(Debug, Default)]
+struct DictionaryLists {
+    /// The lists, the list of the call first.
+    lists: Vec<DictionaryList>,
+    /// The entries whose context is being resolved, and the application each was chosen at:
+    /// an entry its own context needs is an unguarded cycle ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    visiting: Vec<(usize, usize, ClassApplication)>,
+}
+
+/// One list of dictionary entries ([ADR-0037]).
+///
+/// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+#[derive(Debug)]
+struct DictionaryList {
+    /// The entries, in the order they are written.
+    entries: Vec<DictionaryEntry>,
+    /// The list this one is written in, whose givens a goal falls through to.
+    parent: Option<usize>,
+}
+
+/// One dictionary entry of a list ([ADR-0037]).
+///
+/// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+#[derive(Debug)]
+struct DictionaryEntry {
+    /// The binder the entry fills, where the entry is written as `name = entry`.
+    binder: Option<Name>,
+    /// The name of the impl or of the constraint binder the entry supplies.
+    name: Name,
+    /// The type arguments the entry writes.
+    type_args: Vec<TypeRef>,
+    /// The list the entry's own braces hold, where it writes some.
+    nested: Option<usize>,
+    /// Whether a goal used the entry.
+    used: bool,
+}
+
+/// A constraint of the callee, over the types the call fixed so far ([ADR-0037]).
+///
+/// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+#[derive(Debug, Clone)]
+struct FlexibleGoal {
+    /// The class the goal is of.
+    class: EntityLoc<ClassLoc>,
+    /// The arguments, which may still hold inference variables.
+    args: Vec<InferTy>,
+}
+
+/// What an entry names, where it supplies a goal ([ADR-0037]).
+///
+/// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+struct EntryMatch {
+    /// The list the entry is written in.
+    list: usize,
+    /// The place of the entry in its list.
+    entry: usize,
+    /// What the entry names.
+    source: EntrySource,
+    /// The application of the dictionary the entry names.
+    application: ClassApplication,
+    /// The superclass dictionary the entry supplies, where the goal is a superclass of what
+    /// the entry names: the field to project and the application of the projection.
+    projection: Option<(u32, ClassApplication)>,
+    /// The goals the impl's context binds, substituted with the match, in declaration order.
+    context: Vec<ClassApplication>,
+    /// The list the entry's own braces hold, if it writes some.
+    nested: Option<usize>,
+}
+
+/// What the name of an entry denotes ([ADR-0037]).
+///
+/// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+enum EntryName {
+    /// A binder of the enclosing declaration, by its index among the declaration's
+    /// constraints.
+    Binder(usize),
+    /// An impl, which may be explicit.
+    Implementation(EntityLoc<ImplLoc>),
+}
+
+/// What an entry names ([ADR-0037]).
+///
+/// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+enum EntrySource {
+    /// A binder of the enclosing declaration, by its index among the declaration's constraints.
+    Assumption(usize),
+    /// An impl, which may be explicit.
+    Implementation(EntityLoc<ImplLoc>),
+}
+
+impl DictionaryLists {
+    /// The lists of one call: its own list, and the lists the entries write.
+    fn new(dictionaries: &[DictionaryEntryData]) -> (Self, usize) {
+        let mut lists = Self::default();
+        let root = lists.add(dictionaries, None);
+
+        (lists, root)
+    }
+
+    /// Adds a list written in `parent`, and returns its id.
+    fn add(&mut self, dictionaries: &[DictionaryEntryData], parent: Option<usize>) -> usize {
+        let id = self.lists.len();
+        self.lists.push(DictionaryList {
+            entries: Vec::new(),
+            parent,
+        });
+
+        let mut entries = Vec::with_capacity(dictionaries.len());
+
+        for dictionary in dictionaries {
+            let (binder, entry) = match dictionary {
+                DictionaryEntryData::Plain(entry) => (None, entry),
+                DictionaryEntryData::Named { binder, entry } => (Some(binder.clone()), entry),
+            };
+            let nested = if entry.dictionaries.is_empty() {
+                None
+            } else {
+                Some(self.add(&entry.dictionaries, Some(id)))
+            };
+
+            entries.push(DictionaryEntry {
+                binder,
+                name: entry.name.clone(),
+                type_args: entry.type_args.clone(),
+                nested,
+                used: false,
+            });
+        }
+
+        self.lists[id].entries = entries;
+
+        id
+    }
+
+    /// Records that a goal used an entry.
+    fn mark_used(&mut self, list: usize, entry: usize) {
+        if let Some(entry) = self.lists[list].entries.get_mut(entry) {
+            entry.used = true;
+        }
+    }
 }
 
 /// The check of one body.
@@ -215,7 +368,11 @@ impl Checker<'_> {
             Expr::Missing => InferTy::Error,
             Expr::Literal(literal) => self.literal(expr, &literal),
             Expr::Path(path) => self.value_path(expr, path, Position::Value),
-            Expr::Call { callee, args } => self.call(callee, &args),
+            Expr::Call {
+                callee,
+                args,
+                dictionaries,
+            } => self.call(expr, callee, &args, &dictionaries),
             Expr::Field { receiver, field } => self.field(expr, receiver, &field),
             Expr::Binary { lhs, op, rhs } => self.binary(expr, lhs, op, rhs),
             Expr::Unary { op, operand } => self.unary(op, operand),
@@ -961,8 +1118,17 @@ impl Checker<'_> {
     }
 
     /// The type of a call: the callee's parameters check the arguments, and its result is the
-    /// type of the call.
-    fn call(&mut self, callee: ExprId, args: &[ExprId]) -> InferTy {
+    /// type of the call. The dictionaries the call supplies fill the constraints of the callee
+    /// the entries name, and the rest are searched ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn call(
+        &mut self,
+        expr: ExprId,
+        callee: ExprId,
+        args: &[ExprId],
+        dictionaries: &[DictionaryEntryData],
+    ) -> InferTy {
         let callee_ty = self.callee_value(callee);
         let (params, ret) = self.function_of(callee, callee_ty, args.len());
 
@@ -971,7 +1137,7 @@ impl Checker<'_> {
             self.check(*arg, &expected);
         }
 
-        self.discharge(callee);
+        self.discharge(expr, callee, dictionaries);
 
         ret
     }
@@ -979,12 +1145,12 @@ impl Checker<'_> {
     /// Discharges the constraints of the callee the call read ([ADR-0037]).
     ///
     /// The constraints are instantiated with the variables the callee's signature was
-    /// instantiated with, so a goal is the types the arguments fixed. A goal that still holds
-    /// an unresolved variable is deferred, and a goal with no impl or too many is reported at
-    /// the call.
+    /// instantiated with, so a goal is the types the arguments fixed. An entry the call writes
+    /// fills its binder first; the rest are searched. A goal that still holds an unresolved
+    /// variable is deferred, and a goal with no impl or too many is reported at the call.
     ///
     /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
-    fn discharge(&mut self, callee: ExprId) {
+    fn discharge(&mut self, expr: ExprId, callee: ExprId, dictionaries: &[DictionaryEntryData]) {
         let Some(instantiation) = self.instantiations.get(&callee).cloned() else {
             return;
         };
@@ -998,31 +1164,83 @@ impl Checker<'_> {
             return;
         };
 
+        let names = self
+            .deps
+            .types(instantiation.entity.module)
+            .and_then(|types| types.constraint_names(&instantiation.entity))
+            .map(<[_]>::to_vec)
+            .unwrap_or_default();
         let assumptions = self.assumptions();
-        let goals: Vec<Option<ClassApplication>> = constraints
-            .iter()
-            .map(|constraint| self.constraint_goal(constraint, &instantiation))
-            .collect();
-        let mut evidence = Vec::with_capacity(goals.len());
-        let mut results = Vec::new();
+        let (mut lists, root) = DictionaryLists::new(dictionaries);
+        let mut slots: Vec<Option<(usize, usize)>> = vec![None; constraints.len()];
 
-        {
-            let solver = crate::goal::Solver::new(self.deps, self.owner.module(), &assumptions);
-
-            for goal in goals {
-                let Some(goal) = goal else {
-                    evidence.push(Evidence::Error);
-                    continue;
-                };
-
-                let result = solver.solve(&goal);
-
-                match &result {
-                    crate::goal::GoalResult::Solved(found) => evidence.push(found.clone()),
-                    _ => evidence.push(Evidence::Error),
+        // A named entry fills the binder it names, and a flat one fills the next binder in
+        // declaration order that is still open ([ADR-0037]).
+        //
+        // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+        for (index, entry) in lists.lists[root].entries.iter().enumerate() {
+            let Some(binder) = &entry.binder else {
+                if let Some(slot) = slots.iter().position(Option::is_none) {
+                    slots[slot] = Some((root, index));
                 }
 
-                results.push((goal, result));
+                continue;
+            };
+
+            match names.iter().position(|name| name == binder) {
+                Some(slot) if slot < slots.len() => {
+                    if slots[slot].is_some() {
+                        self.report(
+                            TypeError::DuplicateDictionaryEntry {
+                                binder: binder.clone(),
+                            },
+                            expr,
+                        );
+                    } else {
+                        slots[slot] = Some((root, index));
+                    }
+                },
+                _ => {
+                    self.report(
+                        TypeError::UnknownDictionaryEntry {
+                            name: binder.clone(),
+                        },
+                        expr,
+                    );
+                },
+            }
+        }
+
+        let goals: Vec<Option<FlexibleGoal>> = constraints
+            .iter()
+            .map(|constraint| self.flexible_goal(constraint, &instantiation))
+            .collect();
+        let mut evidence = Vec::with_capacity(constraints.len());
+        let mut results = Vec::new();
+
+        for (index, goal) in goals.iter().enumerate() {
+            match slots[index] {
+                Some((list, entry)) => {
+                    let found = self.bound_entry(expr, list, entry, &mut lists, goal.as_ref());
+                    evidence.push(found);
+                },
+                None => {
+                    let Some(goal) = goal.as_ref().and_then(|goal| self.rigid_goal(goal)) else {
+                        evidence.push(Evidence::Error);
+                        continue;
+                    };
+
+                    let solver =
+                        crate::goal::Solver::new(self.deps, self.owner.module(), &assumptions);
+                    let result = solver.solve(&goal);
+
+                    match &result {
+                        crate::goal::GoalResult::Solved(found) => evidence.push(found.clone()),
+                        _ => evidence.push(Evidence::Error),
+                    }
+
+                    results.push((goal, result));
+                },
             }
         }
 
@@ -1034,7 +1252,7 @@ impl Checker<'_> {
             match result {
                 crate::goal::GoalResult::Solved(_) | crate::goal::GoalResult::Deferred => {},
                 crate::goal::GoalResult::Unsatisfied => {
-                    self.report(TypeError::UnsatisfiedConstraint { goal }, callee);
+                    self.report(TypeError::UnsatisfiedConstraint { goal }, expr);
                 },
                 crate::goal::GoalResult::Ambiguous(implementations) => {
                     self.report(
@@ -1045,10 +1263,663 @@ impl Checker<'_> {
                                 .map(|entity| entity.item)
                                 .collect(),
                         },
-                        callee,
+                        expr,
                     );
                 },
             }
+        }
+
+        // Every entry must be used at least once ([ADR-0037]).
+        //
+        // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+        for list in &lists.lists {
+            for entry in &list.entries {
+                if !entry.used {
+                    self.report(
+                        TypeError::UnusedDictionaryEntry {
+                            name: entry.name.clone(),
+                        },
+                        expr,
+                    );
+                }
+            }
+        }
+    }
+
+    /// A constraint of the callee, over the types the call fixed so far ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn flexible_goal(
+        &self,
+        constraint: &ClassApplication,
+        instantiation: &Instantiation,
+    ) -> Option<FlexibleGoal> {
+        let mut args = Vec::with_capacity(constraint.args().len());
+
+        for arg in constraint.args() {
+            let ty = self.engine.substitute_params(
+                &InferTy::of(arg),
+                &instantiation.params,
+                &instantiation.fresh,
+            );
+
+            if ty.is_error() {
+                return None;
+            }
+
+            args.push(ty);
+        }
+
+        Some(FlexibleGoal {
+            class: constraint.class().clone(),
+            args,
+        })
+    }
+
+    /// A goal as the search reads it: every argument is a type, or the goal is not one yet.
+    fn rigid_goal(&self, goal: &FlexibleGoal) -> Option<ClassApplication> {
+        let mut args = Vec::with_capacity(goal.args.len());
+
+        for arg in &goal.args {
+            let ty = self.engine.zonk(arg);
+
+            if ty.is_error() {
+                return None;
+            }
+
+            args.push(ty);
+        }
+
+        Some(ClassApplication::new(goal.class.clone(), args))
+    }
+
+    /// A goal with the variables it holds read as mistakes, for a diagnostic.
+    fn displayed_goal(&self, goal: &FlexibleGoal) -> ClassApplication {
+        ClassApplication::new(
+            goal.class.clone(),
+            goal.args.iter().map(|arg| self.engine.zonk(arg)).collect(),
+        )
+    }
+
+    /// The dictionary an entry fills a binder with, which the call supplies ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn bound_entry(
+        &mut self,
+        expr: ExprId,
+        list: usize,
+        entry: usize,
+        lists: &mut DictionaryLists,
+        goal: Option<&FlexibleGoal>,
+    ) -> Evidence {
+        lists.mark_used(list, entry);
+
+        let Some(goal) = goal else {
+            return Evidence::Error;
+        };
+        let name = lists.lists[list].entries[entry].name.clone();
+
+        if self.entry_name(&name, expr).is_none() {
+            self.report(TypeError::UnknownDictionaryEntry { name }, expr);
+
+            return Evidence::Error;
+        }
+
+        let Some(found) = self.entry_head(expr, list, entry, lists, goal) else {
+            let goal = self.displayed_goal(goal);
+
+            self.report(TypeError::DictionaryEntryMismatch { name, goal }, expr);
+
+            return Evidence::Error;
+        };
+
+        self.entry_evidence(expr, found, lists)
+    }
+
+    /// What an entry's name denotes: a binder of the enclosing declaration, or an impl
+    /// ([ADR-0037]).
+    ///
+    /// A binder or a local impl of the enclosing body is nearer than any module entity of the
+    /// same name, and wins ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn entry_name(&mut self, name: &Name, expr: ExprId) -> Option<EntryName> {
+        if let Some(binder) = self.binder_names.iter().position(|binder| binder == name) {
+            return Some(EntryName::Binder(binder));
+        }
+
+        self.entry_implementation(name, expr)
+            .map(EntryName::Implementation)
+    }
+
+    /// What an entry names, where it supplies `goal` ([ADR-0037]).
+    ///
+    /// The head of the entry is matched, never searched: an entry is a choice. Its own braces
+    /// are read only when the entry is chosen, so a goal that another entry supplies does not
+    /// resolve the ones it does not pick.
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn entry_head(
+        &mut self,
+        expr: ExprId,
+        list: usize,
+        entry: usize,
+        lists: &DictionaryLists,
+        goal: &FlexibleGoal,
+    ) -> Option<EntryMatch> {
+        let (name, type_args, nested) = {
+            let entry = lists.lists.get(list)?.entries.get(entry)?;
+
+            (entry.name.clone(), entry.type_args.clone(), entry.nested)
+        };
+
+        match self.entry_name(&name, expr)? {
+            EntryName::Binder(binder) => {
+                if !type_args.is_empty() {
+                    return None;
+                }
+
+                self.binder_match(list, entry, binder, goal)
+            },
+            EntryName::Implementation(implementation) => {
+                self.implementation_match(
+                    expr,
+                    list,
+                    entry,
+                    nested,
+                    &implementation,
+                    &type_args,
+                    goal,
+                )
+            },
+        }
+    }
+
+    /// The entity an entry names, where the name denotes an impl ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn entry_implementation(&mut self, name: &Name, expr: ExprId) -> Option<EntityLoc<ImplLoc>> {
+        // The name is anchored the way the lowering anchors a path: an entity of the module,
+        // or an import of it, which the walk resolves ([ADR-0004]).
+        //
+        // [ADR-0004]: ../../docs/adr/0004-module-system.md
+        let anchor = self.tree.scope().anchor(name, Namespace::Impl);
+
+        if matches!(anchor, PathAnchor::Unresolved) {
+            return None;
+        }
+
+        let path = PathData::ident(name.clone(), anchor);
+        let (entity, errors) = self.resolver.entity_of(&path, Namespace::Impl);
+
+        for error in errors {
+            self.report(error, expr);
+        }
+
+        let entity = entity?;
+        let implementation = ImplLoc::try_from(entity.item).ok()?;
+
+        Some(EntityLoc {
+            module: entity.module,
+            item: implementation,
+        })
+    }
+
+    /// The match of an entry that names a constraint binder ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn binder_match(
+        &mut self,
+        list: usize,
+        entry: usize,
+        binder: usize,
+        goal: &FlexibleGoal,
+    ) -> Option<EntryMatch> {
+        let application = self.assumptions().get(binder)?.clone();
+        let mut projection = None;
+
+        if application.class() != &goal.class {
+            // A binder offers the goal it names and the superclass projections of it
+            // ([ADR-0037]).
+            //
+            // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+            let class = self
+                .deps
+                .types(application.class().module)
+                .and_then(|types| types.class(application.class()))
+                .cloned()?;
+            let mut found = None;
+
+            for (index, superclass) in class.superclasses().iter().enumerate() {
+                if superclass.class() != &goal.class {
+                    continue;
+                }
+
+                let args: Vec<Ty> = superclass
+                    .args()
+                    .iter()
+                    .map(|arg| arg.substitute(class.parameters(), application.args()))
+                    .collect();
+                let expected: Vec<InferTy> = args.iter().map(InferTy::of).collect();
+
+                if self.unify_pairs(&expected, &goal.args) {
+                    found = Some((
+                        index as u32,
+                        ClassApplication::new(goal.class.clone(), args),
+                    ));
+
+                    break;
+                }
+            }
+
+            projection = Some(found?);
+        } else {
+            let expected: Vec<InferTy> = application.args().iter().map(InferTy::of).collect();
+
+            if !self.unify_pairs(&expected, &goal.args) {
+                return None;
+            }
+        }
+
+        Some(EntryMatch {
+            list,
+            entry,
+            source: EntrySource::Assumption(binder),
+            application,
+            projection,
+            context: Vec::new(),
+            nested: None,
+        })
+    }
+
+    /// The match of an entry that names an impl ([ADR-0037]).
+    ///
+    /// The type arguments the entry writes instantiate a prefix of the impl's parameters, and
+    /// the rest are read from the goal. An impl the entry names may be explicit: an entry is
+    /// the only way to use one directly ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the match needs the entry, the impl, the goal, and where to report"
+    )]
+    fn implementation_match(
+        &mut self,
+        expr: ExprId,
+        list: usize,
+        entry: usize,
+        nested: Option<usize>,
+        implementation: &EntityLoc<ImplLoc>,
+        type_args: &[TypeRef],
+        goal: &FlexibleGoal,
+    ) -> Option<EntryMatch> {
+        let shape = self
+            .deps
+            .types(implementation.module)?
+            .implementation(implementation)?
+            .clone();
+        let head = shape.head()?;
+        let mut params = Vec::with_capacity(shape.parameters().len());
+
+        for parameter in shape.parameters() {
+            let Ty::Param(var) = parameter else {
+                return None;
+            };
+
+            params.push(var.clone());
+        }
+
+        if type_args.len() > params.len() {
+            return None;
+        }
+
+        let fresh: Vec<InferTy> = params.iter().map(|_| self.engine.fresh_var()).collect();
+        let mut fixed = Vec::with_capacity(type_args.len());
+
+        for arg in type_args {
+            let (ty, errors) = self.resolver.type_of(arg);
+
+            for error in errors {
+                self.report(error, expr);
+            }
+
+            fixed.push(InferTy::of(&ty));
+        }
+
+        let head_args: Vec<InferTy> = head
+            .args()
+            .iter()
+            .map(|arg| {
+                self.engine
+                    .substitute_params(&InferTy::of(arg), &params, &fresh)
+            })
+            .collect();
+        let class = head.class().clone();
+        let mut projection = None;
+
+        if class != goal.class {
+            // The entry supplies a superclass projection of the impl it names ([ADR-0037]).
+            //
+            // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+            let shape = self
+                .deps
+                .types(class.module)
+                .and_then(|types| types.class(&class))?
+                .clone();
+            let class_params: Vec<TypeVarId> = shape
+                .parameters()
+                .iter()
+                .filter_map(|parameter| {
+                    match parameter {
+                        Ty::Param(var) => Some(var.clone()),
+                        _ => None,
+                    }
+                })
+                .collect();
+
+            if class_params.len() != shape.parameters().len() {
+                return None;
+            }
+
+            let mut found = None;
+
+            for (index, superclass) in shape.superclasses().iter().enumerate() {
+                if superclass.class() != &goal.class {
+                    continue;
+                }
+
+                let args: Vec<InferTy> = superclass
+                    .args()
+                    .iter()
+                    .map(|arg| {
+                        self.engine
+                            .substitute_params(&InferTy::of(arg), &class_params, &head_args)
+                    })
+                    .collect();
+
+                if self.unify_pairs(&args, &goal.args) && self.unify_fixed(&fresh, &fixed) {
+                    let projected = self.rigid_goal(goal)?;
+
+                    found = Some((index as u32, projected));
+
+                    break;
+                }
+            }
+
+            projection = Some(found?);
+        } else if !(self.unify_pairs(&head_args, &goal.args) && self.unify_fixed(&fresh, &fixed)) {
+            return None;
+        }
+
+        // The dictionary is built only when the impl's parameters are known.
+        if fresh.iter().any(|fresh| self.engine.has_var(fresh)) {
+            return None;
+        }
+
+        let args: Vec<Ty> = fresh.iter().map(|fresh| self.engine.zonk(fresh)).collect();
+        let application_args: Vec<Ty> = head
+            .args()
+            .iter()
+            .map(|arg| arg.substitute(shape.parameters(), &args))
+            .collect();
+        let bindings: Vec<(TypeVarId, Ty)> = params.into_iter().zip(args.iter().cloned()).collect();
+        let application = ClassApplication::new(class, application_args);
+        let context = shape
+            .constraints()
+            .iter()
+            .map(|context| crate::goal::substitute_application(context, &bindings))
+            .collect();
+
+        Some(EntryMatch {
+            list,
+            entry,
+            source: EntrySource::Implementation(implementation.clone()),
+            application,
+            projection,
+            context,
+            nested,
+        })
+    }
+
+    /// Unifies two applications of one class, atomically: a failed match binds nothing.
+    fn unify_pairs(&mut self, expected: &[InferTy], found: &[InferTy]) -> bool {
+        if expected.len() != found.len() {
+            return false;
+        }
+
+        let mut engine = self.engine.clone();
+
+        for (expected, found) in expected.iter().zip(found) {
+            if engine.unify(expected, found).is_err() {
+                return false;
+            }
+        }
+
+        self.engine = engine;
+
+        true
+    }
+
+    /// Unifies the explicit type arguments of an entry with the impl's parameters.
+    fn unify_fixed(&mut self, fresh: &[InferTy], fixed: &[InferTy]) -> bool {
+        self.unify_pairs(&fresh[..fixed.len()], fixed)
+    }
+
+    /// The evidence of a chosen entry: its context is discharged in its own braces, and the
+    /// superclasses of its class are chosen where the impl is declared ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn entry_evidence(
+        &mut self,
+        expr: ExprId,
+        found: EntryMatch,
+        lists: &mut DictionaryLists,
+    ) -> Evidence {
+        if lists.visiting.iter().any(|(list, entry, application)| {
+            *list == found.list && *entry == found.entry && application == &found.application
+        }) {
+            self.report(
+                TypeError::DictionaryEntryCycle {
+                    goal: found.application.clone(),
+                },
+                expr,
+            );
+
+            return Evidence::Error;
+        }
+
+        let base_class = found.application.class().clone();
+        let base = match found.source {
+            EntrySource::Assumption(index) => Evidence::Assumption(index),
+            EntrySource::Implementation(implementation) => {
+                let mut context = Vec::with_capacity(found.context.len());
+                let list = found.nested.or(Some(found.list));
+
+                lists
+                    .visiting
+                    .push((found.list, found.entry, found.application.clone()));
+
+                for goal in &found.context {
+                    match self.solve_goal_in_lists(expr, goal, list, lists) {
+                        Some(evidence) => context.push(evidence),
+                        None => context.push(Evidence::Error),
+                    }
+                }
+
+                lists.visiting.pop();
+
+                let mut superclasses = Vec::new();
+
+                if let Some(class) = self
+                    .deps
+                    .types(found.application.class().module)
+                    .and_then(|types| types.class(found.application.class()))
+                    .cloned()
+                {
+                    let solver =
+                        crate::goal::Solver::new(self.deps, implementation.module, &found.context);
+
+                    for superclass in class.superclasses() {
+                        let args: Vec<Ty> = superclass
+                            .args()
+                            .iter()
+                            .map(|arg| arg.substitute(class.parameters(), found.application.args()))
+                            .collect();
+                        let goal = ClassApplication::new(superclass.class().clone(), args);
+
+                        match solver.solve(&goal) {
+                            crate::goal::GoalResult::Solved(evidence) => {
+                                superclasses.push(evidence);
+                            },
+                            crate::goal::GoalResult::Unsatisfied => {
+                                self.report(
+                                    TypeError::UnsatisfiedConstraint { goal: goal.clone() },
+                                    expr,
+                                );
+
+                                superclasses.push(Evidence::Error);
+                            },
+                            crate::goal::GoalResult::Ambiguous(implementations) => {
+                                self.report(
+                                    TypeError::AmbiguousConstraint {
+                                        goal: goal.clone(),
+                                        implementations: implementations
+                                            .into_iter()
+                                            .map(|entity| entity.item)
+                                            .collect(),
+                                    },
+                                    expr,
+                                );
+
+                                superclasses.push(Evidence::Error);
+                            },
+                            crate::goal::GoalResult::Deferred => {
+                                self.report(TypeError::DictionaryEntryCycle { goal }, expr);
+
+                                superclasses.push(Evidence::Error);
+                            },
+                        }
+                    }
+                }
+
+                Evidence::Impl {
+                    implementation,
+                    goal: found.application,
+                    context,
+                    superclasses,
+                }
+            },
+        };
+
+        match found.projection {
+            None => base,
+            Some((index, projected)) => {
+                Evidence::Project {
+                    evidence: Box::new(base),
+                    base: base_class,
+                    class: projected.class().clone(),
+                    args: projected.args().to_vec(),
+                    index,
+                }
+            },
+        }
+    }
+
+    /// A goal discharged by the entries of `list` and of the lists that enclose it, and then
+    /// by search ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn solve_goal_in_lists(
+        &mut self,
+        expr: ExprId,
+        goal: &ClassApplication,
+        list: Option<usize>,
+        lists: &mut DictionaryLists,
+    ) -> Option<Evidence> {
+        let flexible = FlexibleGoal {
+            class: goal.class().clone(),
+            args: goal.args().iter().map(InferTy::of).collect(),
+        };
+        let mut at = list;
+
+        while let Some(list_id) = at {
+            let count = lists.lists[list_id].entries.len();
+            let mut matched = Vec::new();
+
+            for entry in 0..count {
+                if let Some(found) = self.entry_head(expr, list_id, entry, lists, &flexible) {
+                    matched.push(found);
+                }
+            }
+
+            match matched.len() {
+                0 => {},
+                1 => {
+                    let found = matched
+                        .pop()
+                        .unwrap_or_else(|| unreachable!("a list of one match holds one match"));
+
+                    lists.mark_used(found.list, found.entry);
+
+                    return Some(self.entry_evidence(expr, found, lists));
+                },
+                _ => {
+                    let names: Vec<Name> = matched
+                        .iter()
+                        .map(|found| {
+                            lists.mark_used(found.list, found.entry);
+
+                            lists.lists[found.list].entries[found.entry].name.clone()
+                        })
+                        .collect();
+
+                    self.report(
+                        TypeError::AmbiguousDictionaryEntry {
+                            goal: goal.clone(),
+                            names,
+                        },
+                        expr,
+                    );
+
+                    return None;
+                },
+            }
+
+            at = lists.lists[list_id].parent;
+        }
+
+        let assumptions = self.assumptions();
+        let solver = crate::goal::Solver::new(self.deps, self.owner.module(), &assumptions);
+
+        match solver.solve(goal) {
+            crate::goal::GoalResult::Solved(evidence) => Some(evidence),
+            crate::goal::GoalResult::Unsatisfied => {
+                self.report(
+                    TypeError::UnsatisfiedConstraint { goal: goal.clone() },
+                    expr,
+                );
+
+                None
+            },
+            crate::goal::GoalResult::Ambiguous(implementations) => {
+                self.report(
+                    TypeError::AmbiguousConstraint {
+                        goal: goal.clone(),
+                        implementations: implementations
+                            .into_iter()
+                            .map(|entity| entity.item)
+                            .collect(),
+                    },
+                    expr,
+                );
+
+                None
+            },
+            crate::goal::GoalResult::Deferred => {
+                self.report(TypeError::DictionaryEntryCycle { goal: goal.clone() }, expr);
+
+                None
+            },
         }
     }
 
@@ -1162,36 +2033,6 @@ impl Checker<'_> {
             BodyLoc::Const(_) => Vec::new(),
             BodyLoc::Member(member) => types.member_assumptions(member),
         }
-    }
-
-    /// A constraint of the callee, as a goal over the types the call fixed.
-    ///
-    /// `None` when the goal still holds a variable: the call does not fix it yet, and the goal
-    /// is deferred ([ADR-0037]).
-    ///
-    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
-    fn constraint_goal(
-        &self,
-        constraint: &ClassApplication,
-        instantiation: &Instantiation,
-    ) -> Option<ClassApplication> {
-        let mut args = Vec::with_capacity(constraint.args().len());
-
-        for arg in constraint.args() {
-            let ty = InferTy::of(arg);
-            let ty =
-                self.engine
-                    .substitute_params(&ty, &instantiation.params, &instantiation.fresh);
-            let ty = self.engine.zonk(&ty);
-
-            if ty.is_error() {
-                return None;
-            }
-
-            args.push(ty);
-        }
-
-        Some(ClassApplication::new(constraint.class().clone(), args))
     }
 
     /// The type of the expression a call calls.
@@ -2667,7 +3508,7 @@ mod tests {
         let int = Ty::adt(adt(&tree, "Int"));
         assert_eq!(checked.expr_type(body.root()), Some(&int));
 
-        let Expr::Call { callee, args } = &body[body.root()] else {
+        let Expr::Call { callee, args, .. } = &body[body.root()] else {
             panic!("the root to be a call");
         };
         assert_eq!(args.len(), 1, "the call to pass one argument");

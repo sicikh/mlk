@@ -22,3 +22,9 @@ typechecker[17]: the arms of this match do not cover every value  @629..666
 typechecker[09]: a value of type `String` is where a value of type `Int` belongs  @749..755 (expected `Int`, found `String`)
 typechecker[14]: the language has no equality for two values of `String` yet  @846..849 (this type has no equality yet)
   note: `Int` and `Bool` are the types with equality for now
+typechecker[37]: `missing` is neither a constraint binder in scope nor an impl, and a dictionary entry names one of them  @1777..1798 (nothing of this name supplies a dictionary)
+typechecker[38]: the binder `show-a` is filled by more than one entry  @1832..1888 (this binder is filled twice)
+typechecker[39]: the entry `show-other` supplies no dictionary the call asks for  @1832..1888 (this entry is never used)
+typechecker[39]: the entry `show-other` supplies no dictionary the call asks for  @1919..1957 (this entry is never used)
+typechecker[41]: the entry `show-int-box` does not supply a dictionary of `Show[Other]`  @1992..2017 (this entry does not supply the goal)
+typechecker[42]: 2 entries of one list supply `Show[IntBox]`: show-int-box, show-int-box-again  @2055..2118 (more than one entry supplies this goal)

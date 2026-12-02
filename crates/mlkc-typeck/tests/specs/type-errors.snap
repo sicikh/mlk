@@ -22,6 +22,23 @@ MODULE TYPES
   fun non_exhaustive: (Int) -> Int
   fun match_arm_of_another_type: (Int) -> Int
   fun string_pattern: (String) -> Int
+  fun show: ('0) -> String
+  fun unknown-entry: () -> String
+  fun duplicate-entry: () -> String
+  fun unused-entry: () -> String
+  fun mismatched-entry: () -> String
+  fun ambiguous-entry: () -> String
+  data IntBox = IntBox
+  data Other = Other
+  data Box = Boxed(value: '0)
+  class Show
+    parameter: Type
+    member show: ('0) -> String
+  impl show-int-box: Show[IntBox]
+  impl show-int-box-again: Show[IntBox]
+  impl show-other: Show[Other]
+  impl show-box: Show[Box['0]]
+    context: Show['0]
 ```
 
 ### Checked Bodies
@@ -166,4 +183,96 @@ CHECKED BODY
   pat #0: String
   pat #1: {error}
   pat #2: String
+```
+
+`member impl show-int-box::show`
+
+```
+CHECKED BODY
+  expr #0: String
+  pat #0: IntBox
+```
+
+`member impl show-int-box-again::show`
+
+```
+CHECKED BODY
+  expr #0: String
+  pat #0: IntBox
+```
+
+`member impl show-other::show`
+
+```
+CHECKED BODY
+  expr #0: String
+  pat #0: Other
+```
+
+`member impl show-box::show`
+
+```
+CHECKED BODY
+  expr #0: ('0) -> String
+  expr #1: Box['0]
+  expr #2: '0
+  expr #3: String
+  pat #0: Box['0]
+```
+
+`fun show`
+
+```
+CHECKED BODY
+  expr #0: ('0) -> String
+  expr #1: '0
+  expr #2: String
+  pat #0: '0
+```
+
+`fun unknown-entry`
+
+```
+CHECKED BODY
+  expr #0: (IntBox) -> String
+  expr #1: IntBox
+  expr #2: String
+```
+
+`fun duplicate-entry`
+
+```
+CHECKED BODY
+  expr #0: (IntBox) -> String
+  expr #1: IntBox
+  expr #2: String
+```
+
+`fun unused-entry`
+
+```
+CHECKED BODY
+  expr #0: (IntBox) -> String
+  expr #1: IntBox
+  expr #2: String
+```
+
+`fun mismatched-entry`
+
+```
+CHECKED BODY
+  expr #0: (Other) -> String
+  expr #1: Other
+  expr #2: String
+```
+
+`fun ambiguous-entry`
+
+```
+CHECKED BODY
+  expr #0: (Box[IntBox]) -> String
+  expr #1: (IntBox) -> Box[IntBox]
+  expr #2: IntBox
+  expr #3: Box[IntBox]
+  expr #4: String
 ```

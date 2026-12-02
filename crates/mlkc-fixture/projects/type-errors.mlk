@@ -55,3 +55,47 @@ fun string_pattern(value: String): Int =
     | "a" => 1
     | _ => 2
     end
+
+// What the check reports about the dictionaries a call supplies: a name nothing binds, a binder
+// filled twice, an entry no goal asks for, an entry that supplies another goal, and two entries
+// of one list that supply the same goal ([ADR-0037]).
+//
+// [adr-0037]: ../../../../docs/adr/0037-goal-resolution-and-dictionaries.md
+class Show[a] =
+    fun show(x: a): String
+end
+
+data IntBox = IntBox
+
+data Other = Other
+
+data Box[a] = Boxed(value: a)
+
+impl show-int-box : Show[IntBox] =
+    fun show(x: IntBox): String = "box"
+end
+
+impl show-int-box-again : Show[IntBox] =
+    fun show(x: IntBox): String = "box"
+end
+
+impl show-other : Show[Other] =
+    fun show(x: Other): String = "other"
+end
+
+impl show-box[a]{show-a : Show[a]} : Show[Box[a]] =
+    fun show(x: Box[a]): String = show-a::show(x.value)
+end
+
+fun show[a]{show-a : Show[a]}(x: a): String = show-a::show(x)
+
+fun unknown-entry(): String = show{missing}(IntBox)
+
+fun duplicate-entry(): String = show{show-a = show-int-box, show-a = show-other}(IntBox)
+
+fun unused-entry(): String = show{show-int-box, show-other}(IntBox)
+
+fun mismatched-entry(): String = show{show-int-box}(Other)
+
+fun ambiguous-entry(): String =
+    show{show-box{show-int-box, show-int-box-again}}(Boxed(IntBox))

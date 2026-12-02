@@ -602,7 +602,16 @@ fn expr_node(body: &Body, module: ModuleId, id: ExprId) -> Node {
         // a body holds once however many places it is written in, and what a host marks for
         // a name is the place the expression writes it at.
         Expr::Path(path) => children.push(path_node(body, module, id, *path)),
-        Expr::Call { callee, args } => {
+        // A dictionary entry names a binder or an impl and writes only types: what the
+        // expression is made of is the callee and the arguments ([ADR-0037]).
+        //
+        // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+        Expr::Call {
+            callee,
+            args,
+            dictionaries,
+        } => {
+            let _ = dictionaries;
             children.push(expr_node(body, module, *callee));
             children.extend(args.iter().map(|arg| expr_node(body, module, *arg)));
         },
@@ -1272,9 +1281,24 @@ fn expr_text(expr: &Expr, module: ModuleId) -> String {
             let value: &str = value;
             format!("literal {value:?}")
         },
-        Expr::Call { callee, args } => {
+        Expr::Call {
+            callee,
+            args,
+            dictionaries,
+        } => {
             let args: Vec<String> = args.iter().map(|id| expr_ref(*id)).collect();
-            format!("call {} ({})", expr_ref(*callee), args.join(", "))
+            let supplied = if dictionaries.is_empty() {
+                String::new()
+            } else {
+                let entries: Vec<String> = dictionaries
+                    .iter()
+                    .map(|dictionary| dictionary_text(dictionary, module))
+                    .collect();
+
+                format!("{{{}}}", entries.join(", "))
+            };
+
+            format!("call {}{supplied} ({})", expr_ref(*callee), args.join(", "),)
         },
         Expr::Binary { lhs, op, rhs } => {
             format!("binary {} {op} {}", expr_ref(*lhs), expr_ref(*rhs))
@@ -1739,6 +1763,7 @@ ITEM TREE
         let call = builder.alloc_expr(Expr::Call {
             callee,
             args: vec![value, unknown],
+            dictionaries: Vec::new(),
         });
 
         let param = builder.alloc_pat(Pat::Bind(Name::new("x")));
@@ -2026,6 +2051,7 @@ BODY fun f in module #0
         let call = builder.alloc_expr(Expr::Call {
             callee: callee_expr,
             args: vec![argument_expr],
+            dictionaries: Vec::new(),
         });
         builder.set_root(call);
 

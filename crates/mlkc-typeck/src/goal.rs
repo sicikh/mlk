@@ -431,7 +431,7 @@ fn match_type(
 }
 
 /// A class application with the impl's parameters replaced by what they bound.
-fn substitute_application(
+pub(crate) fn substitute_application(
     application: &ClassApplication,
     bindings: &[(TypeVarId, Ty)],
 ) -> ClassApplication {

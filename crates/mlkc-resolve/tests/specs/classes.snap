@@ -16,6 +16,12 @@ SCOPE
     value: fun describe in module #3 (public)
   describe-red
     value: fun describe-red in module #3 (public)
+  describe-red-explicit
+    value: fun describe-red-explicit in module #3 (public)
+  describe-red-named
+    value: fun describe-red-named in module #3 (public)
+  describe-through
+    value: fun describe-through in module #3 (public)
   below
     value: fun below in module #3 (public)
   below-red

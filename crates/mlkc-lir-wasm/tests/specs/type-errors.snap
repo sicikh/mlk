@@ -59,3 +59,43 @@ Not lowered: the module of the body is not whole.
 `fun string_pattern`
 
 Not lowered: the module of the body is not whole.
+
+`member impl show-int-box::show`
+
+Not lowered: the module of the body is not whole.
+
+`member impl show-int-box-again::show`
+
+Not lowered: the module of the body is not whole.
+
+`member impl show-other::show`
+
+Not lowered: the module of the body is not whole.
+
+`member impl show-box::show`
+
+Not lowered: the module of the body is not whole.
+
+`fun show`
+
+Not lowered: the module of the body is not whole.
+
+`fun unknown-entry`
+
+Not lowered: the module of the body is not whole.
+
+`fun duplicate-entry`
+
+Not lowered: the module of the body is not whole.
+
+`fun unused-entry`
+
+Not lowered: the module of the body is not whole.
+
+`fun mismatched-entry`
+
+Not lowered: the module of the body is not whole.
+
+`fun ambiguous-entry`
+
+Not lowered: the module of the body is not whole.

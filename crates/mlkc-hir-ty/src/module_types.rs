@@ -2,7 +2,7 @@
 
 use mlkc_hir_def::{
     AdtLoc, AliasLoc, BodyEntityLoc, BodyLoc, ClassLoc, EntityLoc, ImplLoc, ItemLoc, ItemLocLike,
-    MemberLoc, MemberOwner,
+    MemberLoc, MemberOwner, Name,
 };
 use mlkc_stdx::FxIndexMap;
 
@@ -36,8 +36,17 @@ pub struct ModuleTypes {
     members: FxIndexMap<MemberLoc, Ty>,
     /// The constraints of every function that binds some, in the order it declares them.
     constraints: FxIndexMap<EntityLoc, Vec<crate::ClassApplication>>,
+    /// The names of the binders of those constraints, in the same order.
+    ///
+    /// A named entry at a call names a binder of the callee, and the name is signature data:
+    /// it is read wherever the callee is, across a module boundary included ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    constraint_names: FxIndexMap<EntityLoc, Vec<Name>>,
     /// The constraints of every class or impl member that binds some.
     member_constraints: FxIndexMap<MemberLoc, Vec<crate::ClassApplication>>,
+    /// The names of the binders of those constraints, in the same order.
+    member_constraint_names: FxIndexMap<MemberLoc, Vec<Name>>,
 }
 
 impl ModuleTypes {
@@ -265,6 +274,21 @@ impl ModuleTypes {
         self.constraints.get(entity).map(Vec::as_slice)
     }
 
+    /// Records the names of the binders of the constraints of a function.
+    pub fn insert_constraint_names(&mut self, entity: EntityLoc, names: Vec<Name>) {
+        self.constraint_names.insert(entity, names);
+    }
+
+    /// The names of the binders of the constraints of a function, in the order it declares
+    /// them.
+    ///
+    /// A named entry at a call names one of these ([ADR-0037]).
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    pub fn constraint_names(&self, entity: &EntityLoc) -> Option<&[Name]> {
+        self.constraint_names.get(entity).map(Vec::as_slice)
+    }
+
     /// Records the constraints a class or impl member binds.
     pub fn insert_member_constraints(
         &mut self,
@@ -277,6 +301,16 @@ impl ModuleTypes {
     /// The constraints a class or impl member binds.
     pub fn member_constraints(&self, member: &MemberLoc) -> Option<&[crate::ClassApplication]> {
         self.member_constraints.get(member).map(Vec::as_slice)
+    }
+
+    /// Records the names of the binders of the constraints of a member.
+    pub fn insert_member_constraint_names(&mut self, member: MemberLoc, names: Vec<Name>) {
+        self.member_constraint_names.insert(member, names);
+    }
+
+    /// The names of the binders of the constraints of a member, in the order it declares them.
+    pub fn member_constraint_names(&self, member: &MemberLoc) -> Option<&[Name]> {
+        self.member_constraint_names.get(member).map(Vec::as_slice)
     }
 
     /// The dictionaries a member body receives as assumptions, in the order the check numbers

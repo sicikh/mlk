@@ -10,6 +10,9 @@ expression: snapshot
 MODULE TYPES
   fun describe: ('0) -> String
   fun describe-red: () -> String
+  fun describe-red-explicit: () -> String
+  fun describe-red-named: () -> String
+  fun describe-through: ('0) -> String
   fun below: ('0, '0) -> Bool
   fun below-red: () -> Bool
   data Color = Red | Green | Blue
@@ -97,6 +100,34 @@ CHECKED BODY
   expr #0: (Color) -> String
   expr #1: Color
   expr #2: String
+```
+
+`fun describe-red-explicit`
+
+```
+CHECKED BODY
+  expr #0: (Color) -> String
+  expr #1: Color
+  expr #2: String
+```
+
+`fun describe-red-named`
+
+```
+CHECKED BODY
+  expr #0: (Color) -> String
+  expr #1: Color
+  expr #2: String
+```
+
+`fun describe-through`
+
+```
+CHECKED BODY
+  expr #0: ('0) -> String
+  expr #1: '0
+  expr #2: String
+  pat #0: '0
 ```
 
 `member impl less-color::less`

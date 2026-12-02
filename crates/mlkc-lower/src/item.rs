@@ -12,10 +12,11 @@ use mlkc_rowan::{AstNode, AstSeparatedList};
 use mlkc_span::Span;
 use mlkc_syntax::{
     AdtDecl, AdtField, AdtFields, AssocTypeDecl, AttributeList, ClassDecl,
-    ClassMember as ClassMemberSyntax, Constructor as ConstructorSyntax, DeriveEntry,
-    DerivingClause, FunDecl, ImplBody as ImplBodySyntax, ImplDecl, ImplMember as ImplMemberSyntax,
-    ModuleItem, ModuleRoot, RequiredFormula as RequiredFormulaSyntax, SyntaxNode,
-    Type as TypeSyntax, TypeAliasDecl, TypeParameters, UseDecl, UseGroupItem, UseTree,
+    ClassMember as ClassMemberSyntax, Constraint, ConstraintList, Constructor as ConstructorSyntax,
+    DeriveEntry, DerivingClause, FunDecl, ImplBody as ImplBodySyntax, ImplDecl,
+    ImplMember as ImplMemberSyntax, ModuleItem, ModuleRoot,
+    RequiredFormula as RequiredFormulaSyntax, SyntaxNode, Type as TypeSyntax, TypeAliasDecl,
+    TypeParameters, UseDecl, UseGroupItem, UseTree,
 };
 use mlkc_vfs::{FileId, RelPath};
 
@@ -399,6 +400,7 @@ impl ItemLowering<'_> {
             attributes,
             visibility,
             signature,
+            has_body: decl.body().is_some(),
             type_parameters: parameters
                 .into_iter()
                 .map(|parameter| parameter.data)
@@ -429,7 +431,13 @@ impl ItemLowering<'_> {
     /// at are what the module has to know: what it knows of them is read once the module is
     /// whole ([`unresolved`]).
     fn written_names(&mut self, decl: &FunDecl) {
-        let mut bound = Vec::new();
+        self.written_function_names(decl, &[]);
+    }
+
+    /// Remembers the names the signature of a function is written with, with the names of the
+    /// entity that encloses it bound: a class's parameters or an impl's.
+    fn written_function_names(&mut self, decl: &FunDecl, outer_bound: &[Name]) {
+        let mut bound = outer_bound.to_vec();
 
         if let Some(parameters) = decl.type_parameters() {
             for parameter in parameters
@@ -457,6 +465,32 @@ impl ItemLowering<'_> {
             .and_then(|annotation| annotation.return_type().ok())
         {
             path::written_names(ty.syntax(), &bound, &mut self.names);
+        }
+    }
+
+    /// Remembers the names the constraints of a declaration are written with.
+    fn written_constraint_names(&mut self, list: &ConstraintList, bound: &[Name]) {
+        for node in list.constraints().syntax().children() {
+            let Some(constraint) = Constraint::cast(node) else {
+                continue;
+            };
+
+            match constraint {
+                Constraint::ConstraintBinder(binder) => {
+                    if let Ok(ty) = binder.ty() {
+                        path::written_names(ty.syntax(), bound, &mut self.names);
+                    }
+                },
+                Constraint::ConstraintEquation(equation) => {
+                    if let Ok(lhs) = equation.lhs() {
+                        path::written_names(lhs.syntax(), bound, &mut self.names);
+                    }
+
+                    if let Ok(rhs) = equation.rhs() {
+                        path::written_names(rhs.syntax(), bound, &mut self.names);
+                    }
+                },
+            }
         }
     }
 
@@ -786,12 +820,20 @@ impl ItemLowering<'_> {
 
         self.repeated_type_parameters(&name, &parameters);
 
+        let bound: Vec<Name> = parameters
+            .iter()
+            .map(|parameter| parameter.data.name.clone())
+            .collect();
+
         let superclasses = decl.superclasses().map_or_else(Vec::new, |list| {
             list.types()
                 .syntax()
                 .children()
                 .filter_map(TypeSyntax::cast)
-                .map(|ty| ty::type_of(ty, self.file, &mut self.diagnostics))
+                .map(|ty| {
+                    path::written_names(ty.syntax(), &bound, &mut self.names);
+                    ty::type_of(ty, self.file, &mut self.diagnostics)
+                })
                 .collect()
         });
 
@@ -816,7 +858,7 @@ impl ItemLowering<'_> {
                     members.push(ClassMemberData {
                         name: member_name,
                         disambiguator,
-                        data: ClassMember::Assoc(self.assoc_type(&assoc)),
+                        data: ClassMember::Assoc(self.assoc_type(&assoc, &bound)),
                     });
                 },
                 ClassMemberSyntax::FunDecl(function) => {
@@ -834,6 +876,8 @@ impl ItemLowering<'_> {
 
                         self.diagnostics.push(diagnostic);
                     }
+
+                    self.written_function_names(&function, &bound);
 
                     let data = self.function_data(&function, visibility, &name, &member_name);
 
@@ -893,16 +937,24 @@ impl ItemLowering<'_> {
 
         self.repeated_type_parameters(&name, &parameters);
 
+        let bound: Vec<Name> = parameters
+            .iter()
+            .map(|parameter| parameter.data.name.clone())
+            .collect();
+
+        if let Some(list) = decl.constraints() {
+            self.written_constraint_names(&list, &bound);
+        }
+
         let constraints = decl
             .constraints()
             .map_or_else(ConstraintListData::default, |list| {
                 decl::constraints_of(&list, self.file, &mut self.diagnostics)
             });
-        let head = Some(ty::type_ref(
-            decl.head().ok(),
-            self.file,
-            &mut self.diagnostics,
-        ));
+        let head = decl.head().ok().map(|head| {
+            path::written_names(head.syntax(), &bound, &mut self.names);
+            ty::type_ref(Some(head), self.file, &mut self.diagnostics)
+        });
 
         let body = match decl.body() {
             Ok(ImplBodySyntax::ImplMembers(members)) => {
@@ -923,7 +975,7 @@ impl ItemLowering<'_> {
                                 assoc.syntax(),
                                 &mut seen,
                             );
-                            let assoc = self.assoc_type(&assoc);
+                            let assoc = self.assoc_type(&assoc, &bound);
 
                             if assoc.ty.is_none() {
                                 let error = LoweringError::ImplAssocWithoutEquation {
@@ -972,6 +1024,8 @@ impl ItemLowering<'_> {
                                 self.diagnostics.push(diagnostic);
                             }
 
+                            self.written_function_names(&function, &bound);
+
                             let member_data =
                                 self.function_data(&function, visibility, &name, &member_name);
 
@@ -1016,17 +1070,27 @@ impl ItemLowering<'_> {
     }
 
     /// Lowers an associated type, or the alias the class's namespace gives a type.
-    fn assoc_type(&mut self, decl: &AssocTypeDecl) -> AssocData {
+    fn assoc_type(&mut self, decl: &AssocTypeDecl, outer_bound: &[Name]) -> AssocData {
         let parameters = self.type_parameters(decl.parameters());
+        let mut bound = outer_bound.to_vec();
+        bound.extend(
+            parameters
+                .iter()
+                .map(|parameter| parameter.data.name.clone()),
+        );
 
         AssocData {
             parameters: parameters
                 .into_iter()
                 .map(|parameter| parameter.data)
                 .collect(),
-            ty: decl
-                .equation()
-                .map(|equation| ty::type_ref(equation.ty().ok(), self.file, &mut self.diagnostics)),
+            ty: decl.equation().map(|equation| {
+                if let Ok(ty) = equation.ty() {
+                    path::written_names(ty.syntax(), &bound, &mut self.names);
+                }
+
+                ty::type_ref(equation.ty().ok(), self.file, &mut self.diagnostics)
+            }),
         }
     }
 
@@ -1055,6 +1119,7 @@ impl ItemLowering<'_> {
             attributes: self.attributes(&decl.attributes()),
             visibility,
             signature: decl::signature(decl, self.file, &mut self.diagnostics),
+            has_body: decl.body().is_some(),
             type_parameters: parameters
                 .into_iter()
                 .map(|parameter| parameter.data)

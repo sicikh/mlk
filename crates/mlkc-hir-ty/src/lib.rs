@@ -31,9 +31,11 @@
 pub mod alias_types;
 pub mod builtins;
 pub mod checked;
+pub mod class_types;
 pub mod data_types;
 pub mod deps;
 pub mod dump;
+pub mod impl_types;
 pub mod module_types;
 pub mod ty;
 
@@ -41,8 +43,10 @@ pub use crate::{
     alias_types::AliasType,
     builtins::Builtins,
     checked::CheckedBody,
+    class_types::{AssocType, ClassApplication, ClassMethodType, ClassType, RequiredType},
     data_types::{ConstructorType, DataTypes, FieldType},
     deps::CheckDeps,
+    impl_types::{AssocEquation, ImplType},
     module_types::ModuleTypes,
     ty::{INT_MAX, INT_MIN, Ty},
 };

@@ -122,7 +122,7 @@ impl TypeRef {
                 }
 
                 if vars.is_empty() && bound.is_empty() {
-                    path.resolve(scope, Namespace::Ty);
+                    path.resolve_type(scope);
 
                     return;
                 }
@@ -131,6 +131,10 @@ impl TypeRef {
                     && let Some(name) = path.root.name()
                 {
                     path.anchor = scope.anchor(name, Namespace::Ty);
+
+                    if matches!(path.anchor, crate::path::PathAnchor::Unresolved) {
+                        path.anchor = scope.anchor(name, Namespace::Class);
+                    }
                 }
 
                 for arg in &mut path.root_args {

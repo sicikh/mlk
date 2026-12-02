@@ -201,6 +201,8 @@ impl PathData {
     /// this, because such a caller knows more than a module scope does.
     ///
     /// [ADR-0016]: ../../docs/adr/0016-inter-module-resolution.md
+    /// Resolves the root of a path in `namespace`, and the types its arguments are written
+    /// with.
     pub(crate) fn resolve(&mut self, scope: &LocalScope, namespace: Namespace) {
         if matches!(self.anchor, PathAnchor::Unresolved)
             && let Some(name) = self.root.name()
@@ -208,8 +210,6 @@ impl PathData {
             self.anchor = scope.anchor(name, namespace);
         }
 
-        // The arguments written at a name are types, wherever the path itself is written:
-        // they are read in the type namespace of the module.
         for arg in &mut self.root_args {
             arg.resolve(scope);
         }
@@ -218,6 +218,23 @@ impl PathData {
             for arg in &mut segment.args {
                 arg.resolve(scope);
             }
+        }
+    }
+
+    /// Resolves a path written where a type belongs.
+    ///
+    /// The root is a name of the type namespace, or the name of a class: a class is not a type,
+    /// but `Index::Output` and an impl head name one, and a path that a class roots is resolved
+    /// by the stage that knows the class's namespace ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    pub(crate) fn resolve_type(&mut self, scope: &LocalScope) {
+        self.resolve(scope, Namespace::Ty);
+
+        // A class is not a type, but `Index::Output` and an impl head name one: a root the
+        // type namespace does not hold is looked for among the classes.
+        if matches!(self.anchor, PathAnchor::Unresolved) {
+            self.resolve(scope, Namespace::Class);
         }
     }
 }

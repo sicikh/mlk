@@ -211,6 +211,13 @@ pub struct FunctionData {
     pub visibility: Visibility,
     /// The signature a caller reads.
     pub signature: Signature,
+    /// Whether the declaration writes a body.
+    ///
+    /// A class method with a body is a default an impl may omit, and an impl method without one
+    /// is not a method ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    pub has_body: bool,
     /// The type parameters the function is applied to, in the order they are declared.
     pub type_parameters: Vec<TypeParameterData>,
     /// The constraints the function binds, which a call of it discharges.

@@ -2,7 +2,7 @@
 
 use std::fmt;
 
-use mlkc_hir_def::{AdtLoc, BoundVar, EntityLoc, ItemLocLike, Kind, TypeVarId};
+use mlkc_hir_def::{AdtLoc, AssocLoc, BoundVar, ClassLoc, EntityLoc, ItemLocLike, Kind, TypeVarId};
 
 /// The smallest `Int`: the payload of `i31ref` is 31 bits ([ADR-0018][adr-0018]).
 ///
@@ -35,6 +35,24 @@ pub enum Ty {
         /// The data type, named the way the project names it.
         adt: EntityLoc<AdtLoc>,
         /// The arguments, in the order they are applied.
+        args: Vec<Ty>,
+    },
+
+    /// An associated-type projection, applied to a prefix of its arguments: the
+    /// `Index::Output[List[a], Int]` of a class's namespace ([ADR-0034], [ADR-0036]).
+    ///
+    /// The arguments are flat: the arguments of the class come first, then the associated
+    /// type's own arguments. A projection is never wrapped in [`Ty::App`], and a shorter list
+    /// is a partial application ([ADR-0034]).
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    Project {
+        /// The class the associated type belongs to.
+        class: EntityLoc<ClassLoc>,
+        /// The associated type itself.
+        assoc: EntityLoc<AssocLoc>,
+        /// The class arguments first, then the associated type's own arguments.
         args: Vec<Ty>,
     },
 
@@ -130,6 +148,19 @@ impl Ty {
 
                 Self::Adt { adt, args: own }
             },
+            Self::Project {
+                class,
+                assoc,
+                args: mut own,
+            } => {
+                own.extend(args);
+
+                Self::Project {
+                    class,
+                    assoc,
+                    args: own,
+                }
+            },
             Self::App { fun, args: mut own } => {
                 own.extend(args);
 
@@ -198,6 +229,20 @@ impl Ty {
                         .collect(),
                 }
             },
+            Self::Project {
+                class,
+                assoc,
+                args: fields,
+            } => {
+                Self::Project {
+                    class: class.clone(),
+                    assoc: assoc.clone(),
+                    args: fields
+                        .iter()
+                        .map(|field| field.substitute_at(params, args, cutoff))
+                        .collect(),
+                }
+            },
             Self::App { fun, args: fields } => {
                 Self::app(
                     fun.substitute_at(params, args, cutoff),
@@ -244,6 +289,18 @@ impl Ty {
             {
                 Self::Adt {
                     adt: adt.clone(),
+                    args: args[..args.len() - 1].to_vec(),
+                }
+            },
+            Self::Project { class, assoc, args }
+                if args.last() == Some(&Self::Bound(binder))
+                    && !args[..args.len() - 1]
+                        .iter()
+                        .any(|arg| occurs_bound(arg, binder)) =>
+            {
+                Self::Project {
+                    class: class.clone(),
+                    assoc: assoc.clone(),
                     args: args[..args.len() - 1].to_vec(),
                 }
             },
@@ -296,7 +353,7 @@ fn occurs_bound(ty: &Ty, binder: BoundVar) -> bool {
     match ty {
         Ty::Bound(var) => *var == binder,
         Ty::Lam { body, .. } => occurs_bound(body, BoundVar(binder.0 + 1)),
-        Ty::Adt { args, .. } | Ty::App { args, .. } => {
+        Ty::Adt { args, .. } | Ty::App { args, .. } | Ty::Project { args, .. } => {
             args.iter().any(|arg| occurs_bound(arg, binder))
         },
         Ty::Fn { params: tys, ret } => {
@@ -327,6 +384,16 @@ fn substitute_bound(ty: &Ty, binder: BoundVar, arg: &Ty) -> Ty {
         Ty::Adt { adt, args } => {
             Ty::Adt {
                 adt: adt.clone(),
+                args: args
+                    .iter()
+                    .map(|field| substitute_bound(field, binder, arg))
+                    .collect(),
+            }
+        },
+        Ty::Project { class, assoc, args } => {
+            Ty::Project {
+                class: class.clone(),
+                assoc: assoc.clone(),
                 args: args
                     .iter()
                     .map(|field| substitute_bound(field, binder, arg))
@@ -375,6 +442,16 @@ fn shift_bound(ty: &Ty, amount: u32, cutoff: u32) -> Ty {
                     .collect(),
             }
         },
+        Ty::Project { class, assoc, args } => {
+            Ty::Project {
+                class: class.clone(),
+                assoc: assoc.clone(),
+                args: args
+                    .iter()
+                    .map(|arg| shift_bound(arg, amount, cutoff))
+                    .collect(),
+            }
+        },
         Ty::App { fun, args } => {
             Ty::app(
                 shift_bound(fun, amount, cutoff),
@@ -412,6 +489,26 @@ impl fmt::Display for Ty {
                     .name()
                     .map_or_else(|| format!("{:?}", adt.item), ToString::to_string);
                 f.write_str(&name)?;
+
+                if !args.is_empty() {
+                    f.write_str("[")?;
+                    for (index, arg) in args.iter().enumerate() {
+                        if index > 0 {
+                            f.write_str(", ")?;
+                        }
+                        write!(f, "{arg}")?;
+                    }
+                    f.write_str("]")?;
+                }
+
+                Ok(())
+            },
+            Self::Project { assoc, args, .. } => {
+                let class = assoc.item.class.item.name().map_or_else(
+                    || format!("{:?}", assoc.item.class.item),
+                    ToString::to_string,
+                );
+                write!(f, "{class}::{name}", name = assoc.item.name)?;
 
                 if !args.is_empty() {
                     f.write_str("[")?;

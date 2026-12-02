@@ -32,6 +32,13 @@ pub enum TypeError {
         /// Which parameter is not written, or `None` for the result.
         parameter: Option<usize>,
     },
+    /// A member of a class or of an impl does not write a type its check needs.
+    MissingMemberType {
+        /// The member whose signature is incomplete.
+        member: mlkc_hir_def::MemberLoc,
+        /// Which parameter is not written, or `None` for the result.
+        parameter: Option<usize>,
+    },
     /// A name written where a type belongs denotes something else.
     NotAType {
         /// The name written where a type belongs.
@@ -222,6 +229,24 @@ impl TypeError {
                 function,
                 parameter: None,
             } => format!("`{function:?}` does not declare the type of its result"),
+            Self::MissingMemberType {
+                member,
+                parameter: Some(index),
+            } => {
+                format!(
+                    "the member `{:?}` does not declare the type of its parameter #{index}",
+                    member.name
+                )
+            },
+            Self::MissingMemberType {
+                member,
+                parameter: None,
+            } => {
+                format!(
+                    "the member `{:?}` does not declare the type of its result",
+                    member.name
+                )
+            },
             Self::NotAType { name } => {
                 format!("the name `{name:?}` does not denote a type, and a type belongs here")
             },
@@ -350,6 +375,12 @@ impl TypeError {
             Self::MissingType {
                 parameter: None, ..
             } => "the type of this result is not written".to_owned(),
+            Self::MissingMemberType {
+                parameter: Some(_), ..
+            } => "the type of this parameter is not written".to_owned(),
+            Self::MissingMemberType {
+                parameter: None, ..
+            } => "the type of this result is not written".to_owned(),
             Self::NotAType { .. } => "a type belongs here".to_owned(),
             Self::NotAValue { .. } => "a value belongs here".to_owned(),
             Self::TypeArguments { .. } => "a adt takes no arguments".to_owned(),
@@ -471,6 +502,7 @@ impl DiagKind for TypeError {
     fn code(&self) -> &'static str {
         match self {
             Self::MissingType { .. } => "01",
+            Self::MissingMemberType { .. } => "28",
             Self::NotAType { .. } => "02",
             Self::NotAValue { .. } => "03",
             Self::TypeArguments { .. } => "04",

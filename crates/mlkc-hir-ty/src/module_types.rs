@@ -1,9 +1,12 @@
 //! The type surface of a module: the types of its entities, as the modules that read it see them.
 
-use mlkc_hir_def::{AdtLoc, AliasLoc, EntityLoc, ItemLocLike};
+use mlkc_hir_def::{AdtLoc, AliasLoc, ClassLoc, EntityLoc, ImplLoc, ItemLocLike, MemberLoc};
 use mlkc_stdx::FxIndexMap;
 
-use crate::{alias_types::AliasType, data_types::DataTypes, ty::Ty};
+use crate::{
+    alias_types::AliasType, class_types::ClassType, data_types::DataTypes, impl_types::ImplType,
+    ty::Ty,
+};
 
 /// The types of a module's entities.
 ///
@@ -22,6 +25,12 @@ pub struct ModuleTypes {
     datas: FxIndexMap<EntityLoc<AdtLoc>, DataTypes>,
     /// The shape of every type alias, in the order the module declares them.
     aliases: FxIndexMap<EntityLoc<AliasLoc>, AliasType>,
+    /// The shape of every class, in the order the module declares them.
+    classes: FxIndexMap<EntityLoc<ClassLoc>, ClassType>,
+    /// The shape of every impl, in the order the module declares them.
+    impls: FxIndexMap<EntityLoc<ImplLoc>, ImplType>,
+    /// The type of every class or impl member, in the order the module declares them.
+    members: FxIndexMap<MemberLoc, Ty>,
 }
 
 impl ModuleTypes {
@@ -77,6 +86,59 @@ impl ModuleTypes {
     /// The shapes of the aliases of the surface, in the order the module declares them.
     pub fn aliases(&self) -> impl ExactSizeIterator<Item = (&EntityLoc<AliasLoc>, &AliasType)> {
         self.aliases.iter()
+    }
+
+    /// Records the shape of a class, replacing what it had.
+    pub fn insert_class(
+        &mut self,
+        class: EntityLoc<ClassLoc>,
+        shape: ClassType,
+    ) -> Option<ClassType> {
+        self.classes.insert(class, shape)
+    }
+
+    /// The shape of a class, if the surface holds one.
+    pub fn class(&self, class: &EntityLoc<ClassLoc>) -> Option<&ClassType> {
+        self.classes.get(class)
+    }
+
+    /// The shapes of the classes of the surface, in the order the module declares them.
+    pub fn classes(&self) -> impl ExactSizeIterator<Item = (&EntityLoc<ClassLoc>, &ClassType)> {
+        self.classes.iter()
+    }
+
+    /// Records the shape of an impl, replacing what it had.
+    pub fn insert_impl(
+        &mut self,
+        implementation: EntityLoc<ImplLoc>,
+        shape: ImplType,
+    ) -> Option<ImplType> {
+        self.impls.insert(implementation, shape)
+    }
+
+    /// The shape of an impl, if the surface holds one.
+    pub fn implementation(&self, implementation: &EntityLoc<ImplLoc>) -> Option<&ImplType> {
+        self.impls.get(implementation)
+    }
+
+    /// The shapes of the impls of the surface, in the order the module declares them.
+    pub fn impls(&self) -> impl ExactSizeIterator<Item = (&EntityLoc<ImplLoc>, &ImplType)> {
+        self.impls.iter()
+    }
+
+    /// Records the type of a class or impl member, replacing what it had.
+    pub fn insert_member(&mut self, member: MemberLoc, ty: Ty) -> Option<Ty> {
+        self.members.insert(member, ty)
+    }
+
+    /// The type of a class or impl member, if the surface holds one.
+    pub fn member(&self, member: &MemberLoc) -> Option<&Ty> {
+        self.members.get(member)
+    }
+
+    /// The member types of the surface, in the order the module declares them.
+    pub fn members(&self) -> impl ExactSizeIterator<Item = (&MemberLoc, &Ty)> {
+        self.members.iter()
     }
 
     /// How many entities of the module have a type.

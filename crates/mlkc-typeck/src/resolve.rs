@@ -16,12 +16,12 @@
 //! [ADR-0016]: ../../docs/adr/0016-inter-module-resolution.md
 
 use mlkc_hir_def::{
-    AdtLoc, AliasLoc, ConstructorLoc, EntityLoc, Interface, ItemLocLike, ItemTree, Kind,
-    LocalTarget, ModuleId, Name, Namespace, PathAnchor, PathData, PatternMember, ProjectId,
-    Resolution, ResolveError, SelectorLoc, Target, TypePatternLoc, TypeRef, TypeVarId,
+    AdtLoc, AliasLoc, AssocLoc, ClassLoc, ConstructorLoc, EntityLoc, Interface, ItemLocLike,
+    ItemTree, Kind, LocalTarget, ModuleId, Name, Namespace, PathAnchor, PathData, PatternMember,
+    ProjectId, Resolution, ResolveError, SelectorLoc, Target, TypePatternLoc, TypeRef, TypeVarId,
     TypeVarOwner, ValueMember, Walk,
 };
-use mlkc_hir_ty::{AliasType, CheckDeps, DataTypes, Ty};
+use mlkc_hir_ty::{AliasType, CheckDeps, ClassApplication, DataTypes, Ty};
 use rustc_hash::FxHashMap;
 
 use crate::diagnostic::TypeError;
@@ -111,9 +111,31 @@ impl<'a> PathResolver<'a> {
     ///
     /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
     pub(crate) fn type_of_in(&mut self, ty: &TypeRef, kinds: &[Kind]) -> ResolvedType {
+        self.type_of_member(ty, kinds, &[])
+    }
+
+    /// The type a written type denotes, with the class parameter kinds and the member's own.
+    ///
+    /// A member of a class or of an impl sees the parameters of its owner and its own: the
+    /// variables of the two are told apart by their [`TypeVarOwner`] ([ADR-0038]).
+    ///
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    pub(crate) fn type_of_member(
+        &mut self,
+        ty: &TypeRef,
+        outer: &[Kind],
+        member: &[Kind],
+    ) -> ResolvedType {
         let (resolved, mut errors) = self.syntax_of(ty);
 
-        self.expect_kind(&resolved, &Kind::Type, kinds, &mut Vec::new(), &mut errors);
+        self.expect_kind(
+            &resolved,
+            &Kind::Type,
+            outer,
+            member,
+            &mut Vec::new(),
+            &mut errors,
+        );
 
         (resolved, errors)
     }
@@ -669,6 +691,15 @@ impl<'a> PathResolver<'a> {
 
     /// The type a written path denotes.
     fn type_of_path(&mut self, path: &PathData) -> ResolvedType {
+        // A path of two names whose first names a class is a projection: the second name is an
+        // associated type of the class, and the path is the projection applied to its arguments
+        // ([ADR-0036]).
+        //
+        // [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+        if let Some(projection) = self.projection_of(path) {
+            return projection;
+        }
+
         let (args, mut errors) = self.arguments_of(path);
 
         // A type variable of the entity is a type, and it is not a name any module holds. An
@@ -729,6 +760,203 @@ impl<'a> PathResolver<'a> {
                 }
             },
         }
+    }
+
+    /// The class application a written type denotes, when the type is written where a
+    /// constraint, a superclass, or an impl head belongs.
+    ///
+    /// A class application is not a type: it names a dictionary, and its arguments are checked
+    /// against the parameters of the class ([ADR-0036]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    pub(crate) fn class_application(
+        &mut self,
+        ty: &TypeRef,
+        outer: &[Kind],
+    ) -> (Option<ClassApplication>, Vec<TypeError>) {
+        let TypeRef::Path(path) = ty else {
+            return (None, vec![TypeError::NotAType {
+                name: Name::missing(),
+            }]);
+        };
+
+        if !path.segments.is_empty() {
+            return (None, vec![TypeError::NestedName {
+                name: path.segments[0].name.clone(),
+            }]);
+        }
+
+        let (entity, mut errors) = self.entity_of(path, Namespace::Class);
+        let Some(entity) = entity else {
+            return (None, errors);
+        };
+
+        let Ok(class) = ClassLoc::try_from(entity.item.clone()) else {
+            return (None, errors);
+        };
+        let class = EntityLoc {
+            module: entity.module,
+            item: class,
+        };
+
+        let Some(kinds) = self.class_kinds(&class) else {
+            return (None, errors);
+        };
+        let (args, mut found) = self.arguments_of(path);
+        errors.append(&mut found);
+
+        if args.len() != kinds.len() {
+            errors.push(TypeError::TypeArity {
+                ty: Ty::Error,
+                expected: kinds.len(),
+                found: args.len(),
+            });
+        }
+
+        for (arg, expected) in args.iter().zip(&kinds) {
+            self.expect_kind(arg, expected, outer, &[], &mut Vec::new(), &mut errors);
+        }
+
+        (Some(ClassApplication::new(class, args)), errors)
+    }
+
+    /// The class a path of a projection names, and the associated type it ends at.
+    ///
+    /// The answer is `None` when the path does not begin with a class: a path of a module or of
+    /// a type is read by the walk of types, not here.
+    fn projection_of(&mut self, path: &PathData) -> Option<ResolvedType> {
+        let (last, prefix) = path.segments.split_last()?;
+
+        let mut class_path = path.clone();
+        class_path.segments = prefix.to_vec();
+
+        let (entity, _) = self.entity_of(&class_path, Namespace::Class);
+        let entity = entity?;
+        let Ok(class) = ClassLoc::try_from(entity.item.clone()) else {
+            return None;
+        };
+        let class = EntityLoc {
+            module: entity.module,
+            item: class,
+        };
+
+        let Some(assoc) = self.assoc_loc(&class, &last.name) else {
+            return Some((Ty::Error, vec![TypeError::NotAType {
+                name: last.name.clone(),
+            }]));
+        };
+
+        let (args, errors) = self.arguments_of(path);
+
+        Some((Ty::Project { class, assoc, args }, errors))
+    }
+
+    /// The associated type `name` of `class`, if the class declares one.
+    pub(crate) fn assoc_loc(
+        &self,
+        class: &EntityLoc<ClassLoc>,
+        name: &Name,
+    ) -> Option<EntityLoc<AssocLoc>> {
+        if class.module == self.module {
+            let data = class.item.data_in(self.tree)?;
+            let member = data
+                .members
+                .iter()
+                .find(|member| &member.name == name && member.disambiguator == 0)?;
+
+            let mlkc_hir_def::item_data::ClassMember::Assoc(_) = &member.data else {
+                return None;
+            };
+
+            return Some(EntityLoc {
+                module: class.module,
+                item: AssocLoc {
+                    class: class.clone(),
+                    name: name.clone(),
+                    disambiguator: 0,
+                },
+            });
+        }
+
+        let shape = self.deps.types(class.module)?.class(class)?;
+
+        shape
+            .associates()
+            .iter()
+            .find(|assoc| &assoc.assoc().item.name == name)
+            .map(|assoc| assoc.assoc().clone())
+    }
+
+    /// The kind of a resolved type, and what checking it found wrong.
+    ///
+    /// `outer` is the kinds of the parameters of the entity the type is written in, and
+    /// `member` the kinds of the own parameters of the member, if there is one ([ADR-0038]).
+    ///
+    /// [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+    pub(crate) fn kind_of(
+        &self,
+        ty: &Ty,
+        outer: &[Kind],
+        member: &[Kind],
+    ) -> (Kind, Vec<TypeError>) {
+        let mut errors = Vec::new();
+        let kind = self.kind_of_bound(ty, outer, member, &mut Vec::new(), &mut errors);
+
+        (kind, errors)
+    }
+
+    /// The kinds of the parameters of a class, in the order it declares them.
+    pub(crate) fn class_kinds(&self, class: &EntityLoc<ClassLoc>) -> Option<Vec<Kind>> {
+        if class.module == self.module {
+            return class.item.data_in(self.tree).map(|data| {
+                data.parameters
+                    .iter()
+                    .map(|parameter| parameter.kind.clone())
+                    .collect()
+            });
+        }
+
+        self.deps
+            .types(class.module)?
+            .class(class)
+            .map(|shape| shape.parameter_kinds().to_vec())
+    }
+
+    /// The kinds of a projection: the class's arguments, the associated type's own arguments,
+    /// and the kind the projection has once they are supplied.
+    fn projection_kinds(
+        &self,
+        class: &EntityLoc<ClassLoc>,
+        assoc: &EntityLoc<AssocLoc>,
+    ) -> Option<(Vec<Kind>, Vec<Kind>, Kind)> {
+        let class_kinds = self.class_kinds(class)?;
+
+        if class.module == self.module {
+            let data = class.item.data_in(self.tree)?;
+            let member = data.members.iter().find(|member| {
+                member.name == assoc.item.name && member.disambiguator == assoc.item.disambiguator
+            })?;
+
+            let mlkc_hir_def::item_data::ClassMember::Assoc(data) = &member.data else {
+                return None;
+            };
+            let own_kinds = data
+                .parameters
+                .iter()
+                .map(|parameter| parameter.kind.clone())
+                .collect();
+
+            return Some((class_kinds, own_kinds, Kind::Type));
+        }
+
+        let shape = self.deps.types(class.module)?.class(class)?;
+        let assoc = shape.assoc(assoc)?;
+
+        Some((
+            class_kinds,
+            assoc.parameter_kinds().to_vec(),
+            assoc.kind().clone(),
+        ))
     }
 
     /// Expands every alias the module declares, and returns them in declaration order.
@@ -844,7 +1072,7 @@ impl<'a> PathResolver<'a> {
         // [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
         let constructor = AliasType::constructor_of(&parameters, &parameter_kinds, body.clone());
         let mut kind_errors = Vec::new();
-        let kind = self.kind_of_bound(&constructor, &[], &mut Vec::new(), &mut kind_errors);
+        let kind = self.kind_of_bound(&constructor, &[], &[], &mut Vec::new(), &mut kind_errors);
 
         for error in kind_errors {
             self.alias_diagnostics.push((alias.clone(), error));
@@ -904,19 +1132,25 @@ impl<'a> PathResolver<'a> {
     fn kind_of_bound(
         &self,
         ty: &Ty,
-        params: &[Kind],
+        outer: &[Kind],
+        member: &[Kind],
         bound: &mut Vec<Kind>,
         errors: &mut Vec<TypeError>,
     ) -> Kind {
         match ty {
             Ty::Error => Kind::Type,
             // A parameter of the entity being resolved is the variable the lowerer anchored it
-            // to; its kind is the one the declaration wrote.
+            // to; its kind is the one the declaration wrote. A member of a class or an impl has
+            // its own parameters beside the ones of its owner ([ADR-0038]).
+            //
+            // [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
             Ty::Param(var) => {
-                params
-                    .get(var.index as usize)
-                    .cloned()
-                    .unwrap_or(Kind::Type)
+                let kinds = match &var.owner {
+                    TypeVarOwner::Member(_) => member,
+                    TypeVarOwner::Entity(_) | TypeVarOwner::Local(_) => outer,
+                };
+
+                kinds.get(var.index as usize).cloned().unwrap_or(Kind::Type)
             },
             // A binder of an enclosing lambda is the kind the lambda declared for it.
             Ty::Bound(var) => {
@@ -931,7 +1165,7 @@ impl<'a> PathResolver<'a> {
             Ty::Lam { kind, body, .. } => {
                 bound.push(kind.clone());
 
-                let body = self.kind_of_bound(body, params, bound, errors);
+                let body = self.kind_of_bound(body, outer, member, bound, errors);
 
                 bound.pop();
 
@@ -939,10 +1173,10 @@ impl<'a> PathResolver<'a> {
             },
             Ty::Fn { params: tys, ret } => {
                 for ty in tys {
-                    self.expect_kind(ty, &Kind::Type, params, bound, errors);
+                    self.expect_kind(ty, &Kind::Type, outer, member, bound, errors);
                 }
 
-                self.expect_kind(ret, &Kind::Type, params, bound, errors);
+                self.expect_kind(ret, &Kind::Type, outer, member, bound, errors);
 
                 Kind::Type
             },
@@ -951,32 +1185,44 @@ impl<'a> PathResolver<'a> {
                     return Kind::Type;
                 };
 
-                if args.is_empty() {
-                    return kinds
-                        .into_iter()
-                        .rev()
-                        .fold(Kind::Type, |result, kind| Kind::arrow(kind, result));
-                }
+                let subject = Ty::Adt {
+                    adt: adt.clone(),
+                    args: Vec::new(),
+                };
 
-                if args.len() != kinds.len() {
-                    errors.push(TypeError::TypeArity {
-                        ty: Ty::Adt {
-                            adt: adt.clone(),
-                            args: Vec::new(),
-                        },
-                        expected: kinds.len(),
-                        found: args.len(),
-                    });
-                }
+                self.constructor_kind(
+                    &subject,
+                    &kinds,
+                    Kind::Type,
+                    args,
+                    outer,
+                    member,
+                    bound,
+                    errors,
+                )
+            },
+            // A projection is the associated type applied to the class's arguments and then its
+            // own: the kinds are the class's and the associated type's, in that order, and a
+            // shorter list of arguments is a partial application ([ADR-0034]).
+            //
+            // [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+            Ty::Project { class, assoc, args } => {
+                let Some((class_kinds, own_kinds, result)) = self.projection_kinds(class, assoc)
+                else {
+                    return Kind::Type;
+                };
 
-                for (arg, expected) in args.iter().zip(&kinds) {
-                    self.expect_kind(arg, expected, params, bound, errors);
-                }
+                let kinds: Vec<Kind> = class_kinds.into_iter().chain(own_kinds).collect();
+                let subject = Ty::Project {
+                    class: class.clone(),
+                    assoc: assoc.clone(),
+                    args: Vec::new(),
+                };
 
-                Kind::Type
+                self.constructor_kind(&subject, &kinds, result, args, outer, member, bound, errors)
             },
             Ty::App { fun, args } => {
-                let mut kind = self.kind_of_bound(fun, params, bound, errors);
+                let mut kind = self.kind_of_bound(fun, outer, member, bound, errors);
 
                 if kind.as_arrow().is_none() {
                     errors.push(TypeError::NotATypeConstructor {
@@ -1007,7 +1253,7 @@ impl<'a> PathResolver<'a> {
                         break;
                     };
 
-                    self.expect_kind(arg, &from, params, bound, errors);
+                    self.expect_kind(arg, &from, outer, member, bound, errors);
                     kind = *to;
                 }
 
@@ -1016,12 +1262,56 @@ impl<'a> PathResolver<'a> {
         }
     }
 
+    /// The kind of a constructor applied to `args`, checking the kinds of the arguments.
+    ///
+    /// A constructor of the kinds takes as many arguments as there are arrows, and a shorter
+    /// list is a partial application of the remaining arrow kind ([ADR-0034]).
+    ///
+    /// [ADR-0034]: ../../docs/adr/0034-canonical-type-language.md
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "the kind context and the error sink are the state of the walk"
+    )]
+    fn constructor_kind(
+        &self,
+        subject: &Ty,
+        kinds: &[Kind],
+        result: Kind,
+        args: &[Ty],
+        outer: &[Kind],
+        member: &[Kind],
+        bound: &mut Vec<Kind>,
+        errors: &mut Vec<TypeError>,
+    ) -> Kind {
+        if args.is_empty() {
+            return kinds
+                .iter()
+                .rev()
+                .fold(result, |result, kind| Kind::arrow(kind.clone(), result));
+        }
+
+        if args.len() != kinds.len() {
+            errors.push(TypeError::TypeArity {
+                ty: subject.clone(),
+                expected: kinds.len(),
+                found: args.len(),
+            });
+        }
+
+        for (arg, expected) in args.iter().zip(kinds) {
+            self.expect_kind(arg, expected, outer, member, bound, errors);
+        }
+
+        result
+    }
+
     /// Checks that a type has a kind, reporting the kind it has where it does not.
     fn expect_kind(
         &self,
         ty: &Ty,
         expected: &Kind,
-        params: &[Kind],
+        outer: &[Kind],
+        member: &[Kind],
         bound: &mut Vec<Kind>,
         errors: &mut Vec<TypeError>,
     ) {
@@ -1029,7 +1319,7 @@ impl<'a> PathResolver<'a> {
             return;
         }
 
-        let found = self.kind_of_bound(ty, params, bound, errors);
+        let found = self.kind_of_bound(ty, outer, member, bound, errors);
 
         if &found != expected {
             errors.push(TypeError::KindMismatch {

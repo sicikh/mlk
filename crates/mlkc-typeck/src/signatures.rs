@@ -11,10 +11,15 @@
 //! [ADR-0017]: ../../docs/adr/0017-resolved-types.md
 
 use mlkc_hir_def::{
-    AdtLoc, EntityData, EntityLoc, FunctionLoc, ItemLoc, ItemTree, Kind, Resolution, TypeRef,
-    TypeVarId, TypeVarOwner, dump::TypePlace as DeclaredType,
+    AdtLoc, AssocLoc, ClassLoc, EntityData, EntityLoc, FunctionLoc, ImplLoc, ItemLoc, ItemTree,
+    Kind, MemberLoc, MemberOwner, Resolution, TypeParameterData, TypeRef, TypeVarId, TypeVarOwner,
+    dump::TypePlace as DeclaredType,
+    item_data::{ClassMember, ImplMember, RequiredFormulaData},
 };
-use mlkc_hir_ty::{CheckDeps, ConstructorType, DataTypes, FieldType, ModuleTypes, Ty};
+use mlkc_hir_ty::{
+    AssocEquation, AssocType, CheckDeps, ClassMethodType, ClassType, ConstructorType, DataTypes,
+    FieldType, ImplType, ModuleTypes, RequiredType, Ty,
+};
 
 use crate::{
     diagnostic::{TypeDiag, TypeError, TypePlace},
@@ -219,6 +224,229 @@ pub fn resolve_module_types(
                     ),
                 );
             },
+            // A class is not a type: its surface is the parameter kinds a class application is
+            // checked against, the superclass applications, the associated types and their
+            // kinds, the methods with the fact that they have a default, and the `required`
+            // formula ([ADR-0036], [ADR-0038]).
+            //
+            // [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+            // [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+            Some(EntityData::Class(data)) => {
+                let Ok(class) = ClassLoc::try_from(item.clone()) else {
+                    continue;
+                };
+                let entity = EntityLoc {
+                    module: tree.module(),
+                    item: class,
+                };
+                let place = TypePlace::Entity(item.clone());
+                let (parameters, parameter_kinds) = parameters_of(
+                    TypeVarOwner::Entity(EntityLoc::from(entity.clone())),
+                    &data.parameters,
+                );
+
+                let mut superclasses = Vec::new();
+
+                for superclass in &data.superclasses {
+                    let (application, errors) =
+                        resolver.class_application(superclass, &parameter_kinds);
+                    diagnostics.extend(elsewhere(errors, &place));
+
+                    if let Some(application) = application {
+                        superclasses.push(application);
+                    }
+                }
+
+                let mut associates = Vec::new();
+                let mut methods = Vec::new();
+
+                for member in &data.members {
+                    let member_loc = MemberLoc {
+                        owner: MemberOwner::Class(entity.clone()),
+                        name: member.name.clone(),
+                        disambiguator: member.disambiguator,
+                    };
+
+                    match &member.data {
+                        ClassMember::Assoc(assoc) => {
+                            let (own_vars, own_kinds) = parameters_of(
+                                TypeVarOwner::Member(member_loc.clone()),
+                                &assoc.parameters,
+                            );
+
+                            let mut body = None;
+
+                            if let Some(ty) = &assoc.ty {
+                                let (resolved, errors) =
+                                    resolver.type_of_member(ty, &parameter_kinds, &own_kinds);
+                                diagnostics.extend(elsewhere(errors, &place));
+                                body = Some(resolved);
+                            }
+
+                            let kind = body.as_ref().map_or(Kind::Type, |body| {
+                                let (kind, errors) =
+                                    resolver.kind_of(body, &parameter_kinds, &own_kinds);
+                                diagnostics.extend(elsewhere(errors, &place));
+                                kind
+                            });
+
+                            associates.push(AssocType::new(
+                                EntityLoc {
+                                    module: tree.module(),
+                                    item: AssocLoc {
+                                        class: entity.clone(),
+                                        name: member.name.clone(),
+                                        disambiguator: member.disambiguator,
+                                    },
+                                },
+                                own_vars,
+                                own_kinds,
+                                body,
+                                kind,
+                            ));
+                        },
+                        ClassMember::Function(function) => {
+                            let (_, own_kinds) = parameters_of(
+                                TypeVarOwner::Member(member_loc.clone()),
+                                &function.type_parameters,
+                            );
+                            let (ty, found) = member_type(
+                                &mut resolver,
+                                &function.signature,
+                                &parameter_kinds,
+                                &own_kinds,
+                                &member_loc,
+                                &place,
+                            );
+                            diagnostics.extend(found);
+                            types.insert_member(member_loc.clone(), ty.clone());
+                            methods.push(ClassMethodType::new(member_loc, ty, function.has_body));
+                        },
+                    }
+                }
+
+                let required = data.required.as_ref().map(required_type);
+
+                types.insert_class(
+                    entity.clone(),
+                    ClassType::new(
+                        entity,
+                        parameters,
+                        parameter_kinds,
+                        superclasses,
+                        associates,
+                        methods,
+                        required,
+                    ),
+                );
+            },
+            // An impl is a dictionary for a head: its parameters, its context, the head every
+            // goal is matched against, and the public equations an associated type reduces
+            // through ([ADR-0036], [ADR-0038]).
+            //
+            // [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+            // [ADR-0038]: ../../docs/adr/0038-identity-interfaces-incrementality.md
+            Some(EntityData::Impl(data)) => {
+                let Ok(implementation) = ImplLoc::try_from(item.clone()) else {
+                    continue;
+                };
+                let entity = EntityLoc {
+                    module: tree.module(),
+                    item: implementation,
+                };
+                let place = TypePlace::Entity(item.clone());
+                let (parameters, parameter_kinds) = parameters_of(
+                    TypeVarOwner::Entity(EntityLoc::from(entity.clone())),
+                    &data.parameters,
+                );
+
+                let mut constraints = Vec::new();
+
+                for binder in &data.constraints.binders {
+                    let (application, errors) =
+                        resolver.class_application(&binder.ty, &parameter_kinds);
+                    diagnostics.extend(elsewhere(errors, &place));
+
+                    if let Some(application) = application {
+                        constraints.push(application);
+                    }
+                }
+
+                let head = data.head.as_ref().and_then(|head| {
+                    let (application, errors) = resolver.class_application(head, &parameter_kinds);
+                    diagnostics.extend(elsewhere(errors, &place));
+                    application
+                });
+                let head_class = head.as_ref().map(|head| head.class().clone());
+
+                let mut equations = Vec::new();
+
+                if let mlkc_hir_def::item_data::ImplBodyData::Members(members) = &data.body {
+                    for member in members {
+                        let member_loc = MemberLoc {
+                            owner: MemberOwner::Impl(entity.clone()),
+                            name: member.name.clone(),
+                            disambiguator: member.disambiguator,
+                        };
+
+                        match &member.data {
+                            ImplMember::Assoc(assoc) => {
+                                let (own_vars, own_kinds) = parameters_of(
+                                    TypeVarOwner::Member(member_loc.clone()),
+                                    &assoc.parameters,
+                                );
+
+                                let Some(equation) = &assoc.ty else {
+                                    continue;
+                                };
+
+                                let (ty, errors) =
+                                    resolver.type_of_member(equation, &parameter_kinds, &own_kinds);
+                                diagnostics.extend(elsewhere(errors, &place));
+
+                                let Some(assoc) = head_class
+                                    .as_ref()
+                                    .and_then(|class| resolver.assoc_loc(class, &member.name))
+                                else {
+                                    continue;
+                                };
+
+                                equations.push(AssocEquation::new(assoc, own_vars, own_kinds, ty));
+                            },
+                            ImplMember::Function(function) => {
+                                let (_, own_kinds) = parameters_of(
+                                    TypeVarOwner::Member(member_loc.clone()),
+                                    &function.type_parameters,
+                                );
+                                let (ty, found) = member_type(
+                                    &mut resolver,
+                                    &function.signature,
+                                    &parameter_kinds,
+                                    &own_kinds,
+                                    &member_loc,
+                                    &place,
+                                );
+                                diagnostics.extend(found);
+                                types.insert_member(member_loc, ty);
+                            },
+                        }
+                    }
+                }
+
+                types.insert_impl(
+                    entity.clone(),
+                    ImplType::new(
+                        entity,
+                        parameters,
+                        parameter_kinds,
+                        data.explicit,
+                        constraints,
+                        head,
+                        equations,
+                        data.visibility.is_public(),
+                    ),
+                );
+            },
             // The language writes no constant yet; a type it writes resolves like any other.
             Some(EntityData::Const(data)) => {
                 let place = TypePlace::Entity(item.clone());
@@ -276,13 +504,106 @@ fn elsewhere(errors: Vec<TypeError>, place: &TypePlace) -> Vec<TypeDiag> {
         .collect()
 }
 
+/// The parameters of an entity or of a member, as type variables and as kinds.
+fn parameters_of(owner: TypeVarOwner, parameters: &[TypeParameterData]) -> (Vec<Ty>, Vec<Kind>) {
+    let variables = parameters
+        .iter()
+        .enumerate()
+        .map(|(index, _)| {
+            Ty::Param(TypeVarId {
+                owner: owner.clone(),
+                index: index as u32,
+            })
+        })
+        .collect();
+    let kinds = parameters
+        .iter()
+        .map(|parameter| parameter.kind.clone())
+        .collect();
+
+    (variables, kinds)
+}
+
+/// The type of a method of a class or of an impl, and what resolving it reported.
+fn member_type(
+    resolver: &mut PathResolver,
+    signature: &mlkc_hir_def::item_data::Signature,
+    outer: &[Kind],
+    member_kinds: &[Kind],
+    member: &MemberLoc,
+    place: &TypePlace,
+) -> (Ty, Vec<TypeDiag>) {
+    let mut diagnostics = Vec::new();
+    let mut params = Vec::with_capacity(signature.params.len());
+
+    for (index, param) in signature.params.iter().enumerate() {
+        match &param.ty {
+            Some(TypeRef::Infer) | None => {
+                diagnostics.push(TypeDiag::new(
+                    TypeError::MissingMemberType {
+                        member: member.clone(),
+                        parameter: Some(index),
+                    },
+                    place.clone(),
+                ));
+                params.push(Ty::Error);
+            },
+            Some(ty) => {
+                let (resolved, errors) = resolver.type_of_member(ty, outer, member_kinds);
+                diagnostics.extend(elsewhere(errors, place));
+                params.push(resolved);
+            },
+        }
+    }
+
+    let ret = match &signature.ret {
+        Some(TypeRef::Infer) | None => {
+            diagnostics.push(TypeDiag::new(
+                TypeError::MissingMemberType {
+                    member: member.clone(),
+                    parameter: None,
+                },
+                place.clone(),
+            ));
+            Ty::Error
+        },
+        Some(ty) => {
+            let (resolved, errors) = resolver.type_of_member(ty, outer, member_kinds);
+            diagnostics.extend(elsewhere(errors, place));
+            resolved
+        },
+    };
+
+    (Ty::function(params, ret), diagnostics)
+}
+
+/// The `required` formula of a class, as the surface holds it.
+fn required_type(formula: &RequiredFormulaData) -> RequiredType {
+    match formula {
+        RequiredFormulaData::Name(name) => RequiredType::Name(name.clone()),
+        RequiredFormulaData::And(left, right) => {
+            RequiredType::And(
+                Box::new(required_type(left)),
+                Box::new(required_type(right)),
+            )
+        },
+        RequiredFormulaData::Or(left, right) => {
+            RequiredType::Or(
+                Box::new(required_type(left)),
+                Box::new(required_type(right)),
+            )
+        },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::{collections::BTreeMap, sync::Arc};
 
     use mlkc_hir_def::{
-        AdtLoc, EntityLoc, ItemLocLike, ItemTree, ModuleId, ModuleScope, Name, Prelude,
-        ProjectGraph, ProjectId, Resolution, TypeVarId, TypeVarOwner,
+        AdtLoc, ClassLoc, EntityLoc, ImplLoc, ItemLocLike, ItemTree, MemberLoc, MemberOwner,
+        ModuleId, ModuleScope, Name, Prelude, ProjectGraph, ProjectId, Resolution, TypeVarId,
+        TypeVarOwner,
     };
     use mlkc_hir_ty::{Builtins, CheckDeps, Ty};
     use mlkc_lower::lower_module;
@@ -292,6 +613,7 @@ mod tests {
     use mlkc_vfs::{FileId, RelPathBuf};
 
     use super::{TypeError, resolve_module_types};
+    use crate::diagnostic::TypeDiag;
 
     /// The data types of the language, as a module of a test declares them.
     const BUILTINS: &str = "#[builtin]\ndata Int\n\n#[builtin]\ndata Unit\n\n#[builtin]\ndata String\n\n#[builtin]\ndata Bool\n";
@@ -371,6 +693,145 @@ mod tests {
             Some(&Ty::function(vec![int.clone(), boolean], int)),
         );
         assert_eq!(types.len(), 2);
+    }
+
+    fn class_of(tree: &ItemTree, name: &str) -> EntityLoc<ClassLoc> {
+        let entity = entity(tree, name);
+
+        EntityLoc {
+            module: entity.module,
+            item: ClassLoc::try_from(entity.item).expect("a class"),
+        }
+    }
+
+    fn impl_of(tree: &ItemTree, name: &str) -> EntityLoc<ImplLoc> {
+        let entity = entity(tree, name);
+
+        EntityLoc {
+            module: entity.module,
+            item: ImplLoc::try_from(entity.item).expect("an impl"),
+        }
+    }
+
+    #[test]
+    fn a_class_surface_holds_its_parameters_superclasses_and_members() {
+        let tree = module(
+            "pub class Eq[a] =\n    fun eq(x: a, y: a): Bool\nend\n\n\
+             pub class Ord[a] : Eq[a] =\n    fun compare(x: a, y: a): Int\nend\n\n\
+             pub class Index[Collection, Key] =\n    type Output\n    \
+             fun get(collection: Collection, key: Key): Index::Output[Collection, Key]\nend\n",
+        );
+        let (resolution, deps) = world(&tree);
+        let (types, diagnostics) = resolve_module_types(&tree, &resolution, &deps);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+
+        let eq = class_of(&tree, "Eq");
+        let ord = class_of(&tree, "Ord");
+        let index = class_of(&tree, "Index");
+
+        let eq_shape = types.class(&eq).expect("the shape of `Eq`");
+        assert_eq!(eq_shape.parameter_kinds(), &[mlkc_hir_def::Kind::Type]);
+        assert_eq!(eq_shape.methods().len(), 1);
+
+        let eq_member = MemberLoc::new(MemberOwner::Class(eq.clone()), Name::new("eq"));
+        assert_eq!(
+            types.member(&eq_member),
+            Some(&Ty::function(
+                vec![
+                    Ty::Param(TypeVarId {
+                        owner: TypeVarOwner::Entity(EntityLoc::from(eq.clone())),
+                        index: 0,
+                    }),
+                    Ty::Param(TypeVarId {
+                        owner: TypeVarOwner::Entity(EntityLoc::from(eq.clone())),
+                        index: 0,
+                    }),
+                ],
+                Ty::adt(adt(&tree, "Bool")),
+            )),
+        );
+        assert!(!eq_shape.methods()[0].has_default());
+
+        let ord_shape = types.class(&ord).expect("the shape of `Ord`");
+        assert_eq!(ord_shape.superclasses().len(), 1);
+        assert_eq!(ord_shape.superclasses()[0].class(), &eq);
+
+        let index_shape = types.class(&index).expect("the shape of `Index`");
+        assert_eq!(index_shape.parameter_kinds().len(), 2);
+        assert_eq!(index_shape.associates().len(), 1);
+
+        let output = index_shape.associates()[0].assoc();
+        assert_eq!(output.item.name, Name::new("Output"));
+        assert!(index_shape.associates()[0].body().is_none());
+
+        let get = MemberLoc::new(MemberOwner::Class(index.clone()), Name::new("get"));
+        let Some(Ty::Fn { ret, .. }) = types.member(&get) else {
+            panic!("the type of `get` is a function");
+        };
+        assert_eq!(ret.as_ref(), &Ty::Project {
+            class: index,
+            assoc: output.clone(),
+            args: vec![
+                Ty::Param(TypeVarId {
+                    owner: TypeVarOwner::Entity(EntityLoc::from(class_of(&tree, "Index"))),
+                    index: 0,
+                }),
+                Ty::Param(TypeVarId {
+                    owner: TypeVarOwner::Entity(EntityLoc::from(class_of(&tree, "Index"))),
+                    index: 1,
+                }),
+            ],
+        },);
+    }
+
+    #[test]
+    fn an_impl_surface_holds_its_head_context_and_equations() {
+        let tree = module(
+            "pub class Index[Collection, Key] =\n    type Output\n    \
+             fun get(collection: Collection, key: Key): Index::Output[Collection, Key]\nend\n\n\
+             pub data List[a] = Nil | Cons(head: a, tail: List[a])\n\n\
+             pub impl index-list[a] : Index[List[a], Int] =\n    type Output = a\n    \
+             fun get(xs: List[a], i: Int): a = xs\nend\n",
+        );
+        let (resolution, deps) = world(&tree);
+        let (types, diagnostics) = resolve_module_types(&tree, &resolution, &deps);
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
+
+        let class = class_of(&tree, "Index");
+        let implementation = impl_of(&tree, "index-list");
+        let shape = types
+            .implementation(&implementation)
+            .expect("the shape of `index-list`");
+
+        assert!(shape.is_public());
+        assert!(!shape.is_explicit());
+        assert_eq!(shape.parameter_kinds(), &[mlkc_hir_def::Kind::Type]);
+
+        let head = shape.head().expect("a head");
+        assert_eq!(head.class(), &class);
+        assert_eq!(head.args()[0], Ty::Adt {
+            adt: adt(&tree, "List"),
+            args: vec![Ty::Param(TypeVarId {
+                owner: TypeVarOwner::Entity(EntityLoc::from(implementation.clone())),
+                index: 0,
+            })],
+        },);
+        assert_eq!(head.args()[1], Ty::adt(adt(&tree, "Int")));
+
+        assert_eq!(shape.equations().len(), 1);
+        let equation = &shape.equations()[0];
+        assert_eq!(equation.assoc().item.name, Name::new("Output"));
+        assert_eq!(
+            equation.ty(),
+            &Ty::Param(TypeVarId {
+                owner: TypeVarOwner::Entity(EntityLoc::from(implementation)),
+                index: 0,
+            }),
+        );
+    }
+
+    fn _diagnostics_are_quiet(diagnostics: &[TypeDiag]) {
+        assert!(diagnostics.is_empty(), "{diagnostics:?}");
     }
 
     #[test]

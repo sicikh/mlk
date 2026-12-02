@@ -473,6 +473,7 @@ impl Checker<'_> {
             Ty::Fn { .. }
             | Ty::Param(_)
             | Ty::App { .. }
+            | Ty::Project { .. }
             | Ty::Arrow
             | Ty::Bound(_)
             | Ty::Lam { .. } => !defaults.is_empty() && self.covers(&defaults, &tys[1..]),

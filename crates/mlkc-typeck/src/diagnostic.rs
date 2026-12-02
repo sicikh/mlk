@@ -39,6 +39,52 @@ pub enum TypeError {
         /// Which parameter is not written, or `None` for the result.
         parameter: Option<usize>,
     },
+    /// An impl omits a member of its class that the class requires.
+    MissingImplMember {
+        /// The impl that omits it.
+        implementation: mlkc_hir_def::ImplLoc,
+        /// The member of the class that is not provided.
+        member: Name,
+    },
+    /// An impl omits the equation of an associated type of its class.
+    MissingAssocEquation {
+        /// The impl that omits it.
+        implementation: mlkc_hir_def::ImplLoc,
+        /// The associated type that has no equation.
+        assoc: Name,
+    },
+    /// An impl declares a member the class does not have.
+    ImplMemberNotInClass {
+        /// The impl that declares it.
+        implementation: mlkc_hir_def::ImplLoc,
+        /// The member the class does not have.
+        member: Name,
+    },
+    /// An impl declares an equation for a type its class does not have as an associated type.
+    ImplAssocNotInClass {
+        /// The impl that declares it.
+        implementation: mlkc_hir_def::ImplLoc,
+        /// The name the equation is written under.
+        assoc: Name,
+    },
+    /// An impl provides the equation of a class alias, which is transparent and has none.
+    ImplEquationForAlias {
+        /// The impl that declares it.
+        implementation: mlkc_hir_def::ImplLoc,
+        /// The alias the equation is written under.
+        assoc: Name,
+    },
+    /// A member of an impl does not have the type the class declares.
+    MemberTypeMismatch {
+        /// The impl that declares the member.
+        implementation: mlkc_hir_def::ImplLoc,
+        /// The member whose type disagrees.
+        member: Name,
+        /// The type the class declares, with its parameters substituted.
+        expected: Ty,
+        /// The type the impl declares.
+        found: Ty,
+    },
     /// A name written where a type belongs denotes something else.
     NotAType {
         /// The name written where a type belongs.
@@ -247,6 +293,51 @@ impl TypeError {
                     member.name
                 )
             },
+            Self::MissingImplMember {
+                implementation,
+                member,
+            } => {
+                format!("`{implementation:?}` omits the member `{member:?}` its class requires")
+            },
+            Self::MissingAssocEquation {
+                implementation,
+                assoc,
+            } => {
+                format!("`{implementation:?}` omits the equation of `{assoc:?}`")
+            },
+            Self::ImplMemberNotInClass {
+                implementation,
+                member,
+            } => {
+                format!("`{implementation:?}` declares `{member:?}`, which its class does not have")
+            },
+            Self::ImplAssocNotInClass {
+                implementation,
+                assoc,
+            } => {
+                format!(
+                    "`{implementation:?}` equates `{assoc:?}`, which is no associated type of its class"
+                )
+            },
+            Self::ImplEquationForAlias {
+                implementation,
+                assoc,
+            } => {
+                format!(
+                    "`{implementation:?}` equates `{assoc:?}`, which the class declares as an alias"
+                )
+            },
+            Self::MemberTypeMismatch {
+                implementation,
+                member,
+                expected,
+                found,
+            } => {
+                format!(
+                    "the member `{member:?}` of `{implementation:?}` has the type `{found}`, \
+                     and the class declares `{expected}`"
+                )
+            },
             Self::NotAType { name } => {
                 format!("the name `{name:?}` does not denote a type, and a type belongs here")
             },
@@ -381,6 +472,16 @@ impl TypeError {
             Self::MissingMemberType {
                 parameter: None, ..
             } => "the type of this result is not written".to_owned(),
+            Self::MissingImplMember { .. } => "this member is required".to_owned(),
+            Self::MissingAssocEquation { .. } => "this equation is missing".to_owned(),
+            Self::ImplMemberNotInClass { .. } => "the class has no such member".to_owned(),
+            Self::ImplAssocNotInClass { .. } => "the class has no such associated type".to_owned(),
+            Self::ImplEquationForAlias { .. } => "an alias takes no equation".to_owned(),
+            Self::MemberTypeMismatch {
+                expected, found, ..
+            } => {
+                format!("expected `{expected}`, found `{found}`")
+            },
             Self::NotAType { .. } => "a type belongs here".to_owned(),
             Self::NotAValue { .. } => "a value belongs here".to_owned(),
             Self::TypeArguments { .. } => "a adt takes no arguments".to_owned(),
@@ -503,6 +604,12 @@ impl DiagKind for TypeError {
         match self {
             Self::MissingType { .. } => "01",
             Self::MissingMemberType { .. } => "28",
+            Self::MissingImplMember { .. } => "29",
+            Self::MissingAssocEquation { .. } => "30",
+            Self::ImplMemberNotInClass { .. } => "31",
+            Self::ImplAssocNotInClass { .. } => "32",
+            Self::ImplEquationForAlias { .. } => "33",
+            Self::MemberTypeMismatch { .. } => "34",
             Self::NotAType { .. } => "02",
             Self::NotAValue { .. } => "03",
             Self::TypeArguments { .. } => "04",

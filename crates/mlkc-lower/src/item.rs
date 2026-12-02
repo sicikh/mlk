@@ -768,6 +768,7 @@ impl ItemLowering<'_> {
                     attributes: Attributes::default(),
                     visibility: derive.visibility,
                     explicit: false,
+                    derived: true,
                     parameters: parameters.clone(),
                     constraints: derive.constraints.clone(),
                     head: Some(head),
@@ -1100,6 +1101,7 @@ impl ItemLowering<'_> {
             attributes,
             visibility,
             explicit,
+            derived: false,
             parameters: parameters
                 .into_iter()
                 .map(|parameter| parameter.data)

@@ -488,7 +488,206 @@ pub fn resolve_module_types(
         ));
     }
 
+    check_impls(tree, &types, deps, &mut diagnostics);
+
     (types, diagnostics)
+}
+
+/// Checks every impl of the module against the class its head names ([ADR-0036]).
+///
+/// The members an impl provides are the class's members, and the types of the two agree once
+/// the class's parameters are the head's arguments. A class with associated types is checked
+/// for the presence of its equations here; whether an equation matches the member type is the
+/// canonical-type pass's, which is not written yet.
+///
+/// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+fn check_impls(
+    tree: &ItemTree,
+    types: &ModuleTypes,
+    deps: &CheckDeps,
+    diagnostics: &mut Vec<TypeDiag>,
+) {
+    for (item, _) in tree.entities() {
+        let Some(EntityData::Impl(data)) = tree.entity_data(item.clone()) else {
+            continue;
+        };
+        let Ok(implementation) = ImplLoc::try_from(item.clone()) else {
+            continue;
+        };
+        let entity = EntityLoc {
+            module: tree.module(),
+            item: implementation.clone(),
+        };
+        let place = TypePlace::Entity(item.clone());
+
+        // A derived impl's members are generated from the data declaration after the surface
+        // is read; what it must provide is checked when its body is generated ([ADR-0039]).
+        //
+        // [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
+        if data.derived {
+            continue;
+        }
+
+        let Some(shape) = types.implementation(&entity) else {
+            continue;
+        };
+        let Some(head) = shape.head() else {
+            continue;
+        };
+        let Some(class) = class_shape(types, deps, head.class()) else {
+            continue;
+        };
+        let mlkc_hir_def::item_data::ImplBodyData::Members(members) = &data.body else {
+            // An alias names a target, and the target's head is checked where the target is
+            // declared; an alias adds no equations and no members of its own.
+            continue;
+        };
+
+        let methods: Vec<&mlkc_hir_def::item_data::ImplMemberData> = members
+            .iter()
+            .filter(|member| matches!(member.data, ImplMember::Function(_)))
+            .collect();
+        let equations: Vec<&mlkc_hir_def::item_data::ImplMemberData> = members
+            .iter()
+            .filter(|member| matches!(member.data, ImplMember::Assoc(_)))
+            .collect();
+
+        for member in &methods {
+            if !class
+                .methods()
+                .iter()
+                .any(|method| method.member().name == member.name)
+            {
+                diagnostics.push(TypeDiag::new(
+                    TypeError::ImplMemberNotInClass {
+                        implementation: implementation.clone(),
+                        member: member.name.clone(),
+                    },
+                    place.clone(),
+                ));
+            }
+        }
+
+        for method in class.methods() {
+            let provided = methods
+                .iter()
+                .find(|member| member.name == method.member().name);
+
+            let Some(provided) = provided else {
+                if class.is_required(method.member()) {
+                    diagnostics.push(TypeDiag::new(
+                        TypeError::MissingImplMember {
+                            implementation: implementation.clone(),
+                            member: method.member().name.clone(),
+                        },
+                        place.clone(),
+                    ));
+                }
+
+                continue;
+            };
+
+            // The type the class declares, with the class's parameters read as the head's
+            // arguments. A class with associated types is not compared here: its method types
+            // may mention a projection, and reducing one is the canonical-type pass's work.
+            if !class.associates().is_empty() || has_member_params(method.ty()) {
+                continue;
+            }
+
+            let expected = method.ty().substitute(class.parameters(), head.args());
+            let member_loc = MemberLoc::with_disambiguator(
+                MemberOwner::Impl(entity.clone()),
+                provided.name.clone(),
+                provided.disambiguator,
+            );
+
+            if let Some(found) = types.member(&member_loc)
+                && !has_member_params(found)
+                && found != &expected
+            {
+                diagnostics.push(TypeDiag::new(
+                    TypeError::MemberTypeMismatch {
+                        implementation: implementation.clone(),
+                        member: provided.name.clone(),
+                        expected,
+                        found: found.clone(),
+                    },
+                    place.clone(),
+                ));
+            }
+        }
+
+        for equation in &equations {
+            let assoc = class
+                .associates()
+                .iter()
+                .find(|assoc| assoc.assoc().item.name == equation.name);
+
+            match assoc {
+                None => {
+                    diagnostics.push(TypeDiag::new(
+                        TypeError::ImplAssocNotInClass {
+                            implementation: implementation.clone(),
+                            assoc: equation.name.clone(),
+                        },
+                        place.clone(),
+                    ))
+                },
+                Some(assoc) if assoc.body().is_some() => {
+                    diagnostics.push(TypeDiag::new(
+                        TypeError::ImplEquationForAlias {
+                            implementation: implementation.clone(),
+                            assoc: equation.name.clone(),
+                        },
+                        place.clone(),
+                    ));
+                },
+                Some(_) => {},
+            }
+        }
+
+        for assoc in class.associates() {
+            if assoc.body().is_none()
+                && !equations
+                    .iter()
+                    .any(|equation| equation.name == assoc.assoc().item.name)
+            {
+                diagnostics.push(TypeDiag::new(
+                    TypeError::MissingAssocEquation {
+                        implementation: implementation.clone(),
+                        assoc: assoc.assoc().item.name.clone(),
+                    },
+                    place.clone(),
+                ));
+            }
+        }
+    }
+}
+
+/// The shape of a class, of this module or of the module that declares it.
+fn class_shape<'a>(
+    types: &'a ModuleTypes,
+    deps: &'a CheckDeps,
+    class: &EntityLoc<ClassLoc>,
+) -> Option<&'a ClassType> {
+    if let Some(shape) = types.class(class) {
+        return Some(shape);
+    }
+
+    deps.types(class.module)?.class(class)
+}
+
+/// Whether a type names a parameter of a class or impl member.
+fn has_member_params(ty: &Ty) -> bool {
+    match ty {
+        Ty::Param(var) => matches!(var.owner, TypeVarOwner::Member(_)),
+        Ty::Adt { args, .. } | Ty::Project { args, .. } | Ty::App { args, .. } => {
+            args.iter().any(has_member_params)
+        },
+        Ty::Fn { params, ret } => params.iter().any(has_member_params) || has_member_params(ret),
+        Ty::Lam { body, .. } => has_member_params(body),
+        Ty::Error | Ty::Arrow | Ty::Bound(_) => false,
+    }
 }
 
 /// The diagnostics of a written type, headed for the place it is written in.
@@ -862,6 +1061,52 @@ mod tests {
 
         assert_eq!(shape.constraints().len(), 1);
         assert_eq!(shape.constraints()[0].class(), &class);
+    }
+
+    #[test]
+    fn an_impl_must_provide_the_members_the_class_requires() {
+        let tree = module(
+            "pub class Eq[a] =\n    fun eq(x: a, y: a): Bool\nend\n\n\
+             pub data Color = Red | Green | Blue\n\n\
+             pub impl empty : Eq[Color] =\nend\n",
+        );
+        let (resolution, deps) = world(&tree);
+        let (_, diagnostics) = resolve_module_types(&tree, &resolution, &deps);
+
+        assert!(
+            diagnostics.iter().any(|diagnostic| {
+                matches!(
+                    diagnostic.error(),
+                    TypeError::MissingImplMember { member, .. } if member == &Name::new("eq")
+                )
+            }),
+            "{diagnostics:?}",
+        );
+    }
+
+    #[test]
+    fn an_impl_member_has_the_type_the_class_declares() {
+        let tree = module(
+            "pub class Eq[a] =\n    fun eq(x: a, y: a): Bool\nend\n\n\
+             pub data Color = Red | Green | Blue\n\n\
+             pub impl color-eq : Eq[Color] =\n    \
+             fun eq(x: Int, y: Int): Bool = true\nend\n",
+        );
+        let (resolution, deps) = world(&tree);
+        let (_, diagnostics) = resolve_module_types(&tree, &resolution, &deps);
+
+        let int = Ty::adt(adt(&tree, "Int"));
+        let color = Ty::adt(adt(&tree, "Color"));
+
+        assert!(
+            diagnostics.iter().any(|diagnostic| matches!(
+                diagnostic.error(),
+                TypeError::MemberTypeMismatch { expected, found, .. }
+                    if expected == &Ty::function(vec![color.clone(), color.clone()], Ty::adt(adt(&tree, "Bool")))
+                        && found == &Ty::function(vec![int.clone(), int.clone()], Ty::adt(adt(&tree, "Bool")))
+            )),
+            "{diagnostics:?}",
+        );
     }
 
     fn _diagnostics_are_quiet(diagnostics: &[TypeDiag]) {

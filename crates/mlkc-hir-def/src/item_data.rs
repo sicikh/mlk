@@ -668,6 +668,14 @@ pub struct ImplData {
     pub visibility: Visibility,
     /// Whether the impl is explicit: a universal dictionary search never offers.
     pub explicit: bool,
+    /// Whether the compiler generated the impl from a `deriving` clause ([ADR-0039]).
+    ///
+    /// A derived impl is an ordinary named searched impl; its members are generated from the
+    /// data declaration rather than written, so the conformance check runs after the deriving
+    /// pass, not on the surface the clause leaves.
+    ///
+    /// [ADR-0039]: ../../docs/adr/0039-deriving-equality-ordering-and-show.md
+    pub derived: bool,
     /// The type parameters of the impl, in the order they are declared.
     pub parameters: Vec<TypeParameterData>,
     /// The constraints the impl binds for its head.

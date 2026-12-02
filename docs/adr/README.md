@@ -37,46 +37,53 @@ Then read the cluster of the area you are about to touch.
 
 ### Syntax and surface language
 
-| #                                      | Decision                                           | Status   |
-| -------------------------------------- | -------------------------------------------------- | -------- |
-| [0002](0002-lossless-syntax-tree.md)   | Use a lossless syntax tree                         | accepted |
-| [0012](0012-split-the-dot-operator.md) | A field `.`, a uniform call `->`, a namespace `::` | accepted |
-| [0013](0013-pipeline-operator.md)      | Pipeline operator `\|>`                            | accepted |
-| [0014](0014-syntactic-sugar.md)        | Lowering is the only stage that knows sugar        | accepted |
-| [0029](0029-dash-in-names.md)          | `-` joins a name only between name characters      | accepted |
-| [0030](0030-primes-in-names.md)        | A name may hold a prime `'`                        | accepted |
-| [0031](0031-unicode-names.md)          | A name may hold the letters of any alphabet        | accepted |
-| [0032](0032-import-trees.md)           | Import trees, with `self` for the path             | accepted |
+| #                                              | Decision                                                  | Status   |
+| ---------------------------------------------- | --------------------------------------------------------- | -------- |
+| [0002](0002-lossless-syntax-tree.md)           | Use a lossless syntax tree                                | accepted |
+| [0012](0012-split-the-dot-operator.md)         | A field `.`, a uniform call `->`, a namespace `::`        | accepted |
+| [0013](0013-pipeline-operator.md)              | Pipeline operator `\|>`                                   | accepted |
+| [0014](0014-syntactic-sugar.md)                | Lowering is the only stage that knows sugar               | accepted |
+| [0029](0029-dash-in-names.md)                  | `-` joins a name only between name characters             | accepted |
+| [0030](0030-primes-in-names.md)                | A name may hold a prime `'`                               | accepted |
+| [0031](0031-unicode-names.md)                  | A name may hold the letters of any alphabet               | accepted |
+| [0032](0032-import-trees.md)                   | Import trees, with `self` for the path                    | accepted |
+| [0035](0035-data-declarations-and-patterns.md) | Data declarations, total labels, patterns, and local data | proposed |
 
 ### Modules, identity, and incrementality
 
-| #                                       | Decision                                          | Status                                               |
-| --------------------------------------- | ------------------------------------------------- | ---------------------------------------------------- |
-| [0003](0003-id-based-ir.md)             | ID-based IR in per-owner arenas                   | superseded by [0010](0010-stable-entity-identity.md) |
-| [0004](0004-module-system.md)           | Module-based granular incrementality              | accepted                                             |
-| [0007](0007-vfs-file-state.md)          | The VFS owns file state and versions              | accepted                                             |
-| [0010](0010-stable-entity-identity.md)  | Stable entity identity                            | accepted; supersedes [0003](0003-id-based-ir.md)     |
-| [0011](0011-module-prelude.md)          | Module prelude                                    | accepted                                             |
-| [0015](0015-standard-library.md)        | Standard library in-repo, built into the compiler | accepted                                             |
-| [0016](0016-inter-module-resolution.md) | Inter-module resolution against interfaces        | accepted                                             |
-| [0033](0033-import-cycles.md)           | Find a cycle of module names in the resolution    | accepted                                             |
+| #                                                  | Decision                                          | Status                                               |
+| -------------------------------------------------- | ------------------------------------------------- | ---------------------------------------------------- |
+| [0003](0003-id-based-ir.md)                        | ID-based IR in per-owner arenas                   | superseded by [0010](0010-stable-entity-identity.md) |
+| [0004](0004-module-system.md)                      | Module-based granular incrementality              | accepted                                             |
+| [0007](0007-vfs-file-state.md)                     | The VFS owns file state and versions              | accepted                                             |
+| [0010](0010-stable-entity-identity.md)             | Stable entity identity                            | accepted; supersedes [0003](0003-id-based-ir.md)     |
+| [0011](0011-module-prelude.md)                     | Module prelude                                    | accepted                                             |
+| [0015](0015-standard-library.md)                   | Standard library in-repo, built into the compiler | accepted                                             |
+| [0016](0016-inter-module-resolution.md)            | Inter-module resolution against interfaces        | accepted                                             |
+| [0033](0033-import-cycles.md)                      | Find a cycle of module names in the resolution    | accepted                                             |
+| [0038](0038-identity-interfaces-incrementality.md) | Stable identity and project-wide canonical types  | proposed                                             |
 
 ### Types
 
-| #                              | Decision                               | Status   |
-| ------------------------------ | -------------------------------------- | -------- |
-| [0017](0017-resolved-types.md) | Resolved types and a temporary checker | accepted |
+| #                                                   | Decision                                                        | Status   |
+| --------------------------------------------------- | --------------------------------------------------------------- | -------- |
+| [0017](0017-resolved-types.md)                      | Resolved types and a temporary checker                          | accepted |
+| [0034](0034-canonical-type-language.md)             | A canonical, self-contained System Fω type                      | proposed |
+| [0036](0036-classes-impls-associated-types.md)      | Classes, impls, associated types, and coherence                 | proposed |
+| [0037](0037-goal-resolution-and-dictionaries.md)    | Deterministic goal discharge, dictionaries, and opaque packages | proposed |
+| [0039](0039-deriving-equality-ordering-and-show.md) | Derived `Eq`, `Ord`, and `Show`                                 | proposed |
 
 ### Backend
 
-| #                                      | Decision                                       | Status   |
-| -------------------------------------- | ---------------------------------------------- | -------- |
-| [0018](0018-values-as-words.md)        | Values as one tagged word                      | accepted |
-| [0019](0019-mir.md)                    | MIR: a uniform SSA CFG over words              | accepted |
-| [0020](0020-wasm-backend.md)           | WASM backend in-tree                           | accepted |
-| [0021](0021-translation-units.md)      | Translation units: one module, one WASM module | accepted |
-| [0022](0022-wasm-lir.md)               | WASM LIR                                       | accepted |
-| [0026](0026-closure-representation.md) | Closure representation                         | accepted |
+| #                                                       | Decision                                                | Status   |
+| ------------------------------------------------------- | ------------------------------------------------------- | -------- |
+| [0018](0018-values-as-words.md)                         | Values as one tagged word                               | accepted |
+| [0019](0019-mir.md)                                     | MIR: a uniform SSA CFG over words                       | accepted |
+| [0020](0020-wasm-backend.md)                            | WASM backend in-tree                                    | accepted |
+| [0021](0021-translation-units.md)                       | Translation units: one module, one WASM module          | accepted |
+| [0022](0022-wasm-lir.md)                                | WASM LIR                                                | accepted |
+| [0026](0026-closure-representation.md)                  | Closure representation                                  | accepted |
+| [0040](0040-representation-of-data-and-dictionaries.md) | Stable tags and uniform words for data and dictionaries | proposed |
 
 ### Debug information
 
@@ -112,6 +119,12 @@ The code wins; the notes are here so that a plan is not written against a stale 
   [0017](0017-resolved-types.md) were written before the back end existed.
   Their "later" statements about MIR, codegen, layouts, and naming are partly outdated;
   treat them as history and check the code.
+
+The records 0034–0040 are `proposed` and are the plan for the ADT and type-class features.
+Until one is accepted, the design notes under `docs/design/` remain the material it is written from,
+and nothing in them is normative.
+In particular, [0017](0017-resolved-types.md) remains the accepted record for resolved types
+while [0034](0034-canonical-type-language.md) is proposed.
 
 ## Adding a record
 

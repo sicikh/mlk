@@ -1,0 +1,59 @@
+// Superclasses as dictionary fields: the impl of a subclass embeds the dictionary of the
+// superclass chosen where it is declared, a bound of the subclass calls a member of the
+// superclass through the projection, and a default of the superclass sees the override
+// ([ADR-0036], [ADR-0037], [ADR-0040]).
+
+//- /main.mlk
+
+pub class Eq[a] =
+    required eq
+    fun eq(x: a, y: a): Bool
+    fun neq(x: a, y: a): Bool = eq(x, y) == false
+end
+
+pub class Less[a] : Eq[a] =
+    fun less(x: a, y: a): Bool
+end
+
+pub data Nat = Zero | Succ
+
+pub impl eq-nat : Eq[Nat] =
+    fun eq(x: Nat, y: Nat): Bool =
+        match x with
+        | Nat::Zero =>
+            match y with
+            | Nat::Zero => true
+            | _ => false
+            end
+        | Nat::Succ =>
+            match y with
+            | Nat::Succ => true
+            | _ => false
+            end
+        end
+end
+
+pub impl less-nat : Less[Nat] =
+    fun less(x: Nat, y: Nat): Bool =
+        match x with
+        | Nat::Zero =>
+            match y with
+            | Nat::Zero => false
+            | _ => true
+            end
+        | _ => false
+        end
+end
+
+pub fun same[a]{eq-a : Eq[a]}(x: a, y: a): Bool = eq-a::eq(x, y)
+
+pub fun below[a]{less-a : Less[a]}(x: a, y: a): Bool = less-a::less(x, y)
+
+pub fun not-same[a]{less-a : Less[a]}(x: a, y: a): Bool = less-a::neq(x, y)
+
+#[entry]
+pub fun main(): Unit =
+    let one = print-bool(same(Nat::Zero, Nat::Zero)) in
+    let two = print-bool(below(Nat::Zero, Nat::Succ)) in
+    let three = print-bool(not-same(Nat::Zero, Nat::Zero)) in
+    print-bool(not-same(Nat::Zero, Nat::Succ))

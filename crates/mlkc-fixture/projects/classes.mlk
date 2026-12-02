@@ -44,3 +44,15 @@ end
 pub fun describe[a]{show-a : Show[a]}(x: a): String = show-a::show(x)
 
 pub fun describe-red(): String = describe(Color::Red)
+
+pub class Less[a] : Eq[a] =
+    fun less(x: a, y: a): Bool
+end
+
+pub impl less-color : Less[Color] =
+    fun less(x: Color, y: Color): Bool = true
+end
+
+pub fun below[a]{less-a : Less[a]}(x: a, y: a): Bool = less-a::less(x, y)
+
+pub fun below-red(): Bool = below(Color::Red, Color::Green)

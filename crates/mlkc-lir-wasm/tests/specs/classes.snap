@@ -9,14 +9,14 @@ expression: snapshot
 Eq::neq:
 ```
 lir (entry b0) ret (ref i31)
-  params: v0: (ref #3), v1: eqref, v2: eqref, v3: eqref
-  locals: 4: (ref #3)
+  params: v0: (ref #5), v1: eqref, v2: eqref, v3: eqref
+  locals: 4: (ref #5)
   b0:
-    v4 = ref.cast (ref #10) v1
-    v5 = array.get #10.0 v4
-    v6(local 4) = ref.cast (ref #3) v5
-    v7 = struct.get #3.0 v6
-    v8 = call-ref #2 v7(v6, v1, v2, v3)
+    v4 = ref.cast (ref #12) v1
+    v5 = array.get #12.0 v4
+    v6(local 4) = ref.cast (ref #5) v5
+    v7 = struct.get #5.0 v6
+    v8 = call-ref #4 v7(v6, v1, v2, v3)
     v9 = i32.const 0
     v10 = i31.get_s v8
     v11 = i32.eq v10, v9
@@ -36,11 +36,11 @@ Structure:
 eq-color::eq:
 ```
 lir (entry b0) ret (ref i31)
-  params: v0: (ref #3), v1: eqref, v2: eqref, v3: eqref
+  params: v0: (ref #5), v1: eqref, v2: eqref, v3: eqref
   locals: 4: (ref i31)
   b0:
-    v5 = ref.cast (ref #6) v2
-    v6 = struct.get #6.0 v5
+    v5 = ref.cast (ref #8) v2
+    v6 = struct.get #8.0 v5
     v7 = i31.get_s v6
     v8 = i32.const 0
     v9 = i32.eq v7, v8
@@ -79,11 +79,11 @@ Structure:
 show-color::show:
 ```
 lir (entry b0) ret eqref
-  params: v0: (ref #5), v1: eqref, v2: eqref
+  params: v0: (ref #7), v1: eqref, v2: eqref
   locals: 3: eqref
   b0:
-    v4 = ref.cast (ref #6) v2
-    v5 = struct.get #6.0 v4
+    v4 = ref.cast (ref #8) v2
+    v5 = struct.get #8.0 v4
     v6 = i31.get_s v5
     v7 = i32.const 0
     v8 = i32.eq v6, v7
@@ -121,13 +121,13 @@ describe:
 ```
 lir (entry b0) ret eqref
   params: v0: eqref, v1: eqref
-  locals: 2: (ref #5)
+  locals: 2: (ref #7)
   b0:
-    v2 = ref.cast (ref #11) v0
-    v3 = array.get #11.0 v2
-    v4(local 2) = ref.cast (ref #5) v3
-    v5 = struct.get #5.0 v4
-    v6 = call-ref #4 v5(v4, v0, v1)
+    v2 = ref.cast (ref #14) v0
+    v3 = array.get #14.0 v2
+    v4(local 2) = ref.cast (ref #7) v3
+    v5 = struct.get #7.0 v4
+    v6 = call-ref #6 v5(v4, v0, v1)
     return v6
 ```
 
@@ -147,10 +147,10 @@ lir (entry b0) ret eqref
   b0:
     v0 = i32.const 0
     v1 = ref.i31 v0
-    v2 = struct.new #7(v1)
+    v2 = struct.new #9(v1)
     v3 = ref.func $2
-    v4 = struct.new #5(v3)
-    v5 = array.new #11(v4)
+    v4 = struct.new #7(v3)
+    v5 = array.new #14(v4)
     v6 = call $3(v5, v2)
     return v6
 ```
@@ -160,4 +160,79 @@ Structure:
 ```
   leaf b0
   return v6
+```
+
+`member impl less-color::less`
+
+less-color::less:
+```
+lir (entry b0) ret (ref i31)
+  params: v0: (ref #5), v1: eqref, v2: eqref, v3: eqref
+  locals: 
+  b0:
+    v4 = i32.const 1
+    v5 = ref.i31 v4
+    return v5
+```
+
+Structure:
+
+```
+  leaf b0
+  return v5
+```
+
+`fun below`
+
+below:
+```
+lir (entry b0) ret (ref i31)
+  params: v0: eqref, v1: eqref, v2: eqref
+  locals: 3: (ref #5)
+  b0:
+    v3 = ref.cast (ref #13) v0
+    v4 = array.get #13.1 v3
+    v5(local 3) = ref.cast (ref #5) v4
+    v6 = struct.get #5.0 v5
+    v7 = call-ref #4 v6(v5, v0, v1, v2)
+    return v7
+```
+
+Structure:
+
+```
+  leaf b0
+  return v7
+```
+
+`fun below-red`
+
+below-red:
+```
+lir (entry b0) ret (ref i31)
+  locals: 
+  b0:
+    v0 = i32.const 0
+    v1 = ref.i31 v0
+    v2 = struct.new #9(v1)
+    v3 = i32.const 1
+    v4 = ref.i31 v3
+    v5 = struct.new #10(v4)
+    v6 = ref.func $1
+    v7 = struct.new #5(v6)
+    v8 = ref.func $0
+    v9 = struct.new #5(v8)
+    v10 = array.new #12(v7, v9)
+    v11 = ref.func $5
+    v12 = struct.new #5(v11)
+    v13 = array.new #13(v10, v12)
+    v14 = call $6(v13, v2, v5)
+    return v14
+```
+
+Structure:
+
+```
+  leaf b0
+  return v14
 ```

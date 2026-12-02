@@ -23,6 +23,13 @@ pub enum Evidence {
         goal: ClassApplication,
         /// The dictionaries of the impl's context, in the order the context declares them.
         context: Vec<Evidence>,
+        /// The dictionaries of the superclasses of the class, in declaration order.
+        ///
+        /// They are chosen where the impl is declared, against the impl's own context, and
+        /// they come first in the dictionary ([ADR-0040]).
+        ///
+        /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+        superclasses: Vec<Evidence>,
     },
     /// The dictionary the enclosing declaration receives under a binder: its index in the
     /// declaration's constraints.

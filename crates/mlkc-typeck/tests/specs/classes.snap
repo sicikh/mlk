@@ -10,6 +10,8 @@ expression: snapshot
 MODULE TYPES
   fun describe: ('0) -> String
   fun describe-red: () -> String
+  fun below: ('0, '0) -> Bool
+  fun below-red: () -> Bool
   data Color = Red | Green | Blue
   data Level = Low | High
   class Eq
@@ -25,9 +27,14 @@ MODULE TYPES
   class Show
     parameter: Type
     member show: ('0) -> String
+  class Less
+    parameter: Type
+    superclass: Eq['0]
+    member less: ('0, '0) -> Bool
   impl level-eq: Eq[Level]
   impl eq-color: Eq[Color]
   impl show-color: Show[Color]
+  impl less-color: Less[Color]
 ```
 
 ### Checked Bodies
@@ -90,4 +97,35 @@ CHECKED BODY
   expr #0: (Color) -> String
   expr #1: Color
   expr #2: String
+```
+
+`member impl less-color::less`
+
+```
+CHECKED BODY
+  expr #0: Bool
+  pat #0: Color
+  pat #1: Color
+```
+
+`fun below`
+
+```
+CHECKED BODY
+  expr #0: ('0, '0) -> Bool
+  expr #1: '0
+  expr #2: '0
+  expr #3: Bool
+  pat #0: '0
+  pat #1: '0
+```
+
+`fun below-red`
+
+```
+CHECKED BODY
+  expr #0: (Color, Color) -> Bool
+  expr #1: Color
+  expr #2: Color
+  expr #3: Bool
 ```

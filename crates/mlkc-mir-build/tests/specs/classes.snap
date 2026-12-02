@@ -174,3 +174,89 @@ fun describe-red (entry b0)
     v3 = call fun describe(v2, v0)
     return v3
 ```
+
+`member impl less-color::less`
+
+CFG form:
+
+```
+fun less (entry b0)
+  params: v0: dict Less[Color], v1: '0, v2: '0
+  b0:
+    l0 = use v0
+    l1(x) = use v1
+    l2(y) = use v2
+    l3 = const true
+    return l3
+```
+
+SSA form:
+
+```
+fun less (entry b0)
+  params: v0: dict Less[Color], v1: '0, v2: '0
+  b0:
+    v3 = const true
+    return v3
+```
+
+`fun below`
+
+CFG form:
+
+```
+fun below (entry b0)
+  params: v0: dict Less['0], v1: '0, v2: '0
+  b0:
+    l0 = use v0
+    l1(x) = use v1
+    l2(y) = use v2
+    l4 = use l1
+    l5 = use l2
+    l3 = call Less#1.l0(l0, l4, l5)
+    return l3
+```
+
+SSA form:
+
+```
+fun below (entry b0)
+  params: v0: dict Less['0], v1: '0, v2: '0
+  b0:
+    v3 = call Less#1.v0(v0, v1, v2)
+    return v3
+```
+
+`fun below-red`
+
+CFG form:
+
+```
+fun below-red (entry b0)
+  b0:
+    l1 = data Color::#0 ()
+    l2 = data Color::#1 ()
+    l3 = fun eq as a value
+    l4 = fun neq as a value
+    l5 = dictionary Eq (l3, l4)
+    l6 = fun less as a value
+    l7 = dictionary Less (l5, l6)
+    l0 = call fun below(l7, l1, l2)
+    return l0
+```
+
+SSA form:
+
+```
+fun below-red (entry b0)
+  b0:
+    v0 = data Color::#0 ()
+    v1 = data Color::#1 ()
+    v2 = fun eq as a value
+    v3 = fun neq as a value
+    v4 = dictionary Eq (v2, v3)
+    v5 = fun less as a value
+    v6 = dictionary Less (v4, v5)
+    v7 = call fun below(v6, v0, v1)
+    return v7
+```

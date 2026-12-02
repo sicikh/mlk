@@ -16,6 +16,10 @@ SCOPE
     value: fun describe in module #3 (public)
   describe-red
     value: fun describe-red in module #3 (public)
+  below
+    value: fun below in module #3 (public)
+  below-red
+    value: fun below-red in module #3 (public)
   Int
     ty: data Int in module #0 (private)
   Unit

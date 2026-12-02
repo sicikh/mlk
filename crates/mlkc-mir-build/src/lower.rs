@@ -1546,8 +1546,12 @@ impl Lowerer<'_, '_> {
                     Some(ValueMember::Member(member)) => {
                         return self.member_callee(member, expr);
                     },
-                    Some(ValueMember::Binder { binder, member }) => {
-                        return self.binder_callee(binder, member, expr);
+                    Some(ValueMember::Binder {
+                        binder,
+                        member,
+                        superclass,
+                    }) => {
+                        return self.binder_callee(binder, member, superclass, expr);
                     },
                     _ => {},
                 }
@@ -1592,11 +1596,12 @@ impl Lowerer<'_, '_> {
 
     /// Resolves a call of a class or impl member ([ADR-0037]).
     ///
-    /// A member body of an impl calls the member of the impl directly: the dictionary the body
-    /// was entered with is the dictionary of the impl, and it is the first argument of the
-    /// call. A body of a class reads the member through its own dictionary, so that the impl's
-    /// override is what the call sees ([ADR-0040]).
+    /// A member body reads the member through the dictionary the body was entered with, so that
+    /// the impl's override is what the call sees ([ADR-0040]). A method of a direct superclass
+    /// is read through the superclass dictionary, which is a field of the receiver before the
+    /// methods ([ADR-0036]).
     ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
     /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
     /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
     fn member_callee(
@@ -1641,39 +1646,103 @@ impl Lowerer<'_, '_> {
             .deps
             .types(class.module)
             .and_then(|types| types.class(&class))
+            .cloned()
             .unwrap_or_else(|| ice!("a class the check read to have a shape"));
-        let position = class_shape
-            .methods()
-            .iter()
-            .position(|method| method.member().name == member.name)
-            .unwrap_or_else(|| {
-                ice!(
-                    "the lowering met a call of the member `{}`, which the class does not \
-                     declare",
-                    member.name,
+        let (dictionary_args, dispatch_class, dispatch_shape, position, dictionary) =
+            if let Some(position) = class_shape
+                .methods()
+                .iter()
+                .position(|method| method.member().name == member.name)
+            {
+                (
+                    receiver_args.clone(),
+                    class.clone(),
+                    class_shape.clone(),
+                    position,
+                    Operand::Local(receiver),
                 )
-            });
-        let index = class_shape.superclasses().len() as u32 + position as u32;
-        let Ty::Fn { params, ret } = class_shape.methods()[position].ty() else {
+            } else {
+                let mut found = None;
+
+                for (index, superclass) in class_shape.superclasses().iter().enumerate() {
+                    let args: Vec<Ty> = superclass
+                        .args()
+                        .iter()
+                        .map(|arg| arg.substitute(class_shape.parameters(), &receiver_args))
+                        .collect();
+                    let super_class = superclass.class().clone();
+                    let Some(super_shape) = self
+                        .deps
+                        .types(super_class.module)
+                        .and_then(|types| types.class(&super_class))
+                        .cloned()
+                    else {
+                        continue;
+                    };
+
+                    if let Some(position) = super_shape
+                        .methods()
+                        .iter()
+                        .position(|method| method.member().name == member.name)
+                    {
+                        found = Some((index, super_class, super_shape, position, args));
+                        break;
+                    }
+                }
+
+                let Some((index, super_class, super_shape, position, args)) = found else {
+                    ice!(
+                        "the lowering met a call of the member `{}`, which the class and its \
+                         superclasses do not declare",
+                        member.name,
+                    )
+                };
+                let ty = Ty::Dict {
+                    class: super_class.clone(),
+                    args: args.clone(),
+                };
+                let span = Span::dummy();
+                let slot = self.slot(span, None, ty);
+
+                self.assign(
+                    Place::Local(slot),
+                    Rvalue::DictionaryField {
+                        class: class.clone(),
+                        dictionary: Operand::Local(receiver),
+                        index: index as u32,
+                    },
+                    span,
+                );
+
+                (
+                    args,
+                    super_class,
+                    super_shape,
+                    position,
+                    Operand::Local(slot),
+                )
+            };
+        let index = dispatch_shape.superclasses().len() as u32 + position as u32;
+        let Ty::Fn { params, ret } = dispatch_shape.methods()[position].ty() else {
             ice!("a class method whose type is not a function type")
         };
         let receiver_ty = Ty::Dict {
-            class: class.clone(),
-            args: receiver_args,
+            class: dispatch_class.clone(),
+            args: dictionary_args,
         };
         let mut all = Vec::with_capacity(1 + params.len());
 
         all.push(receiver_ty);
         all.extend(params.iter().cloned());
 
-        let mut dictionaries = vec![Operand::Local(receiver)];
+        let mut dictionaries = vec![dictionary.clone()];
 
         dictionaries.extend(self.evidence(expr));
 
         (
             Callee::Dictionary {
-                class,
-                dictionary: Operand::Local(receiver),
+                class: dispatch_class,
+                dictionary,
                 index,
                 ty: Ty::function(all, ret.as_ref().clone()),
             },
@@ -1685,14 +1754,17 @@ impl Lowerer<'_, '_> {
     ///
     /// The binder is a hidden dictionary parameter of the body, and the member is one field of
     /// it; the dictionary is the first argument of the call, as it is for a sibling read in a
-    /// class body ([ADR-0040]).
+    /// class body ([ADR-0040]). A member of a direct superclass is read through the superclass
+    /// dictionary the binder's dictionary carries before its own methods ([ADR-0036]).
     ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
     /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
     /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
     fn binder_callee(
         &mut self,
         binder: usize,
         member: mlkc_hir_def::MemberLoc,
+        superclass: Option<u32>,
         expr: ExprId,
     ) -> (Callee, Vec<Operand>) {
         let applications = self.binder_applications();
@@ -1707,39 +1779,109 @@ impl Lowerer<'_, '_> {
             .deps
             .types(class.module)
             .and_then(|types| types.class(&class))
+            .cloned()
             .unwrap_or_else(|| ice!("a class a binder names to have a shape"));
-        let position = class_shape
-            .methods()
-            .iter()
-            .position(|method| method.member() == &member)
-            .unwrap_or_else(|| {
-                ice!(
-                    "the lowering met a call of the member `{}`, which the binder's class does \
-                     not declare",
-                    member.name,
-                )
-            });
-        let index = class_shape.superclasses().len() as u32 + position as u32;
-        let Ty::Fn { params, ret } = class_shape.methods()[position].ty() else {
+        let (dictionary_args, dispatch_class, dispatch_shape, position, dictionary) =
+            match superclass {
+                None => {
+                    let position = class_shape
+                        .methods()
+                        .iter()
+                        .position(|method| method.member() == &member)
+                        .unwrap_or_else(|| {
+                            ice!(
+                                "the lowering met a call of the member `{}`, which the binder's \
+                                 class does not declare",
+                                member.name,
+                            )
+                        });
+
+                    (
+                        application.args().to_vec(),
+                        class.clone(),
+                        class_shape,
+                        position,
+                        self.assumption_operand(binder),
+                    )
+                },
+                Some(super_index) => {
+                    let Some(superclass) = class_shape.superclasses().get(super_index as usize)
+                    else {
+                        ice!(
+                            "the lowering met a call of a superclass #{super_index}, which the \
+                             class does not have"
+                        )
+                    };
+                    let args: Vec<Ty> = superclass
+                        .args()
+                        .iter()
+                        .map(|arg| arg.substitute(class_shape.parameters(), application.args()))
+                        .collect();
+                    let super_class = superclass.class().clone();
+                    let super_shape = self
+                        .deps
+                        .types(super_class.module)
+                        .and_then(|types| types.class(&super_class))
+                        .cloned()
+                        .unwrap_or_else(|| ice!("a superclass to have a shape"));
+                    let position = super_shape
+                        .methods()
+                        .iter()
+                        .position(|method| method.member() == &member)
+                        .unwrap_or_else(|| {
+                            ice!(
+                                "the lowering met a call of the member `{}`, which the \
+                                 superclass does not declare",
+                                member.name,
+                            )
+                        });
+                    let base = self.assumption_operand(binder);
+                    let ty = Ty::Dict {
+                        class: super_class.clone(),
+                        args: args.clone(),
+                    };
+                    let span = Span::dummy();
+                    let slot = self.slot(span, None, ty);
+
+                    self.assign(
+                        Place::Local(slot),
+                        Rvalue::DictionaryField {
+                            class: class.clone(),
+                            dictionary: base,
+                            index: super_index,
+                        },
+                        span,
+                    );
+
+                    (
+                        args,
+                        super_class,
+                        super_shape,
+                        position,
+                        Operand::Local(slot),
+                    )
+                },
+            };
+        let index = dispatch_shape.superclasses().len() as u32 + position as u32;
+        let Ty::Fn { params, ret } = dispatch_shape.methods()[position].ty() else {
             ice!("a class method whose type is not a function type")
         };
         let receiver = Ty::Dict {
-            class: class.clone(),
-            args: application.args().to_vec(),
+            class: dispatch_class.clone(),
+            args: dictionary_args,
         };
         let mut all = Vec::with_capacity(1 + params.len());
 
         all.push(receiver);
         all.extend(params.iter().cloned());
 
-        let dictionary = self.assumption_operand(binder);
         let mut hidden = vec![dictionary.clone()];
 
         hidden.extend(self.evidence(expr));
 
         (
             Callee::Dictionary {
-                class,
+                class: dispatch_class,
                 dictionary,
                 index,
                 ty: Ty::function(all, ret.as_ref().clone()),
@@ -1758,22 +1900,17 @@ impl Lowerer<'_, '_> {
     /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
     /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
     fn assumption_operand(&mut self, index: usize) -> Operand {
-        let contexts = self.context_applications();
+        let layout = self.assumption_layout();
 
-        if index < contexts.len() {
+        if let Some((base_class, offset, applications)) = &layout
+            && index < applications.len()
+        {
             let Some(receiver) = self.receiver else {
                 ice!("the lowering met a context assumption of a body that is not a member")
             };
-            let application = contexts[index].clone();
-            let class = application.class().clone();
-            let class_shape = self
-                .deps
-                .types(class.module)
-                .and_then(|types| types.class(&class))
-                .unwrap_or_else(|| ice!("a class a context binder names to have a shape"));
-            let offset = class_shape.superclasses().len() + class_shape.methods().len();
+            let application = applications[index].clone();
             let ty = Ty::Dict {
-                class: class.clone(),
+                class: application.class().clone(),
                 args: application.args().to_vec(),
             };
             let span = Span::dummy();
@@ -1782,9 +1919,9 @@ impl Lowerer<'_, '_> {
             self.assign(
                 Place::Local(slot),
                 Rvalue::DictionaryField {
-                    class,
+                    class: base_class.clone(),
                     dictionary: Operand::Local(receiver),
-                    index: (offset + index) as u32,
+                    index: offset.saturating_add(index) as u32,
                 },
                 span,
             );
@@ -1792,7 +1929,10 @@ impl Lowerer<'_, '_> {
             return Operand::Local(slot);
         }
 
-        let own = index - contexts.len();
+        let own = index
+            - layout
+                .as_ref()
+                .map_or(0, |(_, _, applications)| applications.len());
 
         match self.dictionaries.get(own) {
             Some(slot) => Operand::Local(*slot),
@@ -1804,20 +1944,39 @@ impl Lowerer<'_, '_> {
         }
     }
 
-    /// The applications of the impl context the body reads, in declaration order.
-    fn context_applications(&self) -> Vec<ClassApplication> {
+    /// The dictionaries a member body reads that are not hidden parameters of the body: the
+    /// class of the receiver, where the first of them stands in the dictionary, and their
+    /// applications in declaration order ([ADR-0036], [ADR-0037]).
+    ///
+    /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn assumption_layout(
+        &self,
+    ) -> Option<(
+        EntityLoc<mlkc_hir_def::ClassLoc>,
+        usize,
+        Vec<ClassApplication>,
+    )> {
         let BodyLoc::Member(member) = &self.origin.item else {
-            return Vec::new();
+            return None;
         };
-        let MemberOwner::Impl(implementation) = &member.owner else {
-            return Vec::new();
-        };
+        let types = self.deps.types(self.module)?;
 
-        self.deps
-            .types(self.module)
-            .and_then(|types| types.implementation(implementation))
-            .map(|shape| shape.constraints().to_vec())
-            .unwrap_or_default()
+        match &member.owner {
+            MemberOwner::Impl(implementation) => {
+                let shape = types.implementation(implementation)?;
+                let class = shape.head()?.class().clone();
+                let class_shape = types.class(&class)?;
+                let offset = class_shape.superclasses().len() + class_shape.methods().len();
+
+                Some((class, offset, shape.constraints().to_vec()))
+            },
+            MemberOwner::Class(class) => {
+                let shape = types.class(class)?;
+
+                Some((class.clone(), 0, shape.superclasses().to_vec()))
+            },
+        }
     }
 
     /// The class applications the constraints of the body bind, in declaration order.
@@ -1897,13 +2056,56 @@ impl Lowerer<'_, '_> {
     ///
     /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
     fn evidence_operand(&mut self, evidence: &Evidence) -> Operand {
+        self.evidence_operand_in(evidence, None)
+    }
+
+    /// One dictionary a call or an impl discharges, evaluated with the assumptions its evidence
+    /// refers to ([ADR-0037]).
+    ///
+    /// The assumptions are the body's own where they are `None`, and the dictionaries of an
+    /// impl's context where the evidence of a superclass was recorded against them.
+    ///
+    /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    fn evidence_operand_in(
+        &mut self,
+        evidence: &Evidence,
+        assumptions: Option<&[Operand]>,
+    ) -> Operand {
         match evidence {
-            Evidence::Assumption(index) => self.assumption_operand(*index),
+            Evidence::Assumption(index) => {
+                match assumptions {
+                    Some(assumptions) => {
+                        assumptions.get(*index).cloned().unwrap_or_else(|| {
+                            ice!(
+                                "the lowering met an assumption #{index} the context does not bind"
+                            )
+                        })
+                    },
+                    None => self.assumption_operand(*index),
+                }
+            },
             Evidence::Impl {
                 implementation,
                 goal,
                 context,
-            } => Operand::Local(self.dictionary_of(implementation, goal, context)),
+                superclasses,
+            } => {
+                let context_dictionaries: Vec<Operand> = context
+                    .iter()
+                    .map(|evidence| self.evidence_operand_in(evidence, assumptions))
+                    .collect();
+                let superclass_dictionaries: Vec<Operand> = superclasses
+                    .iter()
+                    .map(|evidence| self.evidence_operand_in(evidence, Some(&context_dictionaries)))
+                    .collect();
+
+                Operand::Local(self.dictionary_of(
+                    implementation,
+                    goal,
+                    &superclass_dictionaries,
+                    &context_dictionaries,
+                ))
+            },
             Evidence::Error => {
                 ice!(
                     "the lowering met a call whose constraint the check could not discharge, and the \
@@ -1925,7 +2127,8 @@ impl Lowerer<'_, '_> {
         &mut self,
         implementation: &EntityLoc<ImplLoc>,
         goal: &ClassApplication,
-        context: &[Evidence],
+        superclasses: &[Operand],
+        context: &[Operand],
     ) -> LocalId {
         if implementation.module != self.module {
             ice!(
@@ -1941,15 +2144,10 @@ impl Lowerer<'_, '_> {
             .types(class.module)
             .and_then(|types| types.class(&class))
             .unwrap_or_else(|| ice!("a class a goal solved to have a shape"));
+        let mut fields =
+            Vec::with_capacity(superclasses.len() + class_shape.methods().len() + context.len());
 
-        if !class_shape.superclasses().is_empty() {
-            ice!(
-                "the lowering met a dictionary of a class with a superclass, which is not built \
-                 yet"
-            );
-        }
-
-        let mut fields = Vec::with_capacity(class_shape.methods().len() + context.len());
+        fields.extend(superclasses.iter().cloned());
 
         for method in class_shape.methods() {
             let member = self
@@ -1972,9 +2170,7 @@ impl Lowerer<'_, '_> {
             fields.push(Operand::Local(slot));
         }
 
-        for evidence in context {
-            fields.push(self.evidence_operand(evidence));
-        }
+        fields.extend(context.iter().cloned());
 
         let ty = Ty::Dict {
             class: class.clone(),

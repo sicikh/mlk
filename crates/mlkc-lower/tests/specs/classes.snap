@@ -70,6 +70,29 @@ ITEM TREE
   fun describe-red  @2.8
     visibility: public
     ret: String -> use String
+  class Less  @2.9
+    visibility: public
+    parameter a: Type
+    superclass: Eq[a -> typevar class Less[0]] -> class Eq
+    member less:
+    param: a -> typevar class Less[0]
+    param: a -> typevar class Less[0]
+    ret: Bool -> use Bool
+  impl less-color  @2.10
+    visibility: public
+    head: Less[Color -> data Color] -> class Less
+    member less:
+    param: Color -> data Color
+    param: Color -> data Color
+    ret: Bool -> use Bool
+  fun below  @2.11
+    visibility: public
+    param: a -> typevar fun below[0]
+    param: a -> typevar fun below[0]
+    ret: Bool -> use Bool
+  fun below-red  @2.12
+    visibility: public
+    ret: Bool -> use Bool
   use Int  prelude
     path: std::prelude::Int
     visibility: private
@@ -195,4 +218,60 @@ exprs
 paths
   path#0  describe -> fun describe
   path#1  Color::Red -> unresolved
+```
+
+`member impl less-color::less`
+
+```
+BODY member impl less-color::less in module #3
+
+root expr#0
+params
+  pat#0
+  pat#1
+exprs
+  expr#0  literal true
+pats
+  pat#0  bind x
+  pat#1  bind y
+```
+
+`fun below`
+
+```
+BODY fun below in module #3
+
+root expr#3
+params
+  pat#0
+  pat#1
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  path path#2
+  expr#3  call expr#0 (expr#1, expr#2)
+pats
+  pat#0  bind x
+  pat#1  bind y
+paths
+  path#0  less-a::less -> unresolved
+  path#1  x -> binding pat#0
+  path#2  y -> binding pat#1
+```
+
+`fun below-red`
+
+```
+BODY fun below-red in module #3
+
+root expr#3
+exprs
+  expr#0  path path#0
+  expr#1  path path#1
+  expr#2  path path#2
+  expr#3  call expr#0 (expr#1, expr#2)
+paths
+  path#0  below -> fun below
+  path#1  Color::Red -> unresolved
+  path#2  Color::Green -> unresolved
 ```

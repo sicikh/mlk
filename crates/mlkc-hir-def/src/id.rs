@@ -551,6 +551,11 @@ pub enum ValueMember {
         binder: usize,
         /// The method of the class the binder is for.
         member: MemberLoc,
+        /// The superclass of the binder's class the method belongs to, by its place among the
+        /// class's superclasses; `None` for a method of the class itself ([ADR-0036]).
+        ///
+        /// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+        superclass: Option<u32>,
     },
 }
 

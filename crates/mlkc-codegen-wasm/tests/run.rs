@@ -84,6 +84,16 @@ runs! {
     // [adr-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
     // [adr-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
     contexts: "contexts",
+
+    // Superclasses as dictionary fields: the impl of a subclass embeds the dictionary of the
+    // superclass chosen where it is declared, a bound of the subclass calls a member of the
+    // superclass through the projection, and a default of the superclass sees the override
+    // ([ADR-0036], [ADR-0037], [ADR-0040]).
+    //
+    // [adr-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+    // [adr-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+    // [adr-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+    superclasses: "superclasses",
 }
 
 /// Runs the run `name`, and checks it against its snapshot.

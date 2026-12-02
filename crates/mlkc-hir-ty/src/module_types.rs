@@ -290,7 +290,11 @@ impl ModuleTypes {
     /// [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
     pub fn member_assumptions(&self, member: &MemberLoc) -> Vec<crate::ClassApplication> {
         let mut assumptions = match &member.owner {
-            MemberOwner::Class(_) => Vec::new(),
+            MemberOwner::Class(class) => {
+                self.class(class)
+                    .map(|shape| shape.superclasses().to_vec())
+                    .unwrap_or_default()
+            },
             MemberOwner::Impl(implementation) => {
                 self.implementation(implementation)
                     .map(|shape| shape.constraints().to_vec())

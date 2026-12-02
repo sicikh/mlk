@@ -125,8 +125,57 @@ impl<'a> Solver<'a> {
                     }
                 }
 
+                // The superclass dictionaries are chosen where the impl is declared, against
+                // the impl's own context, and they are the first fields of the dictionary
+                // ([ADR-0040]). The search reads the impl's module, not the module of the use
+                // ([ADR-0037]).
+                //
+                // [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
+                // [ADR-0040]: ../../docs/adr/0040-representation-of-data-and-dictionaries.md
+                let mut superclasses = Vec::new();
+
                 if usable {
-                    candidates.push((entity.clone(), evidence, goal.clone()));
+                    let class_shape = self
+                        .deps
+                        .types(class.module)
+                        .and_then(|types| types.class(class));
+                    let assumptions: Vec<ClassApplication> = shape
+                        .constraints()
+                        .iter()
+                        .map(|context| substitute_application(context, &bindings))
+                        .collect();
+
+                    if let Some(class_shape) = class_shape {
+                        let solver = Solver {
+                            deps: self.deps,
+                            module: entity.module,
+                            assumptions: &assumptions,
+                        };
+
+                        for superclass in class_shape.superclasses() {
+                            // The superclass names the class's parameters: the goal fixes them.
+                            let args: Vec<Ty> = superclass
+                                .args()
+                                .iter()
+                                .map(|arg| arg.substitute(class_shape.parameters(), goal.args()))
+                                .collect();
+                            let goal = ClassApplication::new(superclass.class().clone(), args);
+
+                            match solver.solve_goal(&goal, visiting) {
+                                GoalResult::Solved(found) => superclasses.push(found),
+                                GoalResult::Deferred
+                                | GoalResult::Unsatisfied
+                                | GoalResult::Ambiguous(_) => {
+                                    usable = false;
+                                    break;
+                                },
+                            }
+                        }
+                    }
+                }
+
+                if usable {
+                    candidates.push((entity.clone(), evidence, superclasses, goal.clone()));
                 }
             }
         }
@@ -136,14 +185,16 @@ impl<'a> Solver<'a> {
         match candidates.len() {
             0 => GoalResult::Unsatisfied,
             1 => {
-                let (implementation, context, goal) = candidates.pop().unwrap_or_else(|| {
-                    unreachable!("a candidate of one is a candidate");
-                });
+                let (implementation, context, superclasses, goal) =
+                    candidates.pop().unwrap_or_else(|| {
+                        unreachable!("a candidate of one is a candidate");
+                    });
 
                 GoalResult::Solved(Evidence::Impl {
                     implementation,
                     goal,
                     context,
+                    superclasses,
                 })
             },
             _ => {

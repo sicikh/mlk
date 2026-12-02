@@ -770,7 +770,8 @@ impl Checker<'_> {
                     && path.segments[0].args.is_empty()
                     && let Some(name) = path.root.name()
                     && let Some(binder) = self.binder_names.iter().position(|binder| binder == name)
-                    && let Some((member, ty)) = self.binder_member(binder, &path.segments[0].name)
+                    && let Some((member, ty, superclass)) =
+                        self.binder_member(binder, &path.segments[0].name)
                 {
                     if position == Position::Value {
                         self.report(TypeError::NotAValue { name: name.clone() }, expr);
@@ -778,8 +779,11 @@ impl Checker<'_> {
                         return InferTy::Error;
                     }
 
-                    self.value_members
-                        .insert(expr, ValueMember::Binder { binder, member });
+                    self.value_members.insert(expr, ValueMember::Binder {
+                        binder,
+                        member,
+                        superclass,
+                    });
 
                     return InferTy::of(&ty);
                 }
@@ -1075,20 +1079,60 @@ impl Checker<'_> {
     /// application gives it ([ADR-0037]).
     ///
     /// [ADR-0037]: ../../docs/adr/0037-goal-resolution-and-dictionaries.md
-    fn binder_member(&self, binder: usize, name: &Name) -> Option<(mlkc_hir_def::MemberLoc, Ty)> {
+    fn binder_member(
+        &self,
+        binder: usize,
+        name: &Name,
+    ) -> Option<(mlkc_hir_def::MemberLoc, Ty, Option<u32>)> {
         let applications = self.assumptions();
         let application = applications.get(binder)?;
         let types = self.deps.types(application.class().module)?;
         let class = types.class(application.class())?;
-        let method = class
+
+        if let Some(method) = class
             .methods()
             .iter()
-            .find(|method| &method.member().name == name)?;
-        let ty = method
-            .ty()
-            .substitute(class.parameters(), application.args());
+            .find(|method| &method.member().name == name)
+        {
+            let ty = method
+                .ty()
+                .substitute(class.parameters(), application.args());
 
-        Some((method.member().clone(), ty))
+            return Some((method.member().clone(), ty, None));
+        }
+
+        // A method of a direct superclass resolves under the subclass's constraint, through the
+        // superclass dictionary the subclass dictionary carries ([ADR-0036]).
+        //
+        // [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+        for (index, superclass) in class.superclasses().iter().enumerate() {
+            let args: Vec<Ty> = superclass
+                .args()
+                .iter()
+                .map(|arg| arg.substitute(class.parameters(), application.args()))
+                .collect();
+            let superclass = ClassApplication::new(superclass.class().clone(), args);
+            let Some(super_types) = self.deps.types(superclass.class().module) else {
+                continue;
+            };
+            let Some(super_shape) = super_types.class(superclass.class()) else {
+                continue;
+            };
+            let Some(method) = super_shape
+                .methods()
+                .iter()
+                .find(|method| &method.member().name == name)
+            else {
+                continue;
+            };
+            let ty = method
+                .ty()
+                .substitute(super_shape.parameters(), superclass.args());
+
+            return Some((method.member().clone(), ty, Some(index as u32)));
+        }
+
+        None
     }
 
     /// The constraints the enclosing function or impl binds, which discharge a goal by name.
@@ -1926,6 +1970,8 @@ fn class_members(
                         (method.member().clone(), method.ty().clone()),
                     );
                 }
+
+                insert_superclass_members(types, &mut members, shape, shape.parameters());
             }
         },
         mlkc_hir_def::MemberOwner::Impl(implementation) => {
@@ -1950,11 +1996,50 @@ fn class_members(
                             )
                         });
                 }
+
+                insert_superclass_members(types, &mut members, class, head.args());
             }
         },
     }
 
     members
+}
+
+/// Adds the methods of the direct superclasses of `class` to the members a body names.
+///
+/// A superclass method resolves under the subclass's constraint, through the superclass
+/// dictionary the subclass dictionary carries ([ADR-0036]).
+///
+/// [ADR-0036]: ../../docs/adr/0036-classes-impls-associated-types.md
+fn insert_superclass_members(
+    types: &mlkc_hir_ty::ModuleTypes,
+    members: &mut FxHashMap<Name, (mlkc_hir_def::MemberLoc, Ty)>,
+    class: &mlkc_hir_ty::ClassType,
+    args: &[Ty],
+) {
+    for superclass in class.superclasses() {
+        let super_args: Vec<Ty> = superclass
+            .args()
+            .iter()
+            .map(|arg| arg.substitute(class.parameters(), args))
+            .collect();
+        let Some(super_shape) = types.class(superclass.class()) else {
+            continue;
+        };
+
+        for method in super_shape.methods() {
+            members
+                .entry(method.member().name.clone())
+                .or_insert_with(|| {
+                    (
+                        method.member().clone(),
+                        method
+                            .ty()
+                            .substitute(super_shape.parameters(), &super_args),
+                    )
+                });
+        }
+    }
 }
 
 /// The names of the constraint binders the declaration of `owner` writes, in order.

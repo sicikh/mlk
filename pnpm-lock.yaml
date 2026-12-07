@@ -167,8 +167,8 @@ importers:
   .:
     devDependencies:
       tombi:
-        specifier: 1.11.3
-        version: 1.11.3
+        specifier: 1.11.4
+        version: 1.11.4
 
   packages/wasm: {}
 
@@ -204,13 +204,13 @@ importers:
         version: 1.8.1
       '@sveltejs/adapter-static':
         specifier: ^4.0.1
-        version: 4.0.1(@sveltejs/kit@3.4.1(@sveltejs/vite-plugin-svelte@7.3.2(svelte@5.59.2)(vite@8.4.0(@types/node@26.6.11)))(svelte@5.59.2)(typescript@6.0.3)(vite@8.4.0(@types/node@26.6.11)))
+        version: 4.0.1(@sveltejs/kit@3.4.1(@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.60.2)(vite@8.4.1(@types/node@26.6.11)))(svelte@5.60.2)(typescript@6.0.3)(vite@8.4.1(@types/node@26.6.11)))
       '@sveltejs/kit':
         specifier: ^3.4.1
-        version: 3.4.1(@sveltejs/vite-plugin-svelte@7.3.2(svelte@5.59.2)(vite@8.4.0(@types/node@26.6.11)))(svelte@5.59.2)(typescript@6.0.3)(vite@8.4.0(@types/node@26.6.11))
+        version: 3.4.1(@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.60.2)(vite@8.4.1(@types/node@26.6.11)))(svelte@5.60.2)(typescript@6.0.3)(vite@8.4.1(@types/node@26.6.11))
       '@sveltejs/vite-plugin-svelte':
-        specifier: ^7.3.2
-        version: 7.3.2(svelte@5.59.2)(vite@8.4.0(@types/node@26.6.11))
+        specifier: ^7.3.3
+        version: 7.3.3(svelte@5.60.2)(vite@8.4.1(@types/node@26.6.11))
       '@types/node':
         specifier: ^26.6.11
         version: 26.6.11
@@ -218,20 +218,20 @@ importers:
         specifier: ^1.96.0
         version: 1.96.0
       svelte:
-        specifier: ^5.59.2
-        version: 5.59.2
+        specifier: ^5.60.2
+        version: 5.60.2
       svelte-check:
         specifier: ^4.7.9
-        version: 4.7.9(picomatch@4.0.7)(svelte@5.59.2)(typescript@6.0.3)
+        version: 4.7.9(picomatch@4.0.7)(svelte@5.60.2)(typescript@6.0.3)
       typescript:
         specifier: ^6.0.3
         version: 6.0.3
       vite:
-        specifier: ^8.4.0
-        version: 8.4.0(@types/node@26.6.11)
+        specifier: ^8.4.1
+        version: 8.4.1(@types/node@26.6.11)
       vitest:
         specifier: ^5.1.2
-        version: 5.1.2(@types/node@26.6.11)(vite@8.4.0(@types/node@26.6.11))
+        version: 5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11))
 
 packages:
 
@@ -550,67 +550,67 @@ packages:
     resolution: {integrity: sha512-VT3qmUb8pRV2QrZjd8iAmtg8lf4W0TIjZbvXtz5MKei/q96teWZgGJyyidJzOjzZzvdq616eSRVeMYIQChUTAQ==}
     engines: {node: '>= 18.0.0'}
 
-  '@sveltejs/vite-plugin-svelte@7.3.2':
-    resolution: {integrity: sha512-86J4nBLeTqYYIx/paBIRqYJMFYlpTS2sepUdQ6tUyU1jxqRV72ejOrIV2wsqlOsKlkM+h0G1SgwoHI30N+n9CA==}
+  '@sveltejs/vite-plugin-svelte@7.3.3':
+    resolution: {integrity: sha512-DRlbdAR4JPByiz+9MIUCS101Mx5xLHRAdj85qc0QJurwjsaS+0wt+pyDPqi7iN957mo+LqVqgKeN/F9iv7vqeQ==}
     engines: {node: ^20.19 || ^22.12 || >=24}
     peerDependencies:
       svelte: ^5.46.4
       vite: ^8.0.0-beta.7 || ^8.0.0
 
-  '@tombi-toml/cli-darwin-arm64@1.11.3':
-    resolution: {integrity: sha512-ZPqwslc99taQzp0Dr7o/9EpeCeG/FjNLwnxMK+RSQBjaTAlQEsN+6c/Zn1NdDUrw2IoE8hKeYd//wKWM6rKB9w==}
+  '@tombi-toml/cli-darwin-arm64@1.11.4':
+    resolution: {integrity: sha512-Ga3kMvFVqaF0YWfr2zgLXAfT12IcHEPQWmVzcuHFfzbUmEFtfOoo4+P+J+f8zdJpCGp5u7F3ERxN7SSVivwhew==}
     engines: {node: '>=14.0.0'}
     cpu: [arm64]
     os: [darwin]
 
-  '@tombi-toml/cli-darwin-x64@1.11.3':
-    resolution: {integrity: sha512-C1vHZM2JzIP2PJi2qfSjEsdpegDw7i7Kk0Zr2Z0lMxqXykRWZnTmO9xE2eJTHlDTUOSlDO5+chJ20+ln4U+axA==}
+  '@tombi-toml/cli-darwin-x64@1.11.4':
+    resolution: {integrity: sha512-OUAW6Y2Pcd7vxOclYjLMhXHTDaOLgdO9QCzO2vFhYAdq+KxTaMo8EiYsBz9k75fdX7pXmywAWz5pc4olPXXAzA==}
     engines: {node: '>=14.0.0'}
     cpu: [x64]
     os: [darwin]
 
-  '@tombi-toml/cli-linux-arm64-musl@1.11.3':
-    resolution: {integrity: sha512-gVf0S5f+2AirSDWypvcYXy3+SOQL2RvqbR/Tl9kCkdMrTEbzumwCL1a3G3HSTPqqRKp4CNY5/icUZSqV9imQXg==}
+  '@tombi-toml/cli-linux-arm64-musl@1.11.4':
+    resolution: {integrity: sha512-YEakiBje9SpJRuE4auE0aOOYgyq6I35uOWuhQmDJ1vMkyCIR162LmZp4n2MASJnrYQMpJakMyzYt5CmfQhC3+w==}
     engines: {node: '>=14.0.0'}
     cpu: [arm64]
     os: [linux]
     libc: [musl]
 
-  '@tombi-toml/cli-linux-arm64@1.11.3':
-    resolution: {integrity: sha512-jPxpb71cCvcspRw9SAWBMzn/pg8jr8GeR3SGvReSk/lb0SjMfNHcwNt9bpsiBO7OA5Kd8muzLWDRbwLr8/xo4g==}
+  '@tombi-toml/cli-linux-arm64@1.11.4':
+    resolution: {integrity: sha512-z5unsy7sHxhZDi5sJi+DZLQ5XPC9NL++4LFj0AX1hDPRkV6JBd7jvsCKscjQO/Ie545/OeMXtsATOLGUJz/e+Q==}
     engines: {node: '>=14.0.0'}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  '@tombi-toml/cli-linux-x64-musl@1.11.3':
-    resolution: {integrity: sha512-CS7SLNDkhdv4LCT/uBJuZY0eJUvJie5oBarYsKxNyw7tdZWfW8hmT0CaKpTvWpmw2/5tRiwYqxV0+IHdLPtRaA==}
+  '@tombi-toml/cli-linux-x64-musl@1.11.4':
+    resolution: {integrity: sha512-4ewYKUsLnn61g99u7YZ5tKcEI7fVnGexddqYk8KwDoa54aasKvWFTMPZ4CuDBJy2QLB1dPj8WAnci+lrN9bUPA==}
     engines: {node: '>=14.0.0'}
     cpu: [x64]
     os: [linux]
     libc: [musl]
 
-  '@tombi-toml/cli-linux-x64@1.11.3':
-    resolution: {integrity: sha512-aX5XRpbOrH/7OYCVhns+/3h9K9e50dt3SCNbVLRhPGWdu9f4KNaE14ys8hL7T33V4UXcb/DyUAS49Yi3LmEeHg==}
+  '@tombi-toml/cli-linux-x64@1.11.4':
+    resolution: {integrity: sha512-jHuvp5v8BqOGnTBcqnD1UduBL0b/tJ0Cep9coQS7uCOqvc20AIepXAKMIKtjBjsItdOZVE3TEXmgvIt6bkE0cA==}
     engines: {node: '>=14.0.0'}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  '@tombi-toml/cli-sunos-x64@1.11.3':
-    resolution: {integrity: sha512-/7/Jaz6ll03cIkj31jLFMW+fLSFsAsV7iTTreXK0n/s5ADGf+Z4LPti3+fv9tXu39UP+Da7epz2qEPxYcFQiBg==}
+  '@tombi-toml/cli-sunos-x64@1.11.4':
+    resolution: {integrity: sha512-2QiKpCst8pKshbJY0jXPMwpaPTwptE7R85sS2YWInPPPcy/m+UZbEB5XkThrhX/vY+abjsCt4D76s5LysAGRzA==}
     engines: {node: '>=14.0.0'}
     cpu: [x64]
     os: [sunos]
 
-  '@tombi-toml/cli-win32-arm64@1.11.3':
-    resolution: {integrity: sha512-BwWVbwhKaQ++0w5WvsGA7yf0ag/hJ+P50ecZeKWPa6NG8WpkxZ571n5zp7KpR+gGk2pNXqqMAeAA2sXJGwYM8g==}
+  '@tombi-toml/cli-win32-arm64@1.11.4':
+    resolution: {integrity: sha512-yUVOEh5Z8iWb9sz9B6QwqMqh2EyqOzePeN+4CKZMcQx+T/WsxvVWIWWnWZRG7MflTFRzEs8BxUUrVfYrxxzw6w==}
     engines: {node: '>=14.0.0'}
     cpu: [arm64]
     os: [win32]
 
-  '@tombi-toml/cli-win32-x64@1.11.3':
-    resolution: {integrity: sha512-HiqYn7zf2B7YCCrCJiONWtOBSwV14mCOk11SUA95WduYz4i57rMTDt2lRR6ruKgCJ31copXDmcLCKQsE2vJIZw==}
+  '@tombi-toml/cli-win32-x64@1.11.4':
+    resolution: {integrity: sha512-SSfo3+QFp6X+DmZtf9JTfcN31FsS5ivgwAM+VTRpXxDfiuHduC+ItRDA9JzRDYY99z+i18My3LnS2moKD0M+Xg==}
     engines: {node: '>=14.0.0'}
     cpu: [x64]
     os: [win32]
@@ -676,10 +676,6 @@ packages:
 
   crelt@1.0.7:
     resolution: {integrity: sha512-aK6BbWfhf4U/wCcLHKPJl/xa6VkVstRaPywWtMKGwuOLc/wZTyQYuoxgvZnNsBvv7Kg3YTBQYYBCggcviQczuA==}
-
-  deepmerge@4.3.1:
-    resolution: {integrity: sha512-3sUqbMEc77XqpdNO7FRyRog+eW3ph+GYCbj+rK+uYyRMuwsVy0rMiVtPn+QJlKFvWP/1PYpapqYn0Me2knFn+A==}
-    engines: {node: '>=0.10.0'}
 
   detect-libc@2.1.2:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
@@ -895,8 +891,8 @@ packages:
       svelte: ^4.0.0 || ^5.0.0
       typescript: ^5.0.0 || ^6.0.0
 
-  svelte@5.59.2:
-    resolution: {integrity: sha512-XsSgJYzoRJ1GfD5IOJorwRy77eIEv8I1p+3wDQGkDIEbVd8BFXCy4PTQ8diPtuazRRHq6IWidBg2m3rDrqNtcA==}
+  svelte@5.60.2:
+    resolution: {integrity: sha512-AlsscDbX17QNh1MV4ZO/7a8XpjDrWTDX8Wv3QjHzFATvC7NL+z/PRvu0poBAkVZe8dvpvieGBqcJio7aopkh0A==}
     engines: {node: '>=18'}
 
   tinybench@6.2.5:
@@ -911,8 +907,8 @@ packages:
     resolution: {integrity: sha512-wXR/dYpcqKmfWpEdZjiKJOwCNFndD0DMnrW/cYjVGttEkBfVgcLFHoNrlj47mjOVic9yyNu65alsgF4NQyTa2g==}
     engines: {node: '>=12.0.0'}
 
-  tombi@1.11.3:
-    resolution: {integrity: sha512-VsOgz3PuGg/1TpxM8SUVOEQXcUN8Rbx8IiIb9VgAFkSna5cbgLUjFKfxIA+d/dLWqVlmrjQgGwcTiVTi6gEWLA==}
+  tombi@1.11.4:
+    resolution: {integrity: sha512-bLs+ePQ2i68ovrK3YfBAwSnX/NSGIke7OCv9ThkNE8vTCpWqeXmUBLAaSqWa0UmUfql+5Po3PwYi4LwMYQWP/w==}
     engines: {node: '>=14.0.0'}
     hasBin: true
 
@@ -928,8 +924,8 @@ packages:
   undici-types@8.9.0:
     resolution: {integrity: sha512-KTDyRTYX8sWmKXAikPHHSyc63CRPETMctyjKFupcC6OBLXT3xsN0e9aF7m+mIXutFWpUXuedtowG7iLOzp0kQg==}
 
-  vite@8.4.0:
-    resolution: {integrity: sha512-X2nUJg+9cutlz3hzqyO6p+WTwk9H257DjwAEf9EQYUFrQbDItmetadi9gYmb+l7VDy4r3VXLUnmLTwuPmzejDw==}
+  vite@8.4.1:
+    resolution: {integrity: sha512-2bl8n3+GkKBKQQR8CZC+t+3NvjWCBNh9S0Dbfu7hr7+Jjeg71jcZk7uKF6mo8GZXjIws+Nl6jhvAfHUO320VuQ==}
     engines: {node: ^20.19.0 || >=22.12.0}
     hasBin: true
     peerDependencies:
@@ -1224,62 +1220,61 @@ snapshots:
     dependencies:
       acorn: 8.19.0
 
-  '@sveltejs/adapter-static@4.0.1(@sveltejs/kit@3.4.1(@sveltejs/vite-plugin-svelte@7.3.2(svelte@5.59.2)(vite@8.4.0(@types/node@26.6.11)))(svelte@5.59.2)(typescript@6.0.3)(vite@8.4.0(@types/node@26.6.11)))':
+  '@sveltejs/adapter-static@4.0.1(@sveltejs/kit@3.4.1(@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.60.2)(vite@8.4.1(@types/node@26.6.11)))(svelte@5.60.2)(typescript@6.0.3)(vite@8.4.1(@types/node@26.6.11)))':
     dependencies:
-      '@sveltejs/kit': 3.4.1(@sveltejs/vite-plugin-svelte@7.3.2(svelte@5.59.2)(vite@8.4.0(@types/node@26.6.11)))(svelte@5.59.2)(typescript@6.0.3)(vite@8.4.0(@types/node@26.6.11))
+      '@sveltejs/kit': 3.4.1(@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.60.2)(vite@8.4.1(@types/node@26.6.11)))(svelte@5.60.2)(typescript@6.0.3)(vite@8.4.1(@types/node@26.6.11))
 
-  '@sveltejs/kit@3.4.1(@sveltejs/vite-plugin-svelte@7.3.2(svelte@5.59.2)(vite@8.4.0(@types/node@26.6.11)))(svelte@5.59.2)(typescript@6.0.3)(vite@8.4.0(@types/node@26.6.11))':
+  '@sveltejs/kit@3.4.1(@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.60.2)(vite@8.4.1(@types/node@26.6.11)))(svelte@5.60.2)(typescript@6.0.3)(vite@8.4.1(@types/node@26.6.11))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@rolldown/pluginutils': 1.1.1
       '@standard-schema/spec': 1.1.0
-      '@sveltejs/vite-plugin-svelte': 7.3.2(svelte@5.59.2)(vite@8.4.0(@types/node@26.6.11))
+      '@sveltejs/vite-plugin-svelte': 7.3.3(svelte@5.60.2)(vite@8.4.1(@types/node@26.6.11))
       cookie: 2.0.2
       devalue: 5.9.4
       esm-env: 1.2.2
       magic-string: 1.4.5
       mrmime: 2.0.1
       sirv: 3.0.2
-      svelte: 5.59.2
-      vite: 8.4.0(@types/node@26.6.11)
+      svelte: 5.60.2
+      vite: 8.4.1(@types/node@26.6.11)
     optionalDependencies:
       typescript: 6.0.3
 
   '@sveltejs/load-config@0.2.3': {}
 
-  '@sveltejs/vite-plugin-svelte@7.3.2(svelte@5.59.2)(vite@8.4.0(@types/node@26.6.11))':
+  '@sveltejs/vite-plugin-svelte@7.3.3(svelte@5.60.2)(vite@8.4.1(@types/node@26.6.11))':
     dependencies:
-      deepmerge: 4.3.1
       obug: 3.0.0
-      svelte: 5.59.2
-      vite: 8.4.0(@types/node@26.6.11)
-      vitefu: 1.1.4(vite@8.4.0(@types/node@26.6.11))
+      svelte: 5.60.2
+      vite: 8.4.1(@types/node@26.6.11)
+      vitefu: 1.1.4(vite@8.4.1(@types/node@26.6.11))
 
-  '@tombi-toml/cli-darwin-arm64@1.11.3':
+  '@tombi-toml/cli-darwin-arm64@1.11.4':
     optional: true
 
-  '@tombi-toml/cli-darwin-x64@1.11.3':
+  '@tombi-toml/cli-darwin-x64@1.11.4':
     optional: true
 
-  '@tombi-toml/cli-linux-arm64-musl@1.11.3':
+  '@tombi-toml/cli-linux-arm64-musl@1.11.4':
     optional: true
 
-  '@tombi-toml/cli-linux-arm64@1.11.3':
+  '@tombi-toml/cli-linux-arm64@1.11.4':
     optional: true
 
-  '@tombi-toml/cli-linux-x64-musl@1.11.3':
+  '@tombi-toml/cli-linux-x64-musl@1.11.4':
     optional: true
 
-  '@tombi-toml/cli-linux-x64@1.11.3':
+  '@tombi-toml/cli-linux-x64@1.11.4':
     optional: true
 
-  '@tombi-toml/cli-sunos-x64@1.11.3':
+  '@tombi-toml/cli-sunos-x64@1.11.4':
     optional: true
 
-  '@tombi-toml/cli-win32-arm64@1.11.3':
+  '@tombi-toml/cli-win32-arm64@1.11.4':
     optional: true
 
-  '@tombi-toml/cli-win32-x64@1.11.3':
+  '@tombi-toml/cli-win32-x64@1.11.4':
     optional: true
 
   '@types/chai@5.2.3':
@@ -1295,14 +1290,14 @@ snapshots:
     dependencies:
       undici-types: 8.9.0
 
-  '@vitest/mocker@5.1.2(vite@8.4.0(@types/node@26.6.11))':
+  '@vitest/mocker@5.1.2(vite@8.4.1(@types/node@26.6.11))':
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@vitest/spy': 5.1.2
       estree-walker: 3.0.3
       magic-string: 1.4.5
     optionalDependencies:
-      vite: 8.4.0(@types/node@26.6.11)
+      vite: 8.4.1(@types/node@26.6.11)
 
   '@vitest/spy@5.1.2': {}
 
@@ -1325,8 +1320,6 @@ snapshots:
   cookie@2.0.2: {}
 
   crelt@1.0.7: {}
-
-  deepmerge@4.3.1: {}
 
   detect-libc@2.1.2: {}
 
@@ -1501,7 +1494,7 @@ snapshots:
 
   style-mod@4.1.5: {}
 
-  svelte-check@4.7.9(picomatch@4.0.7)(svelte@5.59.2)(typescript@6.0.3):
+  svelte-check@4.7.9(picomatch@4.0.7)(svelte@5.60.2)(typescript@6.0.3):
     dependencies:
       '@jridgewell/trace-mapping': 0.3.31
       '@sveltejs/load-config': 0.2.3
@@ -1509,12 +1502,12 @@ snapshots:
       fdir: 6.5.0(picomatch@4.0.7)
       picocolors: 1.1.1
       sade: 1.8.1
-      svelte: 5.59.2
+      svelte: 5.60.2
       typescript: 6.0.3
     transitivePeerDependencies:
       - picomatch
 
-  svelte@5.59.2:
+  svelte@5.60.2:
     dependencies:
       '@jridgewell/remapping': 2.3.5
       '@jridgewell/sourcemap-codec': 1.6.0
@@ -1543,17 +1536,17 @@ snapshots:
       fdir: 6.5.0(picomatch@4.0.7)
       picomatch: 4.0.7
 
-  tombi@1.11.3:
+  tombi@1.11.4:
     optionalDependencies:
-      '@tombi-toml/cli-darwin-arm64': 1.11.3
-      '@tombi-toml/cli-darwin-x64': 1.11.3
-      '@tombi-toml/cli-linux-arm64': 1.11.3
-      '@tombi-toml/cli-linux-arm64-musl': 1.11.3
-      '@tombi-toml/cli-linux-x64': 1.11.3
-      '@tombi-toml/cli-linux-x64-musl': 1.11.3
-      '@tombi-toml/cli-sunos-x64': 1.11.3
-      '@tombi-toml/cli-win32-arm64': 1.11.3
-      '@tombi-toml/cli-win32-x64': 1.11.3
+      '@tombi-toml/cli-darwin-arm64': 1.11.4
+      '@tombi-toml/cli-darwin-x64': 1.11.4
+      '@tombi-toml/cli-linux-arm64': 1.11.4
+      '@tombi-toml/cli-linux-arm64-musl': 1.11.4
+      '@tombi-toml/cli-linux-x64': 1.11.4
+      '@tombi-toml/cli-linux-x64-musl': 1.11.4
+      '@tombi-toml/cli-sunos-x64': 1.11.4
+      '@tombi-toml/cli-win32-arm64': 1.11.4
+      '@tombi-toml/cli-win32-x64': 1.11.4
 
   totalist@3.0.1: {}
 
@@ -1561,7 +1554,7 @@ snapshots:
 
   undici-types@8.9.0: {}
 
-  vite@8.4.0(@types/node@26.6.11):
+  vite@8.4.1(@types/node@26.6.11):
     dependencies:
       lightningcss: 1.33.0
       picomatch: 4.0.7
@@ -1573,14 +1566,14 @@ snapshots:
       fsevents: 2.3.3
       napi-windows-process-start-time: 0.1.0
 
-  vitefu@1.1.4(vite@8.4.0(@types/node@26.6.11)):
+  vitefu@1.1.4(vite@8.4.1(@types/node@26.6.11)):
     optionalDependencies:
-      vite: 8.4.0(@types/node@26.6.11)
+      vite: 8.4.1(@types/node@26.6.11)
 
-  vitest@5.1.2(@types/node@26.6.11)(vite@8.4.0(@types/node@26.6.11)):
+  vitest@5.1.2(@types/node@26.6.11)(vite@8.4.1(@types/node@26.6.11)):
     dependencies:
       '@types/chai': 5.2.3
-      '@vitest/mocker': 5.1.2(vite@8.4.0(@types/node@26.6.11))
+      '@vitest/mocker': 5.1.2(vite@8.4.1(@types/node@26.6.11))
       chai: 6.3.0
       es-module-lexer: 2.3.2
       expect-type: 1.4.0
@@ -1591,7 +1584,7 @@ snapshots:
       tinybench: 6.2.5
       tinyexec: 1.4.0
       tinyglobby: 0.2.17
-      vite: 8.4.0(@types/node@26.6.11)
+      vite: 8.4.1(@types/node@26.6.11)
       why-is-node-running: 3.2.1
     optionalDependencies:
       '@types/node': 26.6.11
